@@ -47,6 +47,7 @@ type LabelTranslate = (key: string, values?: Record<string, string | number>) =>
  */
 export function asrErrorKey(code: string | null | undefined): string {
   if (!code) return "asrErrorUnknown";
+  if (code === "MONTHLY_QUOTA_EXCEEDED") return "asrErrorMonthlyQuota";
   if (code === "quota_exceeded") return "asrErrorQuota";
   // Băng mất trên kho, bản chữ trống/hỏng — nhóm "file"
   if (

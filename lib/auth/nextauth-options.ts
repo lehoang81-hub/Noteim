@@ -66,6 +66,18 @@ export const authOptions: NextAuthOptions = {
               };
             },
           }),
+          CredentialsProvider({
+            id: "demo-new",
+            name: "Người dùng mới (chưa đồng ý điều khoản)",
+            credentials: {},
+            async authorize() {
+              return {
+                id: "33333333-3333-4333-8333-333333333333",
+                email: "demo-new@noteim.app",
+                name: "Người dùng mới",
+              };
+            },
+          }),
         ]
       : []),
   ],

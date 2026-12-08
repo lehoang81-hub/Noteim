@@ -22,6 +22,9 @@ export const FAKE_USER_EMAIL = "demo@noteim.app";
 /** Người dùng demo thứ hai — bài e2e quyền: người A không đọc/ghi được dữ liệu người B. */
 export const FAKE_USER_B_ID = "22222222-2222-4222-8222-222222222222";
 export const FAKE_USER_B_EMAIL = "demo-b@noteim.app";
+/** Người dùng demo thứ ba — chưa đồng ý điều khoản (P0-02 e2e). */
+export const FAKE_USER_NEW_ID = "33333333-3333-4333-8333-333333333333";
+export const FAKE_USER_NEW_EMAIL = "demo-new@noteim.app";
 
 type SignInUser = { id?: string | null; name?: string | null; email?: string | null };
 type SignInAccount = { provider: string; providerAccountId: string; type?: string };
@@ -37,13 +40,15 @@ export async function ensureUserAndAccount(
   account: SignInAccount,
 ): Promise<string | null> {
   // Chế độ giả: không đụng DB, trả id cố định cho e2e.
-  // (credentials provider có type "credentials"; id provider là "demo" / "demo-b".)
+  // (credentials provider có type "credentials"; id provider là "demo" / "demo-b" / "demo-new".)
   if (
     process.env.AUTH_FAKE === "1" &&
     process.env.VERCEL_ENV !== "production" &&
     account.type === "credentials"
   ) {
-    return account.provider === "demo-b" ? FAKE_USER_B_ID : FAKE_USER_ID;
+    if (account.provider === "demo-b") return FAKE_USER_B_ID;
+    if (account.provider === "demo-new") return FAKE_USER_NEW_ID;
+    return FAKE_USER_ID;
   }
 
   const email = user.email?.toLowerCase();

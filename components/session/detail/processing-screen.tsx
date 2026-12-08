@@ -217,7 +217,11 @@ export function ProcessingScreen() {
         <div className="mt-4 rounded-block border border-line bg-surface-2 p-4" role="alert">
           <p className="text-small text-ink-2">
             {/* Lỗi nói bằng tiếng Việt dễ hiểu theo mã — không bao giờ lộ mã kỹ thuật (C1-06) */}
-            {asrFail === "quota_exceeded" ? t("asrQuota") : ts(asrErrorKey(asrFail))}
+            {asrFail === "MONTHLY_QUOTA_EXCEEDED"
+              ? t("asrMonthlyQuota")
+              : asrFail === "quota_exceeded"
+                ? t("asrQuota")
+                : ts(asrErrorKey(asrFail))}
           </p>
           <Button variant="secondary" className="mt-3 h-9" onClick={() => void retryAsr()}>
             {t("asrRetry")}

@@ -6,30 +6,35 @@
  * (users.profession null) — trả "other" và mẫu tương ứng để màn hình làm
  * quen tự điền khi người dùng bấm chọn; không ghi đè giá trị null trong DB.
  */
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { sessions, users } from "@/lib/db/schema";
+import { termsAcceptances, users } from "@/lib/db/schema";
+import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 import type { Lang, ListeningPrefs, Profession, Quota, User } from "../types";
 
+import { recordAuditLog } from "./audit";
 import { ApiError, type ServerContext } from "./context";
+import {
+  computeMonthlyUsedSeconds,
+  PLAN_LIMITS,
+  planLimitsFor,
+  roundMinutes,
+  vnMonthWindow,
+} from "./monthly-quota";
 import { templatesOfProfession, ALL_TEMPLATES } from "./templates";
 
 type UserRow = typeof users.$inferSelect;
 
 /**
- * Số câu hỏi mỗi buổi của gói Free (docs/03: bảng hạn mức; getQuota trả về
- * cho màn hình đếm). C1-08: máy chủ dùng đúng số này để chặn TRƯỚC khi gọi
- * AI — chỉ câu trả lời thành công mới tính lượt (lịch sử chat là bộ đếm).
+ * Số câu hỏi mỗi buổi của gói Free (đọc từ PLAN_LIMITS).
  */
-export const FREE_CHAT_QUESTIONS_PER_SESSION = 10;
+export const FREE_CHAT_QUESTIONS_PER_SESSION = PLAN_LIMITS.free.chatQuestionsPerSession!;
 
 /**
- * Số lần tóm tắt lại mỗi buổi của gói Free (C1-09 mục 4): đếm phía máy chủ,
- * chặn TRƯỚC khi gọi Gemini, chỉ lần tóm tắt THÀNH CÔNG mới được đếm.
- * Pro không giới hạn.
+ * Số lần tóm tắt lại mỗi buổi của gói Free (đọc từ PLAN_LIMITS).
  */
-export const FREE_RESUMMARIZE_PER_SESSION = 3;
+export const FREE_RESUMMARIZE_PER_SESSION = PLAN_LIMITS.free.resummarizePerSession!;
 
 function defaultTemplateFor(profession: Profession | null): string {
   const tpl = templatesOfProfession(profession);
@@ -122,37 +127,106 @@ export async function updateMe(ctx: ServerContext, patch: Partial<Record<(typeof
 }
 
 /**
- * Hạn mức theo gói. Bản giả lấy số cứng từ fixture (fixtures/quota.json);
- * bản remote tính mức dùng thật từ các buổi của tháng hiện tại (múi giờ VN
- * — đúng §1.3). Giới hạn lấy theo gói như bản giả: Free 180 phút/tháng,
- * buổi tối đa 45 phút; Pro 1200 phút, buổi 240 phút.
+ * Hạn mức theo gói (P0-01): đọc cấu hình từ PLAN_LIMITS, tính phút đã dùng
+ * từ bảng `sessions` theo tháng lịch múi giờ `Asia/Ho_Chi_Minh`.
  */
 export async function getQuota(ctx: ServerContext): Promise<Quota> {
   const db = getDb();
   const me = await getMe(ctx);
-  const pro = me.plan === "pro";
-  const minutesLimit = pro ? 1200 : 180;
+  const limits = planLimitsFor(me.plan);
   const now = new Date();
-  const monthFmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-  });
-  const monthKey = monthFmt.format(now);
-  // Buổi ĐÃ XÓA (xóa mềm còn Hoàn tác) không còn chiếm hạn mức — xóa là
-  // trả lại phần đã dùng (khớp nghĩa "mức dùng tháng này").
-  const rows = await db
-    .select({ durationSec: sessions.durationSec, createdAt: sessions.createdAt })
-    .from(sessions)
-    .where(and(eq(sessions.userId, ctx.userId), isNull(sessions.deletedAt)));
-  const minutesUsed =
-    rows.filter((r) => monthFmt.format(r.createdAt) === monthKey).reduce((n, r) => n + r.durationSec, 0) / 60;
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+  const win = vnMonthWindow(now);
+  const usedSec = await computeMonthlyUsedSeconds(db, ctx.userId, now);
   return {
-    period_end: end.toISOString(),
-    minutes_used: Math.round(minutesUsed * 10) / 10,
-    minutes_limit: minutesLimit,
-    max_session_minutes: pro ? 240 : 45,
-    chat_questions_per_session: pro ? null : FREE_CHAT_QUESTIONS_PER_SESSION,
+    period_end: win.end.toISOString(),
+    minutes_used: roundMinutes(usedSec),
+    minutes_limit: limits.monthlyMinutes,
+    max_session_minutes: limits.maxSessionMinutes,
+    chat_questions_per_session: limits.chatQuestionsPerSession,
   };
+}
+
+export type TermsStatus = {
+  accepted: boolean;
+  terms_version: string;
+  privacy_version: string;
+  accepted_at: string | null;
+};
+
+/** Kiểm tra người dùng đã đồng ý đúng phiên bản điều khoản & riêng tư hiện hành chưa (P0-02). */
+export async function getTermsStatus(ctx: ServerContext): Promise<TermsStatus> {
+  const db = getDb();
+  const row = (
+    await db
+      .select({ acceptedAt: termsAcceptances.acceptedAt })
+      .from(termsAcceptances)
+      .where(
+        and(
+          eq(termsAcceptances.userId, ctx.userId),
+          eq(termsAcceptances.termsVersion, CURRENT_TERMS_VERSION),
+          eq(termsAcceptances.privacyVersion, CURRENT_PRIVACY_VERSION),
+        ),
+      )
+      .limit(1)
+  )[0];
+  return {
+    accepted: Boolean(row),
+    terms_version: CURRENT_TERMS_VERSION,
+    privacy_version: CURRENT_PRIVACY_VERSION,
+    accepted_at: row ? row.acceptedAt.toISOString() : null,
+  };
+}
+
+/** Lưu đồng ý điều khoản + ghi `audit_log` (`terms_accepted`). */
+export async function acceptTerms(
+  ctx: ServerContext,
+  opts: { termsVersion: string; privacyVersion: string; locale: string; ipHash?: string | null },
+): Promise<TermsStatus> {
+  const db = getDb();
+  const acceptedAt = new Date();
+  await db
+    .insert(termsAcceptances)
+    .values({
+      userId: ctx.userId,
+      termsVersion: opts.termsVersion,
+      privacyVersion: opts.privacyVersion,
+      acceptedAt,
+      locale: opts.locale,
+      ipHash: opts.ipHash ?? null,
+    })
+    .onConflictDoNothing({
+      target: [
+        termsAcceptances.userId,
+        termsAcceptances.termsVersion,
+        termsAcceptances.privacyVersion,
+      ],
+    });
+  await recordAuditLog({
+    workspaceId: ctx.workspaceId,
+    actorUserId: ctx.userId,
+    action: "terms_accepted",
+    targetType: "terms",
+    targetId: `${opts.termsVersion}:${opts.privacyVersion}`,
+    meta: {
+      terms_version: opts.termsVersion,
+      privacy_version: opts.privacyVersion,
+      locale: opts.locale,
+    },
+  });
+  return getTermsStatus(ctx);
+}
+
+/** Xóa tài khoản và toàn bộ dữ liệu liên quan; ghi `audit_log` (`account_deleted`) trước khi xóa. */
+export async function deleteAccount(ctx: ServerContext): Promise<void> {
+  const db = getDb();
+  const me = await getMe(ctx);
+  await recordAuditLog({
+    workspaceId: ctx.workspaceId,
+    actorUserId: ctx.userId,
+    action: "account_deleted",
+    targetType: "user",
+    targetId: ctx.userId,
+    meta: { plan: me.plan },
+  });
+  await db.delete(users).where(eq(users.id, ctx.userId));
 }

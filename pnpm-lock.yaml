@@ -172,6 +172,12 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.1175.0
         version: 3.1175.0
+      '@fontsource/be-vietnam-pro':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/bricolage-grotesque':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@radix-ui/react-alert-dialog':
         specifier: ^1.2.1
         version: 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1002,6 +1008,12 @@ packages:
   '@eslint/plugin-kit@0.4.1':
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@fontsource/be-vietnam-pro@5.3.1':
+    resolution: {integrity: sha512-IRgg84p2LEwImHh9JfPUdBPouFkanusHC5ADv9wabs3jhjwkOmCQuihK1SIksvgTcuP31fttcKV6ghbICE5uvw==}
+
+  '@fontsource/bricolage-grotesque@5.3.1':
+    resolution: {integrity: sha512-8b93vJLxxTPwxuqu/FCYLsne2aUdHhG+Ls5mLwaN1rqBrFv3P6ReIWtxGjlcjfTvOdAW9Vuap53THxF6DErM9A==}
 
   '@formatjs/ecma402-abstract@2.3.6':
     resolution: {integrity: sha512-HJnTFeRM2kVFVr5gr5kH1XP6K0JcJtE7Lzvtr3FS/so5f1kpsqqqxy5JF+FRaO6H2qmcMfAUIox7AJteieRtVw==}
@@ -5515,6 +5527,10 @@ snapshots:
     dependencies:
       '@eslint/core': 0.17.0
       levn: 0.4.1
+
+  '@fontsource/be-vietnam-pro@5.3.1': {}
+
+  '@fontsource/bricolage-grotesque@5.3.1': {}
 
   '@formatjs/ecma402-abstract@2.3.6':
     dependencies:

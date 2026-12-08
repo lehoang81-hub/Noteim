@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
 import { createFolder, listFolders } from "@/lib/data/server/folders";
-import { Folder, FolderKind } from "@/lib/data/types";
+import { FolderKind } from "@/lib/data/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

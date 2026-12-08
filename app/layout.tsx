@@ -1,25 +1,14 @@
+import "@fontsource/bricolage-grotesque/600.css";
+import "@fontsource/bricolage-grotesque/700.css";
+import "@fontsource/be-vietnam-pro/400.css";
+import "@fontsource/be-vietnam-pro/500.css";
+import "@fontsource/be-vietnam-pro/600.css";
 import type { Metadata } from "next";
-import { Be_Vietnam_Pro, Bricolage_Grotesque } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { MotionProvider } from "@/components/motion-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
-
-const bricolage = Bricolage_Grotesque({
-  subsets: ["vietnamese", "latin"],
-  weight: ["600", "700"],
-  variable: "--font-bricolage",
-  display: "swap",
-});
-
-const beVietnamPro = Be_Vietnam_Pro({
-  subsets: ["vietnamese", "latin"],
-  // 400-600 là những trọng lượng chữ thân dùng thật; 700 chỉ có trên font-display
-  weight: ["400", "500", "600"],
-  variable: "--font-bevietnam",
-  display: "swap",
-});
 
 export async function generateMetadata(): Promise<Metadata> {
   // Mô tả trang lấy từ file ngôn ngữ, không viết cứng.
@@ -50,9 +39,6 @@ export default async function RootLayout({
     <html
       lang={locale}
       suppressHydrationWarning
-      // Biến phông phải nằm trên <html> để token --font-display/--font-body
-      // khai báo ở :root (styles/tokens.css) nhìn thấy được.
-      className={`${bricolage.variable} ${beVietnamPro.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

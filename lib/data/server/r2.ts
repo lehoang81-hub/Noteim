@@ -26,6 +26,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { ApiError } from "./context";
+import { planLimitsFor } from "./monthly-quota";
 
 /* ---------- Loại file cho phép và trần dung lượng ---------- */
 
@@ -53,10 +54,9 @@ export function extOfAudioMime(mime: AudioMime): string {
   return MIME_TO_EXT[mime];
 }
 
-/** Trần phút/buổi theo gói (chốt yêu cầu 4: Free 90 phút/buổi; Pro rộng hơn,
- * bảng giá không đổi — §0.1 điểm 6). */
+/** Trần phút/buổi theo gói (đọc từ PLAN_LIMITS). */
 export function minuteCapForPlan(plan: string): number {
-  return plan === "pro" ? 480 : 90;
+  return planLimitsFor(plan).hardSessionMinuteCap;
 }
 
 /** Trần byte phòng thủ (~320 kbps × số phút trần, làm tròn lên). */
@@ -64,9 +64,9 @@ export function byteCeilingForPlan(plan: string): number {
   return minuteCapForPlan(plan) * 60 * 40_000;
 }
 
-/** Hạn giữ băng theo gói (§1.5 "Giữ băng theo gói": Free 90 ngày, Pro 12 tháng). */
+/** Hạn giữ băng theo gói (đọc từ PLAN_LIMITS). */
 export function audioExpiryDaysForPlan(plan: string): number {
-  return plan === "pro" ? 365 : 90;
+  return planLimitsFor(plan).audioExpiryDays;
 }
 
 /* ---------- Cấu hình và client ---------- */

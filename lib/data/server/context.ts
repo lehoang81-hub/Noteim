@@ -12,9 +12,10 @@ import { and, eq } from "drizzle-orm";
 import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/lib/auth/nextauth-options";
-import { FAKE_USER_B_ID } from "@/lib/auth/persist";
+import { FAKE_USER_B_ID, FAKE_USER_ID } from "@/lib/auth/persist";
 import { getDb, isDatabaseConfigured } from "@/lib/db";
-import { users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { termsAcceptances, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 
 import { DataError } from "../errors";
 
@@ -35,6 +36,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message?: string,
+    public extra?: Record<string, unknown>,
   ) {
     super(message ?? code);
     this.name = "ApiError";
@@ -151,17 +153,39 @@ export async function ensureUserWorkspace(userId: string, email: string): Promis
     await db.update(users).set({ currentWorkspaceId: ws.id, updatedAt: new Date() }).where(eq(users.id, userId));
   }
 
+  // Chỉ 2 tài khoản e2e cũ (demo / demo-b) khi AUTH_FAKE=1 ngoài production mới
+  // tự ghi nhận điều khoản để không làm gãy 7 spec C1 cũ. Người dùng thật và
+  // demo-new KHÔNG bao giờ được tự đồng ý.
+  if (
+    process.env.AUTH_FAKE === "1" &&
+    process.env.VERCEL_ENV !== "production" &&
+    (userId === FAKE_USER_ID || userId === FAKE_USER_B_ID)
+  ) {
+    await db
+      .insert(termsAcceptances)
+      .values({
+        userId,
+        termsVersion: CURRENT_TERMS_VERSION,
+        privacyVersion: CURRENT_PRIVACY_VERSION,
+        locale: user.uiLanguage || "vi",
+      })
+      .onConflictDoNothing();
+  }
+
   return { userId, email: user.email, workspaceId: ws.id };
 }
 
-/** Bọc handler route: ApiError/DataError → JSON { error, message } đúng mã; lỗi lạ → 500. */
+/** Bọc handler route: ApiError/DataError → JSON { error, message, ...extra } đúng mã; lỗi lạ → 500. */
 export function routeHandler<A extends unknown[]>(fn: (...args: A) => Promise<Response>): (...args: A) => Promise<Response> {
   return async (...args: A) => {
     try {
       return await fn(...args);
     } catch (error) {
       if (error instanceof ApiError) {
-        return Response.json({ error: error.code, message: error.message }, { status: error.status });
+        return Response.json(
+          { error: error.code, message: error.message, ...(error.extra ?? {}) },
+          { status: error.status },
+        );
       }
       if (error instanceof DataError) {
         return Response.json({ error: error.code, message: error.message }, { status: statusOfDataError(error) });

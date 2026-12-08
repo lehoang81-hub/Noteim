@@ -121,10 +121,26 @@ async function geminiGenerate(opts: { system: string; user: string; responseSche
     throw new GeminiError("call", undefined, error instanceof Error ? error.message.slice(0, 120) : "lỗi mạng");
   }
   if (!res.ok) throw new GeminiError("call", res.status, `HTTP ${res.status}`);
-  const json = (await res.json().catch(() => null)) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } | null;
+  const json = (await res.json().catch(() => null)) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
+  } | null;
   const text = (json?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
   if (!text) throw new GeminiError("call", res.status, "phản hồi trống");
-  console.log(`[asr] gemini ok ${JSON.stringify({ ms: Date.now() - started, chars: text.length, ts: new Date().toISOString() })}`);
+  const tokenCount = {
+    input: json?.usageMetadata?.promptTokenCount ?? null,
+    output: json?.usageMetadata?.candidatesTokenCount ?? null,
+    total: json?.usageMetadata?.totalTokenCount ?? null,
+  };
+  console.log(
+    `[asr] gemini ok ${JSON.stringify({
+      model: geminiModel(),
+      ms: Date.now() - started,
+      chars: text.length,
+      token_count: tokenCount,
+      ts: new Date().toISOString(),
+    })}`,
+  );
   return text;
 }
 

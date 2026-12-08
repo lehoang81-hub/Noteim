@@ -2,8 +2,10 @@
 
 import { apiGet, apiSend } from "./http";
 import { bumpVersion as notifyDataChanged } from "../changes";
-import type { DataSource, SearchResult } from "../repository";
+import type { DataSource, SearchResult, TermsStatus } from "../repository";
 import { DataError } from "../errors";
+import { getFlags, setFlags } from "@/lib/debug/flags";
+import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 import type {
   Contact,
   Folder,
@@ -34,7 +36,7 @@ import type { SessionAction } from "../session-actions";
  * dữ liệu giả.
  */
 
-type MeResponse = { user: User; quota: Quota };
+type MeResponse = { user: User; quota: Quota; terms?: TermsStatus };
 
 function notAvailableYet(feature: string): DataError {
   return new DataError("server", `${feature} chưa nối nguồn remote, là việc của PR sau`);
@@ -74,7 +76,35 @@ export const remoteSource: DataSource = {
     },
     quota: async () => {
       const r = await apiGet<MeResponse>("/api/data/me");
+      const f = getFlags();
+      if (f.quotaOut) return { ...r.quota, minutes_used: r.quota.minutes_limit };
+      if (f.quotaNear80) return { ...r.quota, minutes_used: Math.round(r.quota.minutes_limit * 0.85) };
       return r.quota;
+    },
+    termsStatus: async () => {
+      const r = await apiGet<MeResponse>("/api/data/me");
+      const base: TermsStatus = r.terms ?? {
+        accepted: true,
+        terms_version: CURRENT_TERMS_VERSION,
+        privacy_version: CURRENT_PRIVACY_VERSION,
+        accepted_at: null,
+      };
+      if (getFlags().termsRequired) return { ...base, accepted: false };
+      return base;
+    },
+    acceptTerms: async (locale) => {
+      const r = await apiSend<{ ok: boolean; terms: TermsStatus }>("/api/data/terms/accept", "POST", {
+        terms_version: CURRENT_TERMS_VERSION,
+        privacy_version: CURRENT_PRIVACY_VERSION,
+        locale,
+      });
+      if (getFlags().termsRequired) setFlags({ termsRequired: false });
+      notifyDataChanged();
+      return r.terms;
+    },
+    deleteAccount: async () => {
+      await apiSend("/api/data/me", "DELETE");
+      notifyDataChanged();
     },
     templates: () => import("../mock").then((m) => m.mockSource.account.templates()),
     contacts: () => apiGet<{ contacts: Contact[] }>("/api/data/contacts").then((r) => r.contacts),
@@ -307,7 +337,12 @@ export const remoteSource: DataSource = {
                 return;
               }
             }
-          } catch {
+          } catch (error) {
+            if (error instanceof DataError && error.code === "quota_exceeded") {
+              onStep(-1, { status: "failed", asr_error: "MONTHLY_QUOTA_EXCEEDED" });
+              notifyDataChanged();
+              return;
+            }
             return; // lỗi mạng/phiên: dừng dò, màn xử lý tự hiện trạng thái
           }
           await new Promise((r) => setTimeout(r, mode === "asr" ? 3500 : 1600));

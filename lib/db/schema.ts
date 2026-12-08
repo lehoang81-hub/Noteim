@@ -354,6 +354,8 @@ export const sessions = noteimSchema.table(
     asrAttempts: integer("asr_attempts").notNull().default(0),
     /** Lần cuối trạng thái đổi/có người đẩy — cron quét kẹt > 10 phút theo đây. */
     asrUpdatedAt: timestamp("asr_updated_at", { withTimezone: true }),
+    /** Số giây đã đặt chỗ hạn mức tháng trước khi gọi ASR (P0-01); trả về 0 khi ASR thất bại. */
+    quotaReservedSec: integer("quota_reserved_sec").notNull().default(0),
     /* C1-09 mục 4 — tóm tắt lại sau khi sửa lời: đếm lượt đã tóm tắt lại
      * THÀNH CÔNG (Free tối đa 3, chặn TRƯỚC khi gọi Gemini); cờ chờ của lần
      * tóm tắt lại đang chạy (chỉ thành công mới đếm và tắt); lời đã sửa sau
@@ -766,6 +768,39 @@ export const promoCodes = noteimSchema.table(
   (table) => [uniqueIndex("promo_codes_code_key").on(table.code)],
 );
 
+/**
+ * terms_acceptances — ghi nhận đồng ý Điều khoản & Chính sách riêng tư của
+ * tài khoản (P0-02). Tách riêng với `consent_receipts` (biên nhận đồng ý ghi
+ * âm của người tham gia từng buổi).
+ */
+export const termsAcceptances = noteimSchema.table(
+  "terms_acceptances",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    termsVersion: text("terms_version").notNull(),
+    privacyVersion: text("privacy_version").notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    locale: text("locale").notNull().default("vi"),
+    ipHash: text("ip_hash"),
+  },
+  (table) => [
+    uniqueIndex("terms_acceptances_user_versions_key").on(
+      table.userId,
+      table.termsVersion,
+      table.privacyVersion,
+    ),
+    index("terms_acceptances_user_accepted_idx").on(
+      table.userId,
+      table.acceptedAt,
+    ),
+  ],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -779,3 +814,4 @@ export type ActionItemRow = typeof actionItems.$inferSelect;
 export type AuditLogRow = typeof auditLog.$inferSelect;
 export type UsageCounterRow = typeof usageCounters.$inferSelect;
 export type PromoCodeRow = typeof promoCodes.$inferSelect;
+export type TermsAcceptanceRow = typeof termsAcceptances.$inferSelect;

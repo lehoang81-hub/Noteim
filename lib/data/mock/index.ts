@@ -25,7 +25,7 @@ import type {
   Workspace,
   WorkspaceRole,
 } from "../types";
-import { MOCK_NOW, commit, getDb, persistSilently, samplesReady, sessionsReady, type StoredSession } from "./store";
+import { MOCK_NOW, commit, getDb, persistSilently, resetDb, samplesReady, sessionsReady, type StoredSession } from "./store";
 
 /*
  * Bản giả của lớp dữ liệu (docs/04-data-contract.md).
@@ -1443,8 +1443,33 @@ export const mockSource: DataSource = {
           plan === "pro"
             ? { ...getDb().quota, minutes_limit: 1200, max_session_minutes: 240, chat_questions_per_session: null }
             : getDb().quota;
-        return f.quotaOut ? { ...base, minutes_used: base.minutes_limit } : base;
+        if (f.quotaOut) return { ...base, minutes_used: base.minutes_limit };
+        if (f.quotaNear80) return { ...base, minutes_used: Math.round(base.minutes_limit * 0.85) };
+        return base;
       }),
+    termsStatus: () =>
+      read(() => {
+        const f = getFlags();
+        return {
+          accepted: !f.termsRequired,
+          terms_version: "2026-12-v1",
+          privacy_version: "2026-12-v1",
+          accepted_at: f.termsRequired ? null : MOCK_NOW.toISOString(),
+        };
+      }),
+    acceptTerms: async () => {
+      const { setFlags } = await import("@/lib/debug/flags");
+      setFlags({ termsRequired: false });
+      return {
+        accepted: true,
+        terms_version: "2026-12-v1",
+        privacy_version: "2026-12-v1",
+        accepted_at: new Date().toISOString(),
+      };
+    },
+    deleteAccount: async () => {
+      resetDb();
+    },
     templates: () => read(() => getDb().templates),
     contacts: () => read(() => getDb().contacts),
     glossary: () => read(() => getDb().glossary),
