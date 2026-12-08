@@ -409,6 +409,12 @@ export const sessionDetails = noteimSchema.table("session_details", {
   sendHistory: jsonb("send_history").notNull().default(sql`'[]'::jsonb`),
   listeningMap: jsonb("listening_map"),
   flowMermaid: text("flow_mermaid"),
+  /** Cây sơ đồ tư duy dạng JSON (P0-05) — dùng dựng Mermaid bằng code & dàn ý dự phòng. */
+  mindmapJson: jsonb("mindmap_json"),
+  /** Mã băm nội dung buổi tại lần tạo sơ đồ gần nhất (P0-05, cache hit không gọi AI). */
+  mindmapHash: text("mindmap_hash"),
+  /** Số lần đã gọi AI tạo sơ đồ cho buổi (P0-05, kiểm hạn mức theo gói). */
+  mindmapGeneratedCount: integer("mindmap_generated_count").notNull().default(0),
   gapCheck: jsonb("gap_check"),
   gapCheckDone: text("gap_check_done")
     .array()

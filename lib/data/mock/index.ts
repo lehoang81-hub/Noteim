@@ -1,6 +1,7 @@
 "use client";
 
 import { getFlags } from "@/lib/debug/flags";
+import { buildMermaidFromTree, fallbackTreeFromTopics, type MindmapTree } from "@/lib/mindmap/tree";
 import { inviteToken } from "@/lib/team/invite-token";
 import { dayDiff, endOfDay, vnDate } from "@/lib/format";
 import type { DataSource, EmailDraft, RecordingDraft, SessionFilter, SearchResult as SearchResult } from "../repository";
@@ -33,6 +34,8 @@ import { MOCK_NOW, commit, getDb, persistSilently, resetDb, samplesReady, sessio
  * - Cờ bảng thử nghiệm: "Lỗi tải" làm mọi lần đọc lỗi, "Mất mạng" làm mọi lần ghi lỗi.
  * - Ghi thì sửa kho trong bộ nhớ và lưu localStorage.
  */
+
+const mockMindmaps = new Map<string, { flow_mermaid: string; mindmap_tree: MindmapTree; count: number }>();
 
 function wait(): Promise<void> {
   const ms = getFlags().slow ? 3000 : 300 + Math.random() * 500;
@@ -515,11 +518,41 @@ export const mockSource: DataSource = {
         const fx = await findFixture(id);
         assertCanRead(fx.detail);
         const d = fx.detail;
+        const plan = getFlags().plan ?? getDb().user.plan;
+        const limit = plan === "pro" ? null : 3;
+        const cached = mockMindmaps.get(id);
         return {
           timeline: d.topics.map((t) => ({ topic_id: t.id, start_sec: t.start_sec, end_sec: t.end_sec, tag: t.tag })),
           talk_share: d.speakers.map((s) => ({ speaker_id: s.id, percent: s.talk_ratio_percent })),
-          flow_mermaid: fx.flow_mermaid,
+          flow_mermaid: cached?.flow_mermaid,
+          mindmap_tree: cached?.mindmap_tree,
+          mindmap_stale: false,
+          mindmap_generated_count: cached?.count ?? 0,
+          mindmap_limit: limit,
         };
+      }),
+    generateMindmap: (id) =>
+      write(async () => {
+        await sessionsReady();
+        if (getFlags().mindmapFail) throw new DataError("server", "Chưa tạo được sơ đồ tư duy");
+        const fx = await findFixture(id);
+        assertCanRead(fx.detail);
+        const plan = getFlags().plan ?? getDb().user.plan;
+        const limit = plan === "pro" ? null : 3;
+        const prev = mockMindmaps.get(id);
+        if (prev) {
+          return {
+            flow_mermaid: prev.flow_mermaid,
+            mindmap_tree: prev.mindmap_tree,
+            cached: true,
+            generated_count: prev.count,
+            limit,
+          };
+        }
+        const tree = fallbackTreeFromTopics(fx.detail.title, fx.detail.topics);
+        const flow_mermaid = buildMermaidFromTree(tree);
+        mockMindmaps.set(id, { flow_mermaid, mindmap_tree: tree, count: 1 });
+        return { flow_mermaid, mindmap_tree: tree, cached: false, generated_count: 1, limit };
       }),
     update: (id, patch) =>
       write(async () => {

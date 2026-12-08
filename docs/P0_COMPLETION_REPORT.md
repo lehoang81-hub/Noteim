@@ -60,3 +60,62 @@
    - Bật "Sắp hết hạn mức (85%)" → thấy thanh đổi màu vàng hổ phách và hiện cảnh báo 85% kèm ngày đặt lại.
    - Tắt 85%, bật "Hết hạn mức tháng" → thấy thanh đỏ và cảnh báo hết hạn mức (nêu rõ vẫn ghi được nhưng chưa xử lý AI).
 4. **Kiểm tra màn ghi âm khi hết hạn mức**: Giữ cờ "Hết hạn mức tháng" đang bật → bấm nút Ghi âm ở thanh dưới → thấy dải cảnh báo hết hạn mức tháng ở trên cùng nhưng **vẫn bắt đầu ghi âm được** (không bị chặn mất bản ghi).
+
+---
+
+## Phase 0.2 — Bản gọn thật và sơ đồ tư duy theo yêu cầu
+
+- **Nhánh / PR nháp**: `p0/02-ban-gon-so-do` (PR #102)
+- **Ngày**: 08/12/2026
+
+### 1. Làm được gì
+- **Bản gọn (`text_clean`) thật (P0-04)**: Gộp sinh `cleaned_segments` vào **chính lời gọi tóm tắt** trong `lib/data/server/summarize.ts` (không thêm một lời gọi LLM riêng; map-reduce gom `cleaned_segments` trực tiếp từ các phần map). `asr-pipeline.ts` chỉ áp bản gọn cho các đoạn có `edited = false` (giữ nguyên đoạn người dùng đã sửa tay) sau khi chạy qua bộ kiểm tra xác định `lib/data/server/clean-validator.ts`: mọi con số và tên riêng/viết tắt trong bản gọn phải xuất hiện trong bản gốc của chính đoạn đó; sai một điểm lập tức dùng lại bản gốc.
+- **UI Bản gọn**: Tab Lời (`components/session/detail/transcript-tab.tsx`) có nút **Sao chép** toàn bộ bản lời theo chế độ đang xem (Bản gọn hoặc Nguyên văn), công tắc chuyển Gốc/Gọn rõ ràng, và ghi chú minh bạch *"Bản gọn do AI soạn, có thể đối chiếu với bản gốc."* ở chế độ Bản gọn. Buổi cũ không có `text_clean` tự hiển thị bản gốc, không báo lỗi.
+- **Sơ đồ tư duy theo yêu cầu (P0-05)**: Gỡ `flow_mermaid` từ fixture khỏi phiên thật (`lib/data/server/sessions.ts`). Tạo API `POST /api/data/sessions/[id]/visuals/mindmap` (`lib/data/server/mindmap.ts`): Gemini chỉ trả **cây JSON** (`MindmapTreeSchema`, kiểm bằng Zod), **code** (`lib/mindmap/tree.ts`) làm sạch nhãn và dựng Mermaid `flowchart LR` (giữ nguyên `securityLevel: "strict"`). Cache theo SHA-256 nội dung (`session_details.mindmap_hash`) nên bấm lại khi nội dung chưa đổi không gọi AI và không trừ lượt; hạn mức gói Free 3 lượt/buổi (Pro không giới hạn) đọc từ `PLAN_LIMITS`.
+- **UI Sơ đồ tư duy**: Tab Hình (`components/session/detail/visual-tab.tsx`) hiển thị nút **Tạo sơ đồ tư duy** theo yêu cầu, nút chuyển **Xem dạng dàn ý / Xem dạng sơ đồ**, nút **Cập nhật sơ đồ** khi nội dung đổi (`mindmap_stale`), nút Sao chép dàn ý & Tải ảnh PNG, và tự động hiển thị **dàn ý dự phòng (outline fallback)** khi API hoặc Mermaid gặp lỗi. Bổ sung cờ `?debug=1` `mindmapFail`, đủ 3 ngôn ngữ vi/en/ko.
+
+### 2. Quyết định khác với kế hoạch + lý do
+- **Dựng Mermaid bằng `flowchart LR` thay vì cú pháp `mindmap`**: Cả hai đều là sơ đồ nhánh cây, nhưng `flowchart LR` ổn định 100% với Mermaid 12 + `securityLevel: "strict"` + `themeVariables` + xuất PNG, và dễ làm sạch nhãn tuyệt đối bằng dấu ngoặc kép `["..."]` (tránh lỗi thụt lề của `mindmap`).
+- **Hạn mức sơ đồ tư duy đặt Free = 3 lần/buổi, Pro = không giới hạn** trong `PLAN_LIMITS` (`lib/data/server/monthly-quota.ts`), và **mở cho gói Free dùng trong hạn mức** (thay vì khóa mờ hoàn toàn như khung mẫu cũ) để người dùng thử beta gói Free bấm tạo được sơ đồ thật.
+- **Không cần `GRANT` mới trong migration 0005** vì chỉ bổ sung 3 cột trên bảng `noteim.session_details` đã có sẵn (không tạo bảng mới); tuy vậy đã bổ sung kiểm tra tự động trong `scripts/db-test.mjs` khẳng định `noteim_app` có đủ `SELECT, INSERT, UPDATE, DELETE` trên toàn bộ **25/25 bảng** trong schema `noteim`.
+
+### 3. Kết quả cổng (số liệu thật)
+- `pnpm lint`: **Đạt** (0 lỗi, **0 cảnh báo**; Bốn điều cấm sạch).
+- `pnpm typecheck`: **Đạt** (0 lỗi).
+- `pnpm i18n:check`: **Đạt** (vi/en/ko cùng **1629 khóa**).
+- `pnpm db:test`: **Đạt** toàn bộ (6/6 migration dưới `noteim_app`, 25/25 bảng trong `noteim` có đủ quyền `SELECT/INSERT/UPDATE/DELETE` cho `noteim_app`, mục 5d mới kiểm đủ 3 cột `mindmap_json`, `mindmap_hash`, `mindmap_generated_count`).
+- `pnpm build`: **Đạt** (biên dịch offline sạch, route mới `/api/data/sessions/[id]/visuals/mindmap`).
+- Playwright e2e (trên PGlite wire + `AUTH_FAKE=1` + `R2_FAKE=1` + `SONIOX_FAKE=1` + `GEMINI_FAKE=1`, cả `phone` 390px và `desktop` 1280px):
+  - Mới `tests/e2e/p0-02.spec.ts`: **10/10 đạt** (5 phone + 5 desktop — gồm kiểm validator, bộ dựng Mermaid, UI tab Lời/Hình, và luồng remote: bản gọn thật, giữ đoạn đã sửa, cache hit, hạn mức 3 lần gói Free → 429, `[failmap]` → 502).
+  - Hồi quy `m8-nghe-sach.spec.ts` + `p0-01.spec.ts`: **29 đạt, 1 bỏ qua đúng thiết kế, 0 lỗi**.
+
+### 4. Migration (CHƯA áp lên prod)
+- **File**: `drizzle/0005_free_the_call.sql` (sinh bằng `pnpm db:generate`, không chứa `CREATE SCHEMA`).
+- **Nội dung**: Thêm 3 cột vào `noteim.session_details`:
+  - `mindmap_json jsonb`
+  - `mindmap_hash text`
+  - `mindmap_generated_count integer NOT NULL DEFAULT 0`
+- **Rủi ro**: Thấp — thuần bổ sung cột trên bảng sẵn có, tương thích ngược, không tạo bảng mới (`noteim_app` đã có đủ quyền trên `session_details`).
+- **Hoàn tác (nếu cần)**:
+  ```sql
+  ALTER TABLE "noteim"."session_details"
+    DROP COLUMN IF EXISTS "mindmap_generated_count",
+    DROP COLUMN IF EXISTS "mindmap_hash",
+    DROP COLUMN IF EXISTS "mindmap_json";
+  DELETE FROM "noteim"."__drizzle_migrations" WHERE hash = '<hash của 0005_free_the_call.sql>';
+  ```
+
+### 5. CHƯA kiểm
+- **Gemini thật**: Máy làm việc không có `GEMINI_API_KEY`; cả hai lời gọi mới (`cleaned_segments` gộp trong `summarizeTranscript` và cây JSON trong `generateSessionMindmap`) đã kiểm qua Zod schema + kho giả `GEMINI_FAKE=1`, chưa đối chiếu chất lượng câu gọn và cây sơ đồ trên phản hồi Gemini thật sau deploy.
+- **Thiết bị điện thoại thật** (iOS Safari / Android Chrome): Chưa kiểm tra thao tác Sao chép (Clipboard API), độ rõ khi cuộn ngang sơ đồ Mermaid và dàn ý dự phòng trên màn hình điện thoại thật.
+
+### 6. Việc Hoang cần tự thử trên điện thoại (sau khi áp migration & mở bản preview)
+1. **Kiểm tra Bản gọn ở tab Lời**:
+   - Ghi một buổi ngắn có vài tiếng đệm ("ờ", "à", tự sửa ngày/số) rồi chờ xử lý xong → mở tab **Lời**.
+   - Kiểm tra mặc định đang ở **Bản gọn**, hiện dòng ghi chú *"Bản gọn do AI soạn, có thể đối chiếu với bản gốc."* và tiếng đệm đã được bỏ, trong khi mọi con số & tên riêng giữ nguyên.
+   - Bấm chuyển **Nguyên văn** ↔ **Bản gọn** để đối chiếu; bấm nút **Sao chép** và dán thử sang Zalo/Ghi chú.
+   - Sửa tay 1 đoạn lời rồi bấm **Tóm tắt lại** → kiểm tra đoạn đã sửa tay không bị bản gọn AI ghi đè.
+2. **Kiểm tra Sơ đồ tư duy ở tab Hình**:
+   - Mở tab **Hình** của buổi vừa ghi → thấy khối **Sơ đồ tư duy** có nút **Tạo sơ đồ tư duy** (không có sơ đồ mẫu giả).
+   - Bấm **Tạo sơ đồ tư duy** → sơ đồ vẽ ra rõ nét, cuộn ngang mượt; bấm **Xem dạng dàn ý** và **Sao chép** để kiểm tra bản dàn ý; bấm biểu tượng tải ảnh PNG.
+   - Bật `?debug=1` → bật **Lỗi tạo sơ đồ tư duy (dự phòng dàn ý)** → mở một buổi chưa có sơ đồ và bấm tạo → xác nhận app hiện thông báo lỗi kèm **dàn ý dự phòng** (không trắng trang).

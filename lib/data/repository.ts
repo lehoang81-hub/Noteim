@@ -87,6 +87,14 @@ export interface SessionRepository {
   get(id: string): Promise<SessionDetail>;
   getTranscript(id: string): Promise<TranscriptSegment[]>;
   getVisuals(id: string): Promise<VisualArtifacts>;
+  /** P0-05: sinh sơ đồ tư duy theo yêu cầu (cache theo hash, hạn mức theo gói) */
+  generateMindmap(id: string): Promise<{
+    flow_mermaid: string;
+    mindmap_tree: NonNullable<VisualArtifacts["mindmap_tree"]>;
+    cached: boolean;
+    generated_count: number;
+    limit: number | null;
+  }>;
   update(
     id: string,
     patch: Partial<Pick<Session, "title" | "template_id" | "participant_contact_ids" | "audio_expires_at">>,

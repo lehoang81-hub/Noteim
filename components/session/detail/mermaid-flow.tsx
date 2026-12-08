@@ -26,9 +26,11 @@ async function loadMermaid(): Promise<MermaidModule> {
 export default function MermaidFlow({
   code,
   colors,
+  onError,
 }: {
   code: string;
   colors: { background: string; primary: string; text: string; border: string; line: string };
+  onError?: () => void;
 }) {
   const t = useTranslations("visual");
   const reactId = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -60,13 +62,16 @@ export default function MermaidFlow({
           setFailed(false);
         }
       } catch {
-        if (alive) setFailed(true);
+        if (alive) {
+          setFailed(true);
+          onError?.();
+        }
       }
     })();
     return () => {
       alive = false;
     };
-  }, [code, reactId, colors]);
+  }, [code, reactId, colors, onError]);
 
   if (failed) {
     return <p className="text-small text-ink-2">{t("mermaidError")}</p>;

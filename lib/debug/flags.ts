@@ -20,6 +20,8 @@ export type DebugFlags = {
   quotaOut: boolean;
   /** Sắp hết hạn mức tháng (85% — kiểm cảnh báo 80%) */
   quotaNear80: boolean;
+  /** Ép tạo sơ đồ tư duy lỗi để kiểm dự phòng dạng dàn ý (P0-05) */
+  mindmapFail: boolean;
   /** Ép mở modal đồng ý điều khoản bắt buộc (P0-02) */
   termsRequired: boolean;
   /** Thư viện rỗng */
@@ -70,6 +72,7 @@ const DEFAULTS: DebugFlags = {
   failLoad: false,
   quotaOut: false,
   quotaNear80: false,
+  mindmapFail: false,
   termsRequired: false,
   emptyLibrary: false,
   recordSpeed30: false,

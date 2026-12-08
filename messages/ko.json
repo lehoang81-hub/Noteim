@@ -679,7 +679,8 @@
     "audioMock": "가짜 오디오",
     "audioFail": "오디오 로드 오류",
     "quotaNear80": "월간 한도 임박 (85%)",
-    "termsRequired": "약관 동의 모달 강제"
+    "termsRequired": "약관 동의 모달 강제",
+    "mindmapFail": "마인드맵 생성 오류 강제 (개요 대체)"
   },
   "library": {
     "greeting": "{name}{honorific}, 안녕하세요",
@@ -982,7 +983,9 @@
     "followingSkip": "그대로 두기",
     "modeLabel": "기록 보기 모드",
     "modeClean": "간결본",
-    "modeVerbatim": "원문"
+    "modeVerbatim": "원문",
+    "copyAll": "현재 보고 있는 전체 대본 복사",
+    "cleanAiNote": "정리본은 AI가 작성했으며 원문과 대조하여 확인할 수 있습니다."
   },
   "summary": {
     "versionLabel": "요약 언어",
@@ -1054,7 +1057,17 @@
     "photoAlt": "{time}에 촬영한 사진",
     "viewLarge": "크게 보기",
     "noFlow": "이 세션에는 다이어그램으로 만들 프로세스가 없습니다.",
-    "mermaidError": "Mermaid가 이 다이어그램을 렌더링하지 못했습니다."
+    "mermaidError": "Mermaid가 이 다이어그램을 렌더링하지 못했습니다.",
+    "mindmapTitle": "마인드맵",
+    "mindmapEmptyHint": "핵심 가지를 한눈에 보고 싶을 때 세션 내용으로 마인드맵을 생성하세요.",
+    "mindmapGenerate": "마인드맵 생성",
+    "mindmapRegenerate": "마인드맵 다시 생성",
+    "mindmapQuotaHint": "이 세션에서 {used}/{limit}회 생성했습니다.",
+    "mindmapQuotaReached": "이 세션의 마인드맵 생성 한도에 도달했습니다.",
+    "mindmapViewOutline": "개요로 보기",
+    "mindmapViewDiagram": "다이어그램으로 보기",
+    "mindmapFallbackNote": "다이어그램을 그리지 못해 대체 개요를 표시합니다.",
+    "mindmapErrorFallback": "마인드맵을 생성하지 못했습니다. 세션 주제를 바탕으로 한 대체 개요를 확인하세요."
   },
   "ai": {
     "title": "세션에 대해 AI에게 질문",

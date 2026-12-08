@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Lock, X } from "lucide-react";
+import { Download, ListTree, Lock, RefreshCw, Sparkles, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -11,7 +11,8 @@ import { formatClock, tokenColor, useThemeKey } from "@/components/ribbon/draw";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { speakerLabel } from "@/lib/data/localize";
-import { data, useData, type Photo, type SessionDetail, type SemanticTag } from "@/lib/data";
+import { data, DataError, useData, type Photo, type SessionDetail, type SemanticTag } from "@/lib/data";
+import { fallbackTreeFromTopics, mindmapToOutlineText, type MindmapTree } from "@/lib/mindmap/tree";
 import { downloadPhotosGrid, downloadSvgAsPng } from "./export-image";
 /*
  * Tab Hình (docs/03-screens.md mục 5d, issue M3-03).
@@ -89,6 +90,33 @@ export function VisualTab({
   const talkRef = useRef<SVGSVGElement>(null);
   const figureRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const flowRef = useRef<HTMLDivElement | null>(null);
+
+  // Sơ đồ tư duy theo yêu cầu (P0-05)
+  const [mindmapBusy, setMindmapBusy] = useState(false);
+  const [mindmapError, setMindmapError] = useState(false);
+  const [mindmapQuotaOut, setMindmapQuotaOut] = useState(false);
+  const [showOutline, setShowOutline] = useState(false);
+  const [mermaidFailed, setMermaidFailed] = useState(false);
+
+  async function handleGenerateMindmap() {
+    if (mindmapBusy) return;
+    setMindmapBusy(true);
+    setMindmapError(false);
+    setMindmapQuotaOut(false);
+    setMermaidFailed(false);
+    try {
+      await data.sessions.generateMindmap(detail.id);
+      visuals.reload();
+    } catch (error) {
+      if (error instanceof DataError && error.code === "quota_exceeded") {
+        setMindmapQuotaOut(true);
+      } else {
+        setMindmapError(true);
+      }
+    } finally {
+      setMindmapBusy(false);
+    }
+  }
 
   // Màu token đọc một lần mỗi lần đổi giao diện, sau khi vùng chứa đã gắn
   // (không đọc trong từng khung hình — bài học trong AGENTS.md)
@@ -306,22 +334,116 @@ export function VisualTab({
         </Block>
       ))}
 
-      {/* 4. Sơ đồ quy trình (Mermaid; gói Free bị che mờ) */}
-      {v.flow_mermaid ? (
-        <Block
-          title={t("flow")}
-          locked={!isPro}
-          onDownload={isPro ? () => void saveSvg(flowRef.current?.querySelector("svg") ?? null, `noteim-flow-${detail.id}.png`) : undefined}
-          onCopy={isPro ? () => copyText(v.flow_mermaid!) : undefined}
-        >
-          <div ref={flowRef}>
-            <MermaidFlow
-              code={v.flow_mermaid}
-              colors={{ background: colors.bg, primary: colors.surface2, text: colors.ink, border: colors.line, line: colors.ink3 }}
-            />
-          </div>
-        </Block>
-      ) : null}
+      {/* 4. Sơ đồ tư duy theo yêu cầu (P0-05): tạo khi bấm, cache theo hash, có dàn ý dự phòng */}
+      {(() => {
+        const activeTree: MindmapTree = v.mindmap_tree ?? fallbackTreeFromTopics(detail.title, detail.topics);
+        const hasMindmap = Boolean(v.flow_mermaid);
+        const usedCount = v.mindmap_generated_count ?? 0;
+        const limitCount = v.mindmap_limit ?? null;
+        const quotaReached = mindmapQuotaOut || (limitCount !== null && usedCount >= limitCount);
+        const showingOutline = showOutline || mermaidFailed || mindmapError;
+
+        return (
+          <Block
+            title={t("mindmapTitle")}
+            hint={
+              limitCount !== null
+                ? t("mindmapQuotaHint", { used: usedCount, limit: limitCount })
+                : undefined
+            }
+            onDownload={
+              hasMindmap && !showingOutline
+                ? () => void saveSvg(flowRef.current?.querySelector("svg") ?? null, `noteim-mindmap-${detail.id}.png`)
+                : undefined
+            }
+            onCopy={hasMindmap || mindmapError ? () => copyText(mindmapToOutlineText(activeTree)) : undefined}
+          >
+            {hasMindmap ? (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    icon={ListTree}
+                    className="h-9 px-2.5 text-caption"
+                    onClick={() => setShowOutline((s) => !s)}
+                  >
+                    {showingOutline ? t("mindmapViewDiagram") : t("mindmapViewOutline")}
+                  </Button>
+                  {v.mindmap_stale ? (
+                    <Button
+                      variant="secondary"
+                      icon={RefreshCw}
+                      loading={mindmapBusy}
+                      disabled={quotaReached}
+                      className="h-9 px-3 text-caption"
+                      onClick={() => void handleGenerateMindmap()}
+                    >
+                      {t("mindmapRegenerate")}
+                    </Button>
+                  ) : null}
+                </div>
+
+                {quotaReached && v.mindmap_stale ? (
+                  <p role="status" className="text-caption text-tag-pending">
+                    {t("mindmapQuotaReached")}
+                  </p>
+                ) : null}
+
+                {showingOutline ? (
+                  <div className="flex flex-col gap-2">
+                    {mermaidFailed ? (
+                      <p role="alert" className="text-caption text-ink-2">
+                        {t("mindmapFallbackNote")}
+                      </p>
+                    ) : null}
+                    <OutlineView tree={activeTree} />
+                  </div>
+                ) : (
+                  <div ref={flowRef}>
+                    <MermaidFlow
+                      code={v.flow_mermaid!}
+                      colors={{
+                        background: colors.bg,
+                        primary: colors.surface2,
+                        text: colors.ink,
+                        border: colors.line,
+                        line: colors.ink3,
+                      }}
+                      onError={() => setMermaidFailed(true)}
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <p className="text-small text-ink-2">{t("mindmapEmptyHint")}</p>
+                {mindmapQuotaOut ? (
+                  <p role="alert" className="text-small text-tag-risk">
+                    {t("mindmapQuotaReached")}
+                  </p>
+                ) : null}
+                {mindmapError ? (
+                  <div role="alert" className="flex flex-col gap-3 rounded-control border border-line bg-surface-2 p-3">
+                    <p className="text-small text-ink-2">{t("mindmapErrorFallback")}</p>
+                    <OutlineView tree={activeTree} />
+                  </div>
+                ) : null}
+                <div>
+                  <Button
+                    variant="primary"
+                    icon={Sparkles}
+                    loading={mindmapBusy}
+                    disabled={quotaReached}
+                    onClick={() => void handleGenerateMindmap()}
+                  >
+                    {mindmapError ? ts("retry") : t("mindmapGenerate")}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Block>
+        );
+      })()}
 
         {/* 5. Ảnh đã chụp: lưới ảnh kèm mốc, chạm để xem to */}
         <Block
@@ -460,6 +582,30 @@ function usePhotoSrc(photo: Photo) {
     };
   }, [photo.id, photo.url]);
   return src;
+}
+
+function OutlineView({ tree }: { tree: MindmapTree }) {
+  return (
+    <div data-testid="mindmap-outline" className="rounded-control border border-line bg-bg p-3.5 text-small text-ink">
+      <p className="font-semibold text-ink">{tree.root}</p>
+      <ul className="mt-2 flex flex-col gap-2 pl-3">
+        {tree.branches.map((b, bi) => (
+          <li key={`${bi}-${b.label}`} className="border-l-2 border-line pl-3">
+            <p className="font-medium text-ink">{b.label}</p>
+            {b.children.length > 0 ? (
+              <ul className="mt-1 flex flex-col gap-1 pl-3 text-caption text-ink-2">
+                {b.children.map((c, ci) => (
+                  <li key={`${bi}-${ci}-${c.label}`} className="list-disc">
+                    {c.label}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function truncate(text: string, max: number) {

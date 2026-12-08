@@ -56,6 +56,15 @@ const SummaryPlan = z.object({
       source_quote: z.string().nullable().catch(null),
     }),
   ),
+  /** P0-04: bản gọn sinh gộp trong chính lời gọi tóm tắt (chỉ cho đoạn có thay đổi). */
+  cleaned_segments: z
+    .array(
+      z.object({
+        segment_id: z.string().min(1),
+        text_clean: z.string().min(1),
+      }),
+    )
+    .catch([]),
 });
 export type SummaryPlan = z.infer<typeof SummaryPlan>;
 
@@ -170,27 +179,45 @@ const taskSchema = {
   required: ["task", "priority", "due_date", "speaker_index", "timestamp_sec", "source_quote"],
 } as const;
 
-function planSchema(sectionIds: string[]): Record<string, unknown> {
+function planSchema(sectionIds: string[], includeCleaned = true): Record<string, unknown> {
+  const properties: Record<string, unknown> = {
+    executive_summary: { type: "string", description: "3–5 câu, chỉ dùng thông tin có trong bản chữ" },
+    topics: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          section_id: { type: "string", enum: sectionIds, description: "Chọn đúng một phần của mẫu được cấp" },
+          title: { type: "string" },
+          tag: { type: "string", enum: [...TAGS] },
+          bullets: { type: "array", items: bulletSchema },
+        },
+        required: ["section_id", "title", "tag", "bullets"],
+      },
+    },
+    action_items: { type: "array", items: taskSchema },
+  };
+  const required = ["executive_summary", "topics", "action_items"];
+  if (includeCleaned) {
+    properties.cleaned_segments = {
+      type: "array",
+      description:
+        "Bản gọn cho các đoạn KHÔNG gắn [đã sửa]: bỏ tiếng đệm (ờ, à, ừm, dạ, ừ) và giữ giá trị cuối khi người nói tự sửa. GIỮ NGUYÊN VĂN mọi con số, ngày giờ, tên riêng. Chỉ trả về đoạn có thay đổi.",
+      items: {
+        type: "object",
+        properties: {
+          segment_id: { type: "string", description: "Đúng mã id=... của đoạn trong bản chữ" },
+          text_clean: { type: "string", description: "Câu đã làm gọn, giữ nguyên mọi số liệu và tên riêng" },
+        },
+        required: ["segment_id", "text_clean"],
+      },
+    };
+    required.push("cleaned_segments");
+  }
   return {
     type: "object",
-    properties: {
-      executive_summary: { type: "string", description: "3–5 câu, chỉ dùng thông tin có trong bản chữ" },
-      topics: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            section_id: { type: "string", enum: sectionIds, description: "Chọn đúng một phần của mẫu được cấp" },
-            title: { type: "string" },
-            tag: { type: "string", enum: [...TAGS] },
-            bullets: { type: "array", items: bulletSchema },
-          },
-          required: ["section_id", "title", "tag", "bullets"],
-        },
-      },
-      action_items: { type: "array", items: taskSchema },
-    },
-    required: ["executive_summary", "topics", "action_items"],
+    properties,
+    required,
   };
 }
 
@@ -202,13 +229,24 @@ function secToLabel(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function transcriptText(segments: Array<{ speaker_index: number; start_sec: number; text: string }>): string {
-  return segments
-    .map((s) => `[${secToLabel(s.start_sec)}] Người nói ${s.speaker_index + 1}: ${s.text}`)
-    .join("\n");
+export type SummarizeSegment = SonioxSegment & {
+  id?: string;
+  edited?: boolean;
+};
+
+function formatSegmentLine(s: { id?: string; edited?: boolean; speaker_index: number; start_sec: number; text: string }): string {
+  const idPart = s.id ? `id=${s.id} | ` : "";
+  const editedPart = s.edited ? " [đã sửa]" : "";
+  return `[${idPart}${secToLabel(s.start_sec)}] Người nói ${s.speaker_index + 1}${editedPart}: ${s.text}`;
 }
 
-function systemPrompt(template: Template | undefined, reportLang: string): string {
+function transcriptText(
+  segments: Array<{ id?: string; edited?: boolean; speaker_index: number; start_sec: number; text: string }>,
+): string {
+  return segments.map(formatSegmentLine).join("\n");
+}
+
+function systemPrompt(template: Template | undefined, reportLang: string, includeCleaned = true): string {
   const names = (template?.sections ?? [])
     .filter((s) => s.enabled)
     .map((s) => `${s.id} = ${s.title.vi}`)
@@ -220,13 +258,18 @@ function systemPrompt(template: Template | undefined, reportLang: string): strin
     template && names
       ? `Phân ý vào đúng các phần của mẫu: ${names}. Chỉ dùng section_id nằm trong danh sách.`
       : "Chia ý theo chủ đề tự nhiên.",
+    includeCleaned
+      ? "Đồng thời trả về cleaned_segments cho các đoạn KHÔNG gắn [đã sửa]: bỏ tiếng đệm (ờ, à, ừm, dạ, ừ, lặp từ), nếu người nói tự sửa (ví dụ 'thứ Sáu, à nhầm, thứ Hai') thì chỉ giữ giá trị cuối cùng; TUYỆT ĐỐI giữ nguyên mọi con số và tên riêng gốc của đoạn."
+      : "",
     "Trả về đúng JSON theo schema, không thêm chữ ngoài JSON.",
-  ].join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function userPrompt(transcript: string, durationSec: number): string {
   return [
-    `Thời lượng buổi: ${Math.round(durationSec)} giây. Bản chữ (mốc [phút:giây] — Người nói N):`,
+    `Thời lượng buổi: ${Math.round(durationSec)} giây. Bản chữ (mốc [id=... | phút:giây] — Người nói N):`,
     transcript,
   ].join("\n\n");
 }
@@ -255,10 +298,14 @@ function normalizePlan(plan: SummaryPlan, opts: { template?: Template; durationS
     speaker_index: a.speaker_index === null ? null : clampSpeaker(a.speaker_index),
     source_quote: a.source_quote ? a.source_quote.slice(0, 300) : null,
   }));
+  const cleaned = (plan.cleaned_segments ?? [])
+    .filter((c) => c.segment_id.trim().length > 0 && c.text_clean.trim().length > 0)
+    .map((c) => ({ segment_id: c.segment_id.trim(), text_clean: c.text_clean.trim() }));
   return {
     executive_summary: plan.executive_summary.slice(0, 2000),
     topics,
     action_items: tasks,
+    cleaned_segments: cleaned,
   };
 }
 
@@ -274,9 +321,9 @@ function parsePlan(raw: string, opts: { template?: Template; durationSec: number
   return normalizePlan(parsed.data, opts);
 }
 
-/** Tóm tắt bản chữ: ngắn thì một lần gọi, dài thì map từng đoạn rồi gộp. */
+/** Tóm tắt bản chữ (kèm sinh bản gọn gộp cùng lời gọi): ngắn thì một lần, dài thì map-reduce. */
 export async function summarizeTranscript(opts: {
-  segments: SonioxSegment[];
+  segments: SummarizeSegment[];
   speakerCount: number;
   template?: Template;
   reportLang: string;
@@ -287,28 +334,50 @@ export async function summarizeTranscript(opts: {
     .slice()
     .sort((a, b) => a.start_sec - b.start_sec)
     .map((s) => ({
+      id: s.id,
+      edited: Boolean(s.edited),
       speaker_index: Math.max(0, order.indexOf(s.speaker ?? "?")),
       start_sec: s.start_sec,
       text: s.text,
     }));
   const full = transcriptText(normalized);
+  const sectionIds = (opts.template?.sections ?? []).filter((s) => s.enabled).map((s) => s.id);
 
-  if (full.length <= CHUNK_CHARS) {
-    const raw = await geminiGenerate({
-      system: systemPrompt(opts.template, opts.reportLang),
-      user: userPrompt(full, opts.durationSec),
-      responseSchema: planSchema((opts.template?.sections ?? []).filter((s) => s.enabled).map((s) => s.id)),
-      maxOutputTokens: 4000,
-    });
-    return parsePlan(raw, opts);
+  /**
+   * Bản gọn chỉ là phần phụ: nếu lời gọi có bản gọn trả JSON hỏng/bị cắt (quá dài),
+   * thử lại MỘT lần không kèm bản gọn để bước tóm tắt KHÔNG bao giờ hỏng vì nó.
+   */
+  async function generatePlanSafe(userText: string, maxTokens: number): Promise<SummaryPlan> {
+    try {
+      const raw = await geminiGenerate({
+        system: systemPrompt(opts.template, opts.reportLang, true),
+        user: userPrompt(userText, opts.durationSec),
+        responseSchema: planSchema(sectionIds, true),
+        maxOutputTokens: maxTokens,
+      });
+      return parsePlan(raw, opts);
+    } catch (error) {
+      if (!(error instanceof GeminiError) || error.step !== "parse") throw error;
+      const raw = await geminiGenerate({
+        system: systemPrompt(opts.template, opts.reportLang, false),
+        user: userPrompt(userText, opts.durationSec),
+        responseSchema: planSchema(sectionIds, false),
+        maxOutputTokens: 4000,
+      });
+      return { ...parsePlan(raw, opts), cleaned_segments: [] };
+    }
   }
 
-  // Map-reduce: tách theo đoạn lời (không cắt giữa câu), tóm tắt từng phần,
-  // rồi gộp các phần thành một kế hoạch duy nhất. Không bỏ đoạn nào.
+  if (full.length <= CHUNK_CHARS) {
+    return generatePlanSafe(full, 8000);
+  }
+
+  // Map-reduce: tách theo đoạn lời (không cắt giữa câu), tóm tắt + làm gọn từng
+  // phần, rồi gộp phần tóm tắt (cleaned_segments lấy thẳng từ các phần map).
   const chunks: string[] = [];
   let buf = "";
   for (const s of normalized) {
-    const line = `[${secToLabel(s.start_sec)}] Người nói ${s.speaker_index + 1}: ${s.text}\n`;
+    const line = `${formatSegmentLine(s)}\n`;
     if (buf.length + line.length > CHUNK_CHARS && buf.length > 0) {
       chunks.push(buf);
       buf = "";
@@ -317,17 +386,12 @@ export async function summarizeTranscript(opts: {
   }
   if (buf) chunks.push(buf);
 
-  const partialSchema = planSchema((opts.template?.sections ?? []).filter((s) => s.enabled).map((s) => s.id));
   const partials: SummaryPlan[] = [];
   for (const chunk of chunks) {
-    const raw = await geminiGenerate({
-      system: systemPrompt(opts.template, opts.reportLang),
-      user: userPrompt(chunk, opts.durationSec),
-      responseSchema: partialSchema,
-      maxOutputTokens: 3000,
-    });
-    partials.push(parsePlan(raw, opts));
+    partials.push(await generatePlanSafe(chunk, 6000));
   }
+
+  const allCleaned = partials.flatMap((p) => p.cleaned_segments);
 
   const reduceInput = partials
     .map(
@@ -338,15 +402,16 @@ export async function summarizeTranscript(opts: {
     )
     .join("\n\n");
   const raw = await geminiGenerate({
-    system: systemPrompt(opts.template, opts.reportLang),
+    system: systemPrompt(opts.template, opts.reportLang, false),
     user: [
       "Gộp các phần tóm tắt dưới đây (cùng một buổi họp) thành MỘT kế hoạch duy nhất: gộp ý trùng, giữ mốc thời gian và số liệu nguyên văn, giữ đúng schema.",
       reduceInput,
     ].join("\n\n"),
-    responseSchema: planSchema((opts.template?.sections ?? []).filter((s) => s.enabled).map((s) => s.id)),
+    responseSchema: planSchema(sectionIds, false),
     maxOutputTokens: 4000,
   });
-  return parsePlan(raw, opts);
+  const merged = parsePlan(raw, opts);
+  return { ...merged, cleaned_segments: allCleaned };
 }
 
 /** Danh sách người nói theo thứ tự xuất hiện lần đầu. */
@@ -361,10 +426,26 @@ export function speakerOrder(segments: SonioxSegment[]): string[] {
 
 /* ---------- Chế độ giả (e2e): khớp giọng giả của soniox.ts ---------- */
 
-/** Tóm tắt giả cố định, khớp số liệu trong FAKE_LINES — e2e đối chiếu không bịa. */
-export function fakeSummaryPlan(durationSec: number, sectionIds: string[]): SummaryPlan {
+function fakeCleanLine(raw: string): string {
+  const stripped = raw
+    .replace(/^(?:Dạ\s+em\s+chào\s+anh,\s*|Ừ\s+em,\s*|Dạ\s+em\s+|Dạ\s+|Ờ,\s*|À,\s*|Ừm,\s*)/i, "")
+    .trim();
+  if (!stripped) return raw;
+  return stripped.charAt(0).toLocaleUpperCase("vi") + stripped.slice(1);
+}
+
+/** Tóm tắt giả cố định, khớp số liệu trong FAKE_LINES — kèm bản gọn giả cho e2e. */
+export function fakeSummaryPlan(
+  durationSec: number,
+  sectionIds: string[],
+  segments: SummarizeSegment[] = [],
+): SummaryPlan {
   const section = (i: number) => sectionIds[i % Math.max(1, sectionIds.length)] ?? "tpl-realestate-s1";
   const cl = (n: number) => Math.max(0, Math.min(Math.max(1, durationSec), n));
+  const eligible = segments.filter((s) => s.id && !s.edited);
+  const cleaned_segments = eligible
+    .map((s) => ({ segment_id: s.id!, text_clean: fakeCleanLine(s.text) }))
+    .filter((c, i) => c.text_clean !== eligible[i]?.text);
   return {
     executive_summary:
       "Khách cần vay 50% giá trị căn hộ nhưng thấy lãi suất 8 phần trăm năm cao quá, ngân sách tối đa 4,2 tỷ. Người bán đồng ý đàm phán lại lãi suất còn 7 phần trăm và gửi bảng so sánh hai căn trong tuần này. Hai bên chốt đặt cọc trước ngày 15/11 và hẹn sáng thứ Bảy đi xem nhà.",
@@ -414,5 +495,6 @@ export function fakeSummaryPlan(durationSec: number, sectionIds: string[]): Summ
         source_quote: null,
       },
     ],
+    cleaned_segments,
   } satisfies SummaryPlan;
 }
