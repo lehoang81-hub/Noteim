@@ -38,10 +38,12 @@ export function getDb(): Database {
   }
 
   // Pooler của Supabase chạy chế độ transaction: phải tắt prepare
-  // (chuẩn nối serverless theo §1.3). Số kết nối nhỏ, vừa máy thử.
+  // (chuẩn nối serverless theo §1.3). PGlite wire dùng một kết nối WASM duy
+  // nhất nên đặt max: 1 để tuần tự hóa transaction; Postgres thật giữ max: 5.
+  const isPglite = url.includes("pglite");
   const client = postgres(url, {
     prepare: false,
-    max: 5,
+    max: isPglite ? 1 : 5,
     idle_timeout: 20,
     connect_timeout: 10,
   });

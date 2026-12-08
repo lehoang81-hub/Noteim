@@ -138,8 +138,8 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 25 bảng Noteim (24 + terms_acceptances, P0-0.1) nằm trong schema noteim (trừ bảng sổ migration) — C1-03b
-// thêm folder_chat_messages (lịch sử Hỏi AI thư mục, GY1).
+// 25 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P0-0.1
+// thêm terms_acceptances (đồng ý điều khoản tài khoản).
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
@@ -155,7 +155,7 @@ check(
 const publicTables = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name = any(string_to_array($1, ','))",
-    ["accounts,action_items,audit_log,auth_sessions,chat_messages,consent_receipts,contacts,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,summary_versions,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
+    ["accounts,action_items,audit_log,auth_sessions,chat_messages,consent_receipts,contacts,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
   )
 ).rows[0].n;
 check(
@@ -599,6 +599,144 @@ const leftMessages = (
 ).rows[0].n;
 check(leftMessages === 0, "Xóa thư mục dọn cả hội thoại Hỏi AI (cascade)", `Xóa thư mục còn ${leftMessages} tin nhắn thừa`);
 
+/* ---------- 5c. P0-0.1: hạn mức phút tháng (VN), đặt chỗ, terms_acceptances, audit_log ---------- */
+
+console.log("== 5c. P0-0.1: hạn mức phút tháng, đặt chỗ, đồng ý điều khoản và audit_log ==");
+
+const USER_Q = "00000000-0000-4000-8000-0000000000c1";
+await db.query(
+  'insert into "noteim"."users" (id, email, plan) values ($1, $2, $3)',
+  [USER_Q, "quota-test@noteim.test", "free"],
+);
+
+// Kiểm cột quota_reserved_sec mặc định 0
+const qResCol = (
+  await db.query(
+    `select column_default from information_schema.columns
+     where table_schema = 'noteim' and table_name = 'sessions' and column_name = 'quota_reserved_sec'`,
+  )
+).rows[0];
+check(
+  qResCol && String(qResCol.column_default).includes("0"),
+  "sessions.quota_reserved_sec tồn tại với mặc định 0",
+  `Thiếu hoặc sai mặc định quota_reserved_sec: ${JSON.stringify(qResCol)}`,
+);
+
+// Chèn buổi tháng trước (2026-11-30 23:59:59+07:00), buổi tháng này (150 phút), buổi failed (40 phút), buổi mẫu (60 phút)
+const decStart = "2026-12-01T00:00:00+07:00";
+const janStart = "2027-01-01T00:00:00+07:00";
+await db.query(
+  `insert into "noteim"."sessions"
+     (id, user_id, owner_user_id, title, template_id, status, asr_stage, duration_sec, quota_reserved_sec, is_sample, created_at)
+   values
+     ('p0-prev', $1, $1, 'Tháng trước', 'tpl-1', 'ready', 'done', 7200, 0, false, '2026-11-30T23:59:59+07:00'),
+     ('p0-ok1',  $1, $1, 'Tháng này 150p', 'tpl-1', 'ready', 'done', 9000, 9000, false, '2026-12-05T10:00:00+07:00'),
+     ('p0-fail', $1, $1, 'ASR lỗi 40p', 'tpl-1', 'failed', 'failed', 2400, 0, false, '2026-12-06T10:00:00+07:00'),
+     ('p0-samp', $1, $1, 'Buổi mẫu 60p', 'tpl-1', 'ready', null, 3600, 0, true, '2026-12-06T11:00:00+07:00')`,
+  [USER_Q],
+);
+
+const sumMonthly = async (startIso, endIso) =>
+  (
+    await db.query(
+      `select coalesce(sum(case when status = 'failed' or asr_stage = 'failed' then 0 else greatest(duration_sec, quota_reserved_sec) end), 0)::int as s
+       from "noteim"."sessions"
+       where user_id = $1 and deleted_at is null and is_sample = false and created_at >= $2::timestamptz and created_at < $3::timestamptz`,
+      [USER_Q, startIso, endIso],
+    )
+  ).rows[0].s;
+
+const usedDec = await sumMonthly(decStart, janStart);
+check(
+  usedDec === 9000,
+  "Hạn mức tháng VN chỉ tính buổi tháng này không lỗi không mẫu (150 phút = 9000 giây)",
+  `Tổng giây tháng 12 phải là 9000 nhưng ra ${usedDec}`,
+);
+
+const usedJan = await sumMonthly(janStart, "2027-02-01T00:00:00+07:00");
+check(
+  usedJan === 0,
+  "Sang tháng mới (01/01/2027 00:00+07:00) mức dùng về 0",
+  `Sang tháng mới phải là 0 nhưng ra ${usedJan}`,
+);
+
+// Kiểm khóa hàng FOR UPDATE trên users trong transaction (tuần tự hóa 2 đặt chỗ 20p khi còn 30p)
+await db.query(
+  `insert into "noteim"."sessions"
+     (id, user_id, owner_user_id, title, template_id, status, asr_stage, duration_sec, quota_reserved_sec, is_sample, created_at)
+   values
+     ('p0-c1', $1, $1, 'Đồng thời 1', 'tpl-1', 'processing', 'queued', 1200, 0, false, '2026-12-07T10:00:00+07:00'),
+     ('p0-c2', $1, $1, 'Đồng thời 2', 'tpl-1', 'processing', 'queued', 1200, 0, false, '2026-12-07T10:00:01+07:00')`,
+  [USER_Q],
+);
+
+async function tryReserve(sessionId, reqSec) {
+  return db.transaction(async (tx) => {
+    const lock = await tx.query('select plan from "noteim"."users" where id = $1::uuid for update', [USER_Q]);
+    const limitSec = lock.rows[0]?.plan === "pro" ? 1200 * 60 : 180 * 60;
+    const other = (
+      await tx.query(
+        `select coalesce(sum(case when status = 'failed' or asr_stage = 'failed' then 0 else greatest(duration_sec, quota_reserved_sec) end), 0)::int as s
+         from "noteim"."sessions"
+         where user_id = $1 and deleted_at is null and is_sample = false and id <> $2
+           and created_at >= $3::timestamptz and created_at < $4::timestamptz`,
+        [USER_Q, sessionId, decStart, janStart],
+      )
+    ).rows[0].s;
+    if (other + reqSec > limitSec) return false;
+    await tx.query('update "noteim"."sessions" set quota_reserved_sec = $1 where id = $2', [reqSec, sessionId]);
+    return true;
+  });
+}
+
+// p0-ok1 (9000s) + p0-c1 (1200s) + p0-c2 (1200s) = 11400s > 10800s (180p).
+// Đặt p0-c1 và p0-c2 có duration_sec=0 lúc chưa reserve để mô phỏng đặt chỗ trước khi nhận thời lượng thật:
+await db.query('update "noteim"."sessions" set duration_sec = 0 where id in (\'p0-c1\', \'p0-c2\')');
+const [r1, r2] = await Promise.all([tryReserve("p0-c1", 1200), tryReserve("p0-c2", 1200)]);
+check(
+  (r1 && !r2) || (!r1 && r2),
+  "Khóa hàng FOR UPDATE: 2 đặt chỗ đồng thời 20p khi còn 30p chỉ đúng 1 cái được nhận, không vượt trần 180p",
+  `Kết quả đặt chỗ đồng thời sai: r1=${r1}, r2=${r2}`,
+);
+
+// Kiểm terms_acceptances (unique theo user + versions) và audit_log (giữ dòng khi xóa user)
+await db.query(
+  'insert into "noteim"."terms_acceptances" (user_id, terms_version, privacy_version, locale, ip_hash) values ($1, $2, $3, $4, $5)',
+  [USER_Q, "2026-12-v1", "2026-12-v1", "vi", "abc123"],
+);
+let dupTermsErr = null;
+try {
+  await db.query(
+    'insert into "noteim"."terms_acceptances" (user_id, terms_version, privacy_version, locale) values ($1, $2, $3, $4)',
+    [USER_Q, "2026-12-v1", "2026-12-v1", "vi"],
+  );
+} catch (err) {
+  dupTermsErr = err;
+}
+check(
+  dupTermsErr !== null,
+  "terms_acceptances chặn trùng (user_id, terms_version, privacy_version)",
+  "terms_acceptances cho chèn trùng phiên bản",
+);
+
+await db.query(
+  'insert into "noteim"."audit_log" (actor_user_id, action, target_type, target_id, meta) values ($1, $2, $3, $4, $5::jsonb)',
+  [USER_Q, "account_deleted", "user", USER_Q, JSON.stringify({ plan: "free" })],
+);
+await db.query('delete from "noteim"."users" where id = $1', [USER_Q]);
+const leftTerms = (
+  await db.query('select count(*)::int as n from "noteim"."terms_acceptances" where user_id = $1', [USER_Q])
+).rows[0].n;
+const keptAudit = (
+  await db.query('select actor_user_id, action from "noteim"."audit_log" where target_id = $1 and action = $2', [USER_Q, "account_deleted"])
+).rows[0];
+check(
+  leftTerms === 0 && keptAudit && keptAudit.actor_user_id === null,
+  "Xóa user dọn terms_acceptances (cascade) và vẫn giữ dòng audit_log account_deleted (actor_user_id = null)",
+  `leftTerms=${leftTerms}, keptAudit=${JSON.stringify(keptAudit)}`,
+);
+await db.query('delete from "noteim"."audit_log" where target_id = $1', [USER_Q]);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -613,6 +751,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + trạng thái ASR C1-05 (cron kẹt + nhường quyền) + tách dữ liệu A/B đúng mẫu truy vấn phân quyền.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + trạng thái ASR C1-05 + P0-0.1 (hạn mức tháng VN, khóa hàng FOR UPDATE, terms_acceptances, audit_log) + tách dữ liệu A/B.",
 );
 process.exit(0);
