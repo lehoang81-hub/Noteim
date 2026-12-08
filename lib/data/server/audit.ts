@@ -1,0 +1,52 @@
+/**
+ * Ghi nhật ký kiểm toán (`noteim.audit_log`) — P0-02.
+ *
+ * Nguyên tắc:
+ * - Không ghi nội dung buổi, bản chữ, email hay dữ liệu nhạy cảm vào `meta`.
+ * - Dùng `ON CONFLICT DO NOTHING` cho khóa chống trùng dedup_key; lỗi phụ trợ
+ *   không làm sập luồng nghiệp vụ chính (chỉ ghi mã ngắn ra stderr).
+ */
+import { getDb } from "@/lib/db";
+import { auditLog } from "@/lib/db/schema";
+
+export type AuditAction =
+  | "terms_accepted"
+  | "account_deleted"
+  | "quota_exceeded";
+
+export type AuditEntry = {
+  workspaceId?: string | null;
+  actorUserId?: string | null;
+  action: AuditAction;
+  targetType: string;
+  targetId: string;
+  targetLabel?: string;
+  meta?: Record<string, unknown>;
+};
+
+type DbLike = Pick<ReturnType<typeof getDb>, "insert">;
+
+export async function recordAuditLog(
+  entry: AuditEntry,
+  dbClient?: DbLike,
+): Promise<void> {
+  const db = dbClient ?? getDb();
+  try {
+    await db
+      .insert(auditLog)
+      .values({
+        workspaceId: entry.workspaceId ?? null,
+        actorUserId: entry.actorUserId ?? null,
+        action: entry.action,
+        targetType: entry.targetType,
+        targetId: entry.targetId,
+        targetLabel: entry.targetLabel ?? "",
+        at: new Date(),
+        meta: entry.meta ?? {},
+      })
+      .onConflictDoNothing();
+  } catch (error) {
+    const brief = error instanceof Error ? error.message.slice(0, 120) : "unknown";
+    console.error(`[audit] write_failed action=${entry.action} msg=${brief}`);
+  }
+}

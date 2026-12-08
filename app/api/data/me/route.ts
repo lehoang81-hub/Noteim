@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
-import { getMe, getQuota, updateMe, UPDATABLE_USER_FIELDS } from "@/lib/data/server/account";
+import { deleteAccount, getMe, getQuota, getTermsStatus, updateMe, UPDATABLE_USER_FIELDS } from "@/lib/data/server/account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,8 +52,8 @@ const FIELD_MAP: Record<string, string> = {
 
 export const GET = routeHandler(async () => {
   const ctx = await requireContext();
-  const [user, quota] = await Promise.all([getMe(ctx), getQuota(ctx)]);
-  return Response.json({ user, quota });
+  const [user, quota, terms] = await Promise.all([getMe(ctx), getQuota(ctx), getTermsStatus(ctx)]);
+  return Response.json({ user, quota, terms });
 });
 
 export const PATCH = routeHandler(async (request: Request) => {
@@ -72,4 +72,10 @@ export const PATCH = routeHandler(async (request: Request) => {
   await updateMe(ctx, mapped);
   const user = await getMe(ctx);
   return Response.json({ user });
+});
+
+export const DELETE = routeHandler(async () => {
+  const ctx = await requireContext();
+  await deleteAccount(ctx);
+  return Response.json({ ok: true });
 });

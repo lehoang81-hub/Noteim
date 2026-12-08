@@ -21,6 +21,6 @@ export const POST = routeHandler(async (_request: Request, { params }: { params:
   const ctx = await requireContext();
   const { id } = await params;
   await getOwnedSessionRow(ctx, id); // 401/403/404 trước khi đụng luồng
-  const state = await driveProcess(id);
+  const state = await driveProcess(id, { rethrowQuota: true });
   return Response.json(state ?? { status: "processing", step: 1, asr_stage: null, asr_error: null });
 });

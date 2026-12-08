@@ -28,6 +28,8 @@ import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { actionItems, sessionDetails, sessions, summaryVersions, transcriptSegments, users } from "@/lib/db/schema";
 import { fallbackPeaks, resampleMax, PEAK_COUNT, THUMB_COUNT } from "@/lib/data/mock/generate";
+import { ApiError } from "./context";
+import { reserveMonthlyQuota } from "./monthly-quota";
 import { isAudioObjectKey, minuteCapForPlan, presignGetUrl } from "./r2";
 import {
   fakeSonioxSegments,
@@ -131,6 +133,8 @@ async function markFailed(row: SessionRec, code: string): Promise<void> {
       status: "failed",
       failureReason: code.slice(0, 200),
       processingStep: null,
+      // Trả lại phần đặt chỗ hạn mức tháng khi ASR thất bại (P0-01)
+      quotaReservedSec: 0,
     })
     .where(eq(sessions.id, row.id));
   logEvent(row.id, "failed", { code, attempts: row.asrAttempts });
@@ -157,18 +161,37 @@ function speakerNum(raw: string | null, order: string[]): number {
 
 /* ---------- Bước 1: queued — gửi băng ra nhận dạng ---------- */
 
-async function stepQueued(row: SessionRec, detail: DetailRec): Promise<void> {
+async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = false): Promise<void> {
   const db = getDb();
   const draft = detail.draft as { duration_sec?: number } | null;
   const durationSec = Math.max(row.durationSec, Math.round(draft?.duration_sec ?? 0));
 
-  // Trần phút theo gói — vượt thì báo rõ, KHÔNG gọi nhà cung cấp
+  // Trần phút theo buổi — vượt thì báo rõ, KHÔNG gọi nhà cung cấp
   const planRow = (await db.select({ plan: users.plan }).from(users).where(eq(users.id, row.userId)).limit(1))[0];
   const capMinutes = minuteCapForPlan(planRow?.plan ?? "free");
   if (durationSec > capMinutes * 60) {
     await markFailed(row, "quota_exceeded");
     logEvent(row.id, "quota-blocked", { durationSec, capMinutes });
     return;
+  }
+
+  // Hạn mức phút theo tháng (P0-01): đặt chỗ trong giao dịch có khóa hàng
+  // trước khi gọi Soniox; vượt thì từ chối ngay (429 MONTHLY_QUOTA_EXCEEDED).
+  try {
+    await reserveMonthlyQuota({
+      userId: row.userId,
+      sessionId: row.id,
+      requestedSec: durationSec,
+      workspaceId: row.workspaceId,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "MONTHLY_QUOTA_EXCEEDED") {
+      await markFailed(row, "MONTHLY_QUOTA_EXCEEDED");
+      logEvent(row.id, "monthly-quota-blocked", { durationSec, ...(error.extra ?? {}) });
+      if (rethrowQuota) throw error;
+      return;
+    }
+    throw error;
   }
 
   if (sonioxFakeActive()) {
@@ -538,7 +561,10 @@ async function ensureDetail(sessionId: string): Promise<DetailRec> {
 }
 
 /** Đẩy ĐÚNG MỘT bước; trả trạng thái sau khi đẩy. Stage null → không làm gì. */
-export async function driveProcess(sessionId: string): Promise<ProcessState | null> {
+export async function driveProcess(
+  sessionId: string,
+  opts?: { rethrowQuota?: boolean },
+): Promise<ProcessState | null> {
   const db = getDb();
   let row = (await db.select().from(sessions).where(eq(sessions.id, sessionId)).limit(1))[0];
   if (!row) return null;
@@ -575,9 +601,9 @@ export async function driveProcess(sessionId: string): Promise<ProcessState | nu
       .update(sessions)
       .set({ asrStage: "queued", asrError: null, status: "processing", failureReason: null, asrUpdatedAt: now() })
       .where(eq(sessions.id, sessionId));
-    await stepQueued(row, detail);
+    await stepQueued(row, detail, opts?.rethrowQuota);
   } else if (stage === "queued") {
-    await stepQueued(row, detail);
+    await stepQueued(row, detail, opts?.rethrowQuota);
   } else if (stage === "transcribing") {
     await stepTranscribing(row, detail);
   } else if (stage === "summarizing") {

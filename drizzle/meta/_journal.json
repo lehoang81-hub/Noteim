@@ -29,6 +29,13 @@
       "when": 1795619283471,
       "tag": "0003_furry_grandmaster",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796720354092,
+      "tag": "0004_clever_satana",
+      "breakpoints": true
     }
   ]
 }
