@@ -10,6 +10,7 @@ import { RecordButton } from "@/components/ui/record-button";
 import { RecordingBar } from "@/components/record/recording-bar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { ProcessingWatcher } from "./processing-watcher";
+import { TermsGate } from "./terms-gate";
 import { cn } from "@/lib/cn";
 import { useDebugFlags } from "@/lib/debug/flags";
 import dynamic from "next/dynamic";
@@ -63,7 +64,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // Màn này tự có <main> riêng (record-screen, processing-screen):
     // không bọc thêm để không có hai mốc main (M5-03)
     return (
-      <div className="min-h-dvh">{children}</div>
+      <div className="min-h-dvh">
+        {children}
+        <TermsGate />
+      </div>
     );
   }
 
@@ -129,6 +133,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
 
       <ProcessingWatcher />
+      <TermsGate />
 
       {/* Thanh điều hướng dưới trên điện thoại: Thư viện, Tổng quan,
           Ghi âm (giữa), Việc, Cài đặt (M7-02) */}

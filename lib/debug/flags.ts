@@ -16,8 +16,12 @@ export type DebugFlags = {
   slow: boolean;
   /** Mọi lần tải dữ liệu đều lỗi */
   failLoad: boolean;
-  /** Đã dùng hết hạn mức tháng */
+  /** Đã dùng hết hạn mức tháng (100%) */
   quotaOut: boolean;
+  /** Sắp hết hạn mức tháng (85% — kiểm cảnh báo 80%) */
+  quotaNear80: boolean;
+  /** Ép mở modal đồng ý điều khoản bắt buộc (P0-02) */
+  termsRequired: boolean;
   /** Thư viện rỗng */
   emptyLibrary: boolean;
   /** Tua nhanh đồng hồ ghi x30 (kiểm gợi ý im lặng, hạn mức phiên) */
@@ -65,6 +69,8 @@ const DEFAULTS: DebugFlags = {
   slow: false,
   failLoad: false,
   quotaOut: false,
+  quotaNear80: false,
+  termsRequired: false,
   emptyLibrary: false,
   recordSpeed30: false,
   micDenied: false,

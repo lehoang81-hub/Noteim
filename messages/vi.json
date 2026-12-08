@@ -633,7 +633,8 @@
     "cancel": "Hủy buổi ghi",
     "cancelBody": "Âm thanh đang ghi sẽ mất.",
     "cancelConfirm": "Bỏ buổi ghi",
-    "cancelTitle": "Bỏ buổi ghi này?"
+    "cancelTitle": "Bỏ buổi ghi này?",
+    "monthlyQuotaOutBanner": "Bạn đã hết hạn mức phút tháng này. Vẫn ghi được để lưu bản ghi, nhưng sẽ chưa xử lý AI cho đến {date}."
   },
   "debug": {
     "title": "Bảng thử nghiệm",
@@ -676,7 +677,9 @@
     "audioFail": "Lỗi tải âm thanh",
     "gapCheckError": "Ép rà thiếu bị lỗi",
     "gapCheckRateLimited": "Ép hết lượt rà miễn phí",
-    "gapCheckSlow": "Ép rà thiếu chậm 4 giây"
+    "gapCheckSlow": "Ép rà thiếu chậm 4 giây",
+    "quotaNear80": "Sắp hết hạn mức (85%)",
+    "termsRequired": "Bắt buộc đồng ý điều khoản"
   },
   "library": {
     "greeting": "Chào {honorific} {name}",
@@ -928,7 +931,8 @@
     "resummarizeBanner": "Bạn đã sửa lời. Tóm tắt lại để cập nhật tóm tắt và việc cần làm.",
     "resummarizeButton": "Tóm tắt lại",
     "resummarizeQuota": "Buổi này đã dùng hết 3 lượt tóm tắt lại của gói Free. Nâng gói Pro để không giới hạn.",
-    "resummarizeError": "Chưa tóm tắt lại được, thử lại sau."
+    "resummarizeError": "Chưa tóm tắt lại được, thử lại sau.",
+    "asrErrorMonthlyQuota": "Bạn đã dùng hết hạn mức phút tháng này. Bản ghi đã được lưu an toàn và có thể xử lý lại khi sang tháng mới."
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",
@@ -1172,7 +1176,8 @@
     "uploadFailed": "Chưa tải được băng ghi. Mạng gián đoạn? Thử lại, băng vẫn còn trên máy",
     "uploadRetry": "Thử tải lại",
     "asrQuota": "Buổi ghi dài hơn hạn mức của gói hiện tại, nâng gói để xử lý được buổi dài hơn",
-    "asrRetry": "Thử lại"
+    "asrRetry": "Thử lại",
+    "asrMonthlyQuota": "Bạn đã dùng hết hạn mức phút xử lý AI trong tháng này. Bản ghi âm đã được lưu an toàn, bạn có thể thử xử lý lại khi sang tháng mới hoặc nâng gói."
   },
   "share": {
     "title": "Chia sẻ",
@@ -1414,7 +1419,11 @@
     "autoDetect": "Tự nhận tiếng khác",
     "reportLanguageDefault": "Theo cài đặt chung",
     "reportLanguageHint": "Tạo không giới hạn bản ngôn ngữ cho mỗi buổi với gói Pro.",
-    "helpEntry": "Mẹo ghi âm và câu hỏi thường gặp"
+    "helpEntry": "Mẹo ghi âm và câu hỏi thường gặp",
+    "planWarn80": "Bạn đã dùng {percent}% hạn mức phút tháng này. Hạn mức sẽ đặt lại vào {date}.",
+    "planWarn100": "Bạn đã dùng hết hạn mức phút tháng này. Bạn vẫn có thể ghi âm để lưu bản ghi, nhưng chưa thể xử lý AI cho đến {date}.",
+    "planLoadError": "Chưa tải được thông tin hạn mức. Hãy thử lại.",
+    "retry": "Thử lại"
   },
   "upgrade": {
     "title": "Gói dịch vụ",
@@ -1780,5 +1789,16 @@
     "wrongSpeaker": "Nhận sai người nói: bấm nút ba chấm ở đoạn lời, chọn Đổi người nói, rồi chọn hoặc thêm người nói mới.",
     "wrongWord": "Nhận sai chữ: bấm nút ba chấm ở đoạn lời, chọn Sửa lời. Sửa xong bấm Tóm tắt lại để cập nhật tóm tắt và việc cần làm.",
     "translation": "Bản dịch đã có thì xem lại không tốn lượt. Chỉ dịch lại khi bản gốc đã sửa."
+  },
+  "termsGate": {
+    "title": "Điều khoản sử dụng và quyền riêng tư",
+    "lead": "Trước khi dùng Noteim, hãy xem nhanh cách dữ liệu của bạn được xử lý và xác nhận đồng ý.",
+    "point1": "Âm thanh và bản chữ được lưu riêng cho tài khoản của bạn, và được gửi qua nhà cung cấp AI (Soniox, Google Gemini) để chép lời và tóm tắt.",
+    "point2": "Bạn chịu trách nhiệm thông báo và xin phép những người tham gia trước khi ghi âm cuộc họp hoặc trao đổi.",
+    "point3": "Bạn có thể xuất dữ liệu hoặc xóa tài khoản bất cứ lúc nào trong mục Cài đặt.",
+    "versionNote": "Phiên bản điều khoản {terms}, chính sách riêng tư {privacy}.",
+    "checkbox": "Tôi đã đọc và đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư của Noteim.",
+    "acceptButton": "Tôi đồng ý và tiếp tục",
+    "saveError": "Chưa lưu được xác nhận, hãy thử lại."
   }
 }

@@ -51,6 +51,7 @@ export function PrivacySection() {
 
   async function deleteAccount() {
     try {
+      await data.account.deleteAccount();
       resetData();
       setConfirmDelete(false);
       router.push("/welcome");

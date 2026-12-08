@@ -584,7 +584,9 @@
     "audioFail": "Audio load failure",
     "gapCheckError": "Force gap check error",
     "gapCheckRateLimited": "Force daily limit reached",
-    "gapCheckSlow": "Force gap check slow (4s)"
+    "gapCheckSlow": "Force gap check slow (4s)",
+    "quotaNear80": "Near monthly quota (85%)",
+    "termsRequired": "Require terms acceptance"
   },
   "library": {
     "greeting": "Hi {name}",
@@ -836,7 +838,8 @@
     "resummarizeBanner": "You edited the transcript. Summarize again to update the summary and action items.",
     "resummarizeButton": "Summarize again",
     "resummarizeQuota": "This session used all 3 re-summaries of the Free plan. Upgrade to Pro for unlimited use.",
-    "resummarizeError": "Could not summarize again, try again later."
+    "resummarizeError": "Could not summarize again, try again later.",
+    "asrErrorMonthlyQuota": "Monthly minute limit reached. Your recording is saved safely and can be processed next month."
   },
   "transcript": {
     "searchLabel": "Search in transcript",
@@ -1149,7 +1152,8 @@
     "cancel": "Cancel recording",
     "cancelBody": "The audio being recorded will be lost.",
     "cancelConfirm": "Discard recording",
-    "cancelTitle": "Discard this recording?"
+    "cancelTitle": "Discard this recording?",
+    "monthlyQuotaOutBanner": "Monthly minute limit reached. You can still record to keep the audio, but AI processing will wait until {date}."
   },
   "processing": {
     "step1": "Recording saved",
@@ -1172,7 +1176,8 @@
     "uploadFailed": "Couldn't upload the recording. Interrupted network? Try again, the audio is still on this device",
     "uploadRetry": "Retry upload",
     "asrQuota": "This recording is longer than your current plan allows; upgrade to process longer sessions",
-    "asrRetry": "Retry"
+    "asrRetry": "Retry",
+    "asrMonthlyQuota": "You have reached your monthly AI processing minute limit. Your recording is safely saved and can be processed after reset or upgrade."
   },
   "share": {
     "title": "Share",
@@ -1414,7 +1419,11 @@
     "autoDetect": "Detect other languages automatically",
     "reportLanguageDefault": "Use app default",
     "reportLanguageHint": "Create unlimited language versions per session with Pro.",
-    "helpEntry": "Recording tips and FAQ"
+    "helpEntry": "Recording tips and FAQ",
+    "planWarn80": "You have used {percent}% of your monthly minutes. Your quota resets on {date}.",
+    "planWarn100": "You have reached your monthly minute limit. You can still record to save audio, but AI processing will wait until {date}.",
+    "planLoadError": "Could not load your quota details. Please try again.",
+    "retry": "Retry"
   },
   "upgrade": {
     "title": "Plans",
@@ -1780,5 +1789,16 @@
     "wrongSpeaker": "Wrong speaker? Tap the three-dot button on the segment, choose Change speaker, then pick or add a new speaker.",
     "wrongWord": "Wrong words? Tap the three-dot button, choose Edit words. Then tap Summarize again to update the summary and action items.",
     "translation": "Viewing an existing translation is free. Re-translate only when the original was edited."
+  },
+  "termsGate": {
+    "title": "Terms of Service and Privacy Policy",
+    "lead": "Before using Noteim, please review how your data is handled and confirm your agreement.",
+    "point1": "Your audio and transcripts stay private to your account, and are processed by external AI providers (Soniox, Google Gemini) for transcription and summarization.",
+    "point2": "You are responsible for notifying and obtaining consent from participants before recording any conversation.",
+    "point3": "You can export your data or delete your account at any time in Settings.",
+    "versionNote": "Terms version {terms}, Privacy Policy {privacy}.",
+    "checkbox": "I have read and agree to the Noteim Terms of Service and Privacy Policy.",
+    "acceptButton": "I agree and continue",
+    "saveError": "Could not save your confirmation. Please try again."
   }
 }

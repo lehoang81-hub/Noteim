@@ -306,12 +306,8 @@ export function RecordScreen() {
     if (!me.data) return; // chờ hồ sơ để biết có bật nhắc đồng ý hay không
     if (!quota.data && !quota.error) return; // chờ hạn mức (lỗi thì bỏ qua kiểm)
     decided.current = true;
-    const quotaUsedOut = !!quota.data && quota.data.minutes_used >= quota.data.minutes_limit;
-    if (quotaUsedOut) {
-      // Nút ghi âm vẫn bấm được: mở bảng giải thích và mời xem gói Pro (M2-04)
-      const id = window.setTimeout(() => setGate("quota"), 0);
-      return () => window.clearTimeout(id);
-    }
+    // P0-01: hết hạn mức tháng vẫn cho ghi âm để không mất bản ghi; hiện
+    // cảnh báo rõ trên màn ghi âm và chặn ở bước xử lý AI.
     if (me.data.consent_reminder) {
       const id = window.setTimeout(() => setGate("consent"), 0);
       return () => window.clearTimeout(id);
@@ -658,6 +654,20 @@ export function RecordScreen() {
         <p role="status" className="px-page pb-1 text-center text-caption font-medium text-dien">
           {t("sampleBadge")}
         </p>
+      ) : null}
+
+      {/* Hạn mức tháng đã hết (P0-01): hiện cảnh báo rõ ngay trên màn ghi âm,
+          nhưng vẫn cho ghi để không mất bản ghi (chặn ở bước xử lý AI). */}
+      {Boolean(quota.data && quota.data.minutes_used >= quota.data.minutes_limit) ? (
+        <div className="flex flex-col gap-px">
+          <Banner kind="quota">
+            {t("monthlyQuotaOutBanner", {
+              date: quota.data
+                ? shortDate(new Date(Date.parse(quota.data.period_end) + 86400_000), locale)
+                : "",
+            })}
+          </Banner>
+        </div>
       ) : null}
 
       {/* Dải báo của màn hình ghi (M2-04): mất mạng, sắp hết hạn mức phiên,

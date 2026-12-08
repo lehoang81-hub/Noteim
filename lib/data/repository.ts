@@ -316,10 +316,23 @@ export interface MailRepository {
   send(drafts: EmailDraft[]): Promise<Array<{ contact_id: string; ok: boolean }>>;
 }
 
+export type TermsStatus = {
+  accepted: boolean;
+  terms_version: string;
+  privacy_version: string;
+  accepted_at: string | null;
+};
+
 export interface AccountRepository {
   me(): Promise<User>;
   updateMe(patch: Partial<User>): Promise<void>;
   quota(): Promise<Quota>;
+  /** Trạng thái đồng ý điều khoản & chính sách riêng tư hiện hành (P0-02) */
+  termsStatus(): Promise<TermsStatus>;
+  /** Ghi nhận đồng ý điều khoản phiên bản hiện hành (P0-02) */
+  acceptTerms(locale: Lang): Promise<TermsStatus>;
+  /** Xóa tài khoản và toàn bộ dữ liệu liên quan */
+  deleteAccount(): Promise<void>;
   templates(): Promise<Template[]>;
   contacts(): Promise<Contact[]>;
   glossary(): Promise<GlossaryTerm[]>;
