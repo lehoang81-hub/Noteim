@@ -482,7 +482,12 @@
     "toLibrary": "Về thư viện",
     "brand": "Noteim",
     "upgrade": "Gói dịch vụ",
-    "import": "Nhập file"
+    "import": "Nhập file",
+    "unsentBadge": "Chưa gửi: còn {count} bản ghi chờ tải lên khi có mạng",
+    "installTitle": "Cài Noteim lên màn hình chính",
+    "installHint": "Mở nhanh như ứng dụng và ghi âm ổn định hơn.",
+    "installAction": "Cài đặt",
+    "installDismiss": "Đóng gợi ý cài ứng dụng"
   },
   "dashboard": {
     "title": "Tổng quan",
@@ -680,7 +685,8 @@
     "gapCheckSlow": "Ép rà thiếu chậm 4 giây",
     "quotaNear80": "Sắp hết hạn mức (85%)",
     "termsRequired": "Bắt buộc đồng ý điều khoản",
-    "mindmapFail": "Lỗi tạo sơ đồ tư duy (dự phòng dàn ý)"
+    "mindmapFail": "Lỗi tạo sơ đồ tư duy (dự phòng dàn ý)",
+    "pendingUpload": "Còn bản ghi chưa gửi lên máy chủ"
   },
   "library": {
     "greeting": "Chào {honorific} {name}",
@@ -1794,7 +1800,11 @@
     "signOut": "Đăng xuất",
     "entryInvite": "Đăng nhập để lưu buổi ghi và đồng bộ theo lại mọi máy.",
     "entryGo": "Đăng nhập",
-    "entrySignedIn": "Đang dùng tài khoản {name}"
+    "entrySignedIn": "Đang dùng tài khoản {name}",
+    "signOutUnsentTitle": "Còn bản ghi chưa gửi lên máy chủ",
+    "signOutUnsentBody": "Hiện còn {count} bản ghi đang chờ tải lên trên máy này. Nếu đăng xuất ngay, các bản ghi chưa gửi sẽ không tự đồng bộ được. Bạn vẫn muốn đăng xuất?",
+    "signOutUnsentStay": "Ở lại",
+    "signOutUnsentConfirm": "Vẫn đăng xuất"
   },
   "help": {
     "title": "Mẹo ghi âm và câu hỏi thường gặp",

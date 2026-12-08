@@ -482,7 +482,12 @@
     "toLibrary": "Back to library",
     "brand": "Noteim",
     "upgrade": "Plans",
-    "import": "Import file"
+    "import": "Import file",
+    "unsentBadge": "Unsent: {count, plural, one {# recording} other {# recordings}} waiting to upload when online",
+    "installTitle": "Install Noteim on your home screen",
+    "installHint": "Open faster like an app with steadier recording.",
+    "installAction": "Install",
+    "installDismiss": "Dismiss install prompt"
   },
   "dashboard": {
     "title": "Overview",
@@ -587,7 +592,8 @@
     "gapCheckSlow": "Force gap check slow (4s)",
     "quotaNear80": "Near monthly quota (85%)",
     "termsRequired": "Require terms acceptance",
-    "mindmapFail": "Force mind map error (outline fallback)"
+    "mindmapFail": "Force mind map error (outline fallback)",
+    "pendingUpload": "Pending unsent recording"
   },
   "library": {
     "greeting": "Hi {name}",
@@ -1794,7 +1800,11 @@
     "signOut": "Sign out",
     "entryInvite": "Sign in to keep your sessions and sync them across devices.",
     "entryGo": "Sign in",
-    "entrySignedIn": "Signed in as {name}"
+    "entrySignedIn": "Signed in as {name}",
+    "signOutUnsentTitle": "You still have unsent recordings",
+    "signOutUnsentBody": "{count, plural, one {There is # recording} other {There are # recordings}} waiting to upload on this device. Signing out now will stop automatic sync for unsent recordings. Sign out anyway?",
+    "signOutUnsentStay": "Stay signed in",
+    "signOutUnsentConfirm": "Sign out anyway"
   },
   "help": {
     "title": "Recording tips and FAQ",

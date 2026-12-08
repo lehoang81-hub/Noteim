@@ -65,12 +65,17 @@ function readPending(): string[] {
   }
 }
 
+const PENDING_EVENT = "noteim:pending-changed";
+
 function writePending(ids: string[]) {
   try {
     if (ids.length) localStorage.setItem(PENDING_KEY, JSON.stringify(ids));
     else localStorage.removeItem(PENDING_KEY);
   } catch {
     // localStorage đầy/bị chặn: chỉ còn retry trong phiên này
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(PENDING_EVENT));
   }
 }
 
@@ -235,4 +240,21 @@ if (typeof window !== "undefined") {
 /** Danh sách khóa băng còn chờ (dùng để hiện tình trạng khi mở lại app). */
 export function pendingUploadKeys(): Promise<string[]> {
   return listPendingKeys();
+}
+
+export const PENDING_UPLOAD_EVENT = PENDING_EVENT;
+
+/** Đếm số bản ghi chưa gửi lên máy chủ (gộp hàng đợi localStorage và băng còn trong IndexedDB). */
+export async function countPendingUploads(): Promise<number> {
+  const unique = new Set<string>(readPending());
+  try {
+    const keys = await listPendingKeys();
+    const prefix = sessionKey("");
+    for (const k of keys) {
+      unique.add(k.startsWith(prefix) ? k.slice(prefix.length) : k);
+    }
+  } catch {
+    // IndexedDB bị chặn: vẫn giữ số đếm từ hàng đợi localStorage
+  }
+  return unique.size;
 }
