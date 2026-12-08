@@ -40,3 +40,13 @@ Lưu ý: nếu `pnpm build` báo lỗi tải phông Google, kiểm tra mạng ho
 - **Hoang**: chủ sản phẩm. Chuyển báo cáo của agent cho Claude, duyệt giao diện trên điện thoại ở cuối mỗi mốc.
 - **Claude (reviewer)**: viết đặc tả, mở issue giao việc, kiểm tra PR, merge khi đạt, mở issue tiếp theo.
 - **Coding agent**: nhận issue, làm trên nhánh riêng, mở PR kèm link xem thử và ảnh chụp.
+
+---
+
+## Tính năng P0 Beta mời riêng (cập nhật 2026-12-08)
+
+- **Hạn mức phút tháng & đồng ý điều khoản (Phase 0.1)**: Hạn mức tháng theo múi giờ Việt Nam (Free 180p, Pro 1200p) đặt chỗ nguyên tử trước ASR, modal đồng ý điều khoản (`terms_acceptances`), xóa tài khoản tự phục vụ, font tự host (`@fontsource`).
+- **Bản gọn thật & Sơ đồ tư duy theo yêu cầu (Phase 0.2)**: Bản gọn (`text_clean`) gộp trong lượt tóm tắt kèm validator xác định giữ nguyên số liệu/tên riêng; sơ đồ tư duy tạo theo yêu cầu (JSON tree → Mermaid `flowchart LR` xác định, cache SHA-256, dàn ý dự phòng).
+- **Chia sẻ bằng liên kết thật (Phase 0.3a)**: ID ngẫu nhiên 128-bit, mật khẩu `scrypt`, âm thanh tắt mặc định, dedupe 30 giây, rate limit lưu DB (`share_rate_limits`), thu hồi/hết hạn trả HTTP 410, DTO danh sách trắng, OG trung tính, `noindex/nofollow`, Web Share API.
+- **PWA (Phase 0.3b)**: Manifest, icon PNG 192/512/maskable/apple, Service Worker `/sw.js` có số phiên bản build (không cache API hay cookie), chỉ báo offline, huy hiệu "Chưa gửi", cảnh báo trước khi đăng xuất, hướng dẫn cài trên iPhone.
+- **Beta mời riêng & vận hành (Phase 0.4)**: Cổng `BETA_INVITE_ONLY` (mặc định TẮT) kèm miễn người dùng hiện có (grandfather), màn quản trị `/admin` (`ADMIN_EMAILS`), góp ý trong app (`/api/feedback`), nhật ký lỗi tự dọn 30 ngày (`app_errors`), trang bản nháp Điều khoản (`/terms`) & Chính sách riêng tư (`/privacy`) 3 ngôn ngữ, ẩn thanh toán `/upgrade` với tài khoản beta.
