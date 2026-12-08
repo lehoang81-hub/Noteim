@@ -1,0 +1,229 @@
+/**
+ * Cổng beta mời riêng, góp ý người dùng và nhật ký lỗi ứng dụng (P0 Phase 0.4).
+ *
+ * Luật vận hành:
+ * - Cờ `BETA_INVITE_ONLY` mặc định TẮT (`!== "1"`) để áp migration không khóa ai.
+ * - Khi bật `BETA_INVITE_ONLY=1`:
+ *   1. Email trong `ADMIN_EMAILS` luôn được vào.
+ *   2. Người dùng đã có dòng trong `noteim.users` luôn được MIỄN (grandfather).
+ *   3. Người dùng mới phải có email trong `noteim.beta_allowlist`.
+ */
+import { desc, eq, lt, sql } from "drizzle-orm";
+
+import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { appErrors, betaAllowlist, feedback, users } from "@/lib/db/schema";
+
+export function isBetaInviteOnly(): boolean {
+  return process.env.BETA_INVITE_ONLY === "1";
+}
+
+export function getAdminEmails(): Set<string> {
+  const raw = process.env.ADMIN_EMAILS ?? "";
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return getAdminEmails().has(email.trim().toLowerCase());
+}
+
+export type BetaAccessCheck =
+  | { allowed: true; reason: "open" | "admin" | "grandfathered" | "allowlisted" }
+  | { allowed: false; reason: "not_invited" };
+
+/**
+ * Kiểm tra một email có được phép đăng nhập khi `BETA_INVITE_ONLY=1` hay không.
+ * Người dùng hiện có trong `noteim.users` luôn được miễn (grandfather).
+ */
+export async function checkBetaAccess(email: string): Promise<BetaAccessCheck> {
+  if (!isBetaInviteOnly()) return { allowed: true, reason: "open" };
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return { allowed: false, reason: "not_invited" };
+  if (isAdminEmail(normalized)) return { allowed: true, reason: "admin" };
+  if (!isDatabaseConfigured()) return { allowed: false, reason: "not_invited" };
+
+  const db = getDb();
+
+  // 1. Miễn cho người dùng hiện có (grandfather)
+  const [existing] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${normalized}`)
+    .limit(1);
+  if (existing) return { allowed: true, reason: "grandfathered" };
+
+  // 2. Kiểm tra danh sách mời beta_allowlist
+  const [invited] = await db
+    .select({ email: betaAllowlist.email })
+    .from(betaAllowlist)
+    .where(eq(betaAllowlist.email, normalized))
+    .limit(1);
+  if (invited) return { allowed: true, reason: "allowlisted" };
+
+  return { allowed: false, reason: "not_invited" };
+}
+
+/* ---------- Quản lý beta_allowlist (admin) ---------- */
+
+export async function listBetaAllowlist() {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(betaAllowlist)
+    .orderBy(desc(betaAllowlist.createdAt));
+  return rows.map((r) => ({
+    email: r.email,
+    note: r.note,
+    added_by: r.addedBy,
+    created_at: r.createdAt.toISOString(),
+  }));
+}
+
+export async function addBetaAllowlistEmail(email: string, note: string | null, addedBy: string) {
+  const normalized = email.trim().toLowerCase();
+  const db = getDb();
+  const [row] = await db
+    .insert(betaAllowlist)
+    .values({
+      email: normalized,
+      note: note?.trim() || null,
+      addedBy: addedBy.trim().toLowerCase(),
+    })
+    .onConflictDoUpdate({
+      target: betaAllowlist.email,
+      set: {
+        note: note?.trim() || null,
+        addedBy: addedBy.trim().toLowerCase(),
+      },
+    })
+    .returning();
+  return {
+    email: row.email,
+    note: row.note,
+    added_by: row.addedBy,
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+export async function removeBetaAllowlistEmail(email: string): Promise<boolean> {
+  const normalized = email.trim().toLowerCase();
+  const db = getDb();
+  const deleted = await db
+    .delete(betaAllowlist)
+    .where(eq(betaAllowlist.email, normalized))
+    .returning({ email: betaAllowlist.email });
+  return deleted.length > 0;
+}
+
+/* ---------- Góp ý người dùng (feedback) ---------- */
+
+export async function createUserFeedback(input: {
+  userId?: string | null;
+  email?: string | null;
+  category: string;
+  message: string;
+  pagePath?: string | null;
+  locale?: string;
+}) {
+  const db = getDb();
+  const [row] = await db
+    .insert(feedback)
+    .values({
+      userId: input.userId ?? null,
+      email: input.email?.trim().toLowerCase() ?? null,
+      category: input.category.slice(0, 40),
+      message: input.message.trim().slice(0, 2000),
+      pagePath: input.pagePath?.slice(0, 200) ?? null,
+      locale: (input.locale ?? "vi").slice(0, 10),
+    })
+    .returning();
+  return {
+    id: row.id,
+    category: row.category,
+    message: row.message,
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+export async function listUserFeedback(limit = 50) {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(feedback)
+    .orderBy(desc(feedback.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 200));
+  return rows.map((r) => ({
+    id: r.id,
+    email: r.email,
+    category: r.category,
+    message: r.message,
+    page_path: r.pagePath,
+    locale: r.locale,
+    created_at: r.createdAt.toISOString(),
+  }));
+}
+
+/* ---------- Nhật ký lỗi ứng dụng (app_errors) ---------- */
+
+export async function recordAppError(input: {
+  source: "client" | "server";
+  code: string;
+  message: string;
+  route?: string | null;
+  userId?: string | null;
+  meta?: Record<string, unknown>;
+}) {
+  if (!isDatabaseConfigured()) return null;
+  const db = getDb();
+  const [row] = await db
+    .insert(appErrors)
+    .values({
+      source: input.source,
+      code: input.code.slice(0, 80),
+      message: input.message.slice(0, 500),
+      route: input.route?.slice(0, 200) ?? null,
+      userId: input.userId ?? null,
+      meta: input.meta ?? {},
+    })
+    .returning();
+  return {
+    id: row.id,
+    source: row.source,
+    code: row.code,
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+export async function listAppErrors(limit = 100) {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(appErrors)
+    .orderBy(desc(appErrors.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 200));
+  return rows.map((r) => ({
+    id: r.id,
+    source: r.source,
+    code: r.code,
+    message: r.message,
+    route: r.route,
+    created_at: r.createdAt.toISOString(),
+  }));
+}
+
+/** Dọn bản ghi lỗi cũ hơn `days` ngày (mặc định 30 ngày, gọi trong cron hằng ngày). */
+export async function pruneOldAppErrors(days = 30): Promise<number> {
+  if (!isDatabaseConfigured()) return 0;
+  const cutoff = new Date(Date.now() - days * 86_400_000);
+  const db = getDb();
+  const deleted = await db
+    .delete(appErrors)
+    .where(lt(appErrors.createdAt, cutoff))
+    .returning({ id: appErrors.id });
+  return deleted.length;
+}

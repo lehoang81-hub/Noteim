@@ -5,6 +5,7 @@ import GoogleProvider from "next-auth/providers/google";
 
 import { ensureUserAndAccount } from "@/lib/auth/persist";
 import { getSessionCookieName } from "@/lib/auth/session-cookie";
+import { checkBetaAccess } from "@/lib/data/server/beta";
 
 // Bổ sung kiểu: session.user.id theo đặc tả C1 (users.id là khóa chính
 // mọi bảng về sau).
@@ -78,6 +79,18 @@ export const authOptions: NextAuthOptions = {
               };
             },
           }),
+          CredentialsProvider({
+            id: "demo-uninvited",
+            name: "Người dùng chưa được mời beta",
+            credentials: {},
+            async authorize() {
+              return {
+                id: "44444444-4444-4444-8444-444444444444",
+                email: "uninvited@noteim.app",
+                name: "Người dùng chưa mời",
+              };
+            },
+          }),
         ]
       : []),
   ],
@@ -104,6 +117,17 @@ export const authOptions: NextAuthOptions = {
     signIn: "/login",
   },
   callbacks: {
+    async signIn({ user }) {
+      // Cổng beta mời riêng (P0 Phase 0.4): chỉ kích hoạt khi BETA_INVITE_ONLY=1 (mặc định TẮT).
+      // Người dùng hiện có trong noteim.users luôn được miễn (grandfather).
+      const email = user?.email;
+      if (!email) return true;
+      const check = await checkBetaAccess(email);
+      if (!check.allowed) {
+        return "/login?error=BetaInviteOnly";
+      }
+      return true;
+    },
     async jwt({ token, user, account }) {
       // Chỉ lần đăng nhập (có user + account) là đụng DB — upsert
       // users theo email + nối accounts, lấy users.id vào token.sub.

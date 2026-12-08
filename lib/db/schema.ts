@@ -827,6 +827,61 @@ export const termsAcceptances = noteimSchema.table(
   ],
 );
 
+/**
+ * beta_allowlist — danh sách email được mời thử nghiệm beta (P0 Phase 0.4).
+ * Chỉ có tác dụng khi cờ môi trường BETA_INVITE_ONLY=1 (mặc định TẮT).
+ * Người dùng đã có dòng trong noteim.users luôn được miễn (grandfather).
+ */
+export const betaAllowlist = noteimSchema.table("beta_allowlist", {
+  email: text("email").primaryKey(),
+  note: text("note"),
+  addedBy: text("added_by"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * feedback — góp ý từ người dùng trong ứng dụng (P0 Phase 0.4).
+ */
+export const feedback = noteimSchema.table(
+  "feedback",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    email: text("email"),
+    category: text("category").notNull().default("general"),
+    message: text("message").notNull(),
+    pagePath: text("page_path"),
+    locale: text("locale").notNull().default("vi"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("feedback_created_idx").on(table.createdAt)],
+);
+
+/**
+ * app_errors — nhật ký lỗi ứng dụng phía client/server (P0 Phase 0.4).
+ * Cron hằng ngày dọn bản ghi cũ hơn 30 ngày; không ghi nội dung bản chữ hay PII.
+ */
+export const appErrors = noteimSchema.table(
+  "app_errors",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    source: text("source").notNull().default("client"),
+    code: text("code").notNull(),
+    message: text("message").notNull(),
+    route: text("route"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    meta: jsonb("meta").notNull().default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("app_errors_created_idx").on(table.createdAt)],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -841,3 +896,6 @@ export type AuditLogRow = typeof auditLog.$inferSelect;
 export type UsageCounterRow = typeof usageCounters.$inferSelect;
 export type PromoCodeRow = typeof promoCodes.$inferSelect;
 export type TermsAcceptanceRow = typeof termsAcceptances.$inferSelect;
+export type BetaAllowlistRow = typeof betaAllowlist.$inferSelect;
+export type FeedbackRow = typeof feedback.$inferSelect;
+export type AppErrorRow = typeof appErrors.$inferSelect;

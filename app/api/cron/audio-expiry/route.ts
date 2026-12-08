@@ -15,6 +15,7 @@ import { and, isNotNull, like, lt, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
+import { pruneOldAppErrors } from "@/lib/data/server/beta";
 import { deleteObjectSafe, isAudioObjectKey, r2Mode } from "@/lib/data/server/r2";
 
 export const runtime = "nodejs";
@@ -28,8 +29,15 @@ export async function GET(request: Request): Promise<Response> {
   if (!authorized) {
     return Response.json({ error: "unauthorized", message: "Thiếu hoặc sai CRON_SECRET" }, { status: 401 });
   }
+
+  // Dọn nhật ký lỗi ứng dụng cũ hơn 30 ngày (P0 Phase 0.4) — luôn chạy kể cả khi chưa nối R2
+  const prunedErrors = await pruneOldAppErrors(30).catch(() => 0);
+
   if (r2Mode() === null) {
-    return Response.json({ error: "storage_not_configured", message: "Chưa cấu hình kho R2" }, { status: 503 });
+    return Response.json(
+      { error: "storage_not_configured", message: "Chưa cấu hình kho R2", prunedErrors },
+      { status: 503 },
+    );
   }
 
   const db = getDb();
@@ -62,5 +70,5 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  return Response.json({ swept, failed, checked: due.length });
+  return Response.json({ swept, failed, checked: due.length, prunedErrors });
 }
