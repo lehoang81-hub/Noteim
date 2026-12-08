@@ -1,10 +1,12 @@
 "use client";
 
 import { ArrowLeft, Check, CreditCard, Landmark, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { useIsRemoteSession } from "@/lib/data";
 
 /*
  * Gói dịch vụ /upgrade (docs/03-screens.md mục 13, issue M4-03; M7-03 thêm
@@ -32,7 +34,29 @@ const TEAM_ROWS = ["workspace", "quota", "templates", "audit", "seats"] as const
 export function UpgradeScreen() {
   const t = useTranslations("upgrade");
   const ts = useTranslations("session");
+  const isRemote = useIsRemoteSession();
   const [paying, setPaying] = useState<"vietqr" | "card" | null>(null);
+
+  if (isRemote) {
+    return (
+      <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center px-page pb-24 lg:px-8">
+        <div data-testid="upgrade-beta-hidden" className="rounded-block border border-line bg-surface p-6 text-center">
+          <Sparkles aria-hidden={true} className="mx-auto size-8 text-dien" strokeWidth={1.5} />
+          <h1 className="mt-3 text-h2 font-semibold text-ink">{t("betaHiddenTitle")}</h1>
+          <p className="mt-2 text-small text-ink-2">{t("betaHiddenBody")}</p>
+          <p className="mt-5">
+            <Link
+              href="/"
+              className="inline-flex h-11 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-semibold text-ink hover:bg-surface-2"
+            >
+              <ArrowLeft aria-hidden={true} className="size-4" strokeWidth={2} />
+              {ts("back")}
+            </Link>
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (paying) {
     return (

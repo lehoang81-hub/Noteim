@@ -487,7 +487,8 @@
     "installTitle": "Cài Noteim lên màn hình chính",
     "installHint": "Mở nhanh như ứng dụng và ghi âm ổn định hơn.",
     "installAction": "Cài đặt",
-    "installDismiss": "Đóng gợi ý cài ứng dụng"
+    "installDismiss": "Đóng gợi ý cài ứng dụng",
+    "installIosHint": "Trên iPhone: bấm nút Chia sẻ ở thanh dưới Safari, rồi chọn Thêm vào Màn hình chính."
   },
   "dashboard": {
     "title": "Tổng quan",
@@ -1444,7 +1445,11 @@
     "planWarn80": "Bạn đã dùng {percent}% hạn mức phút tháng này. Hạn mức sẽ đặt lại vào {date}.",
     "planWarn100": "Bạn đã dùng hết hạn mức phút tháng này. Bạn vẫn có thể ghi âm để lưu bản ghi, nhưng chưa thể xử lý AI cho đến {date}.",
     "planLoadError": "Chưa tải được thông tin hạn mức. Hãy thử lại.",
-    "retry": "Thử lại"
+    "retry": "Thử lại",
+    "feedbackEntry": "Gửi góp ý",
+    "termsEntry": "Điều khoản sử dụng (bản nháp)",
+    "privacyEntry": "Chính sách riêng tư (bản nháp)",
+    "adminEntry": "Quản trị beta"
   },
   "upgrade": {
     "title": "Gói dịch vụ",
@@ -1501,7 +1506,9 @@
       "templates": "Mẫu tóm tắt dùng chung",
       "audit": "Nhật ký truy cập ai làm gì",
       "seats": "Đổi số chỗ theo nhu cầu"
-    }
+    },
+    "betaHiddenTitle": "Gói dịch vụ chưa mở thanh toán",
+    "betaHiddenBody": "Noteim đang ở giai đoạn thử nghiệm beta mời riêng. Các gói nâng cấp và thanh toán sẽ mở ở giai đoạn tiếp theo."
   },
   "welcome": {
     "brandLine": "Noteim",
@@ -1804,7 +1811,8 @@
     "signOutUnsentTitle": "Còn bản ghi chưa gửi lên máy chủ",
     "signOutUnsentBody": "Hiện còn {count} bản ghi đang chờ tải lên trên máy này. Nếu đăng xuất ngay, các bản ghi chưa gửi sẽ không tự đồng bộ được. Bạn vẫn muốn đăng xuất?",
     "signOutUnsentStay": "Ở lại",
-    "signOutUnsentConfirm": "Vẫn đăng xuất"
+    "signOutUnsentConfirm": "Vẫn đăng xuất",
+    "errorBetaInviteOnly": "Noteim đang ở giai đoạn beta mời riêng. Email của bạn chưa có trong danh sách mời."
   },
   "help": {
     "title": "Mẹo ghi âm và câu hỏi thường gặp",
@@ -1824,6 +1832,72 @@
     "versionNote": "Phiên bản điều khoản {terms}, chính sách riêng tư {privacy}.",
     "checkbox": "Tôi đã đọc và đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư của Noteim.",
     "acceptButton": "Tôi đồng ý và tiếp tục",
-    "saveError": "Chưa lưu được xác nhận, hãy thử lại."
+    "saveError": "Chưa lưu được xác nhận, hãy thử lại.",
+    "readTerms": "Đọc Điều khoản (bản nháp)",
+    "readPrivacy": "Đọc Chính sách riêng tư (bản nháp)"
+  },
+  "legal": {
+    "draftBadge": "Bản nháp chờ duyệt",
+    "draftNotice": "Tài liệu này là bản nháp chờ chủ sản phẩm và luật sư rà soát phê duyệt, chưa phải văn bản pháp lý chính thức.",
+    "termsTitle": "Điều khoản sử dụng",
+    "privacyTitle": "Chính sách quyền riêng tư",
+    "versionLine": "Phiên bản nháp {version}",
+    "s1Title": "1. Phạm vi dịch vụ",
+    "s1Body": "Noteim cung cấp công cụ ghi âm, chép lời, tóm tắt cuộc họp và quản lý việc cần làm bằng AI cho mục đích công việc cá nhân trong giai đoạn thử nghiệm beta.",
+    "s2Title": "2. Trách nhiệm xin phép ghi âm",
+    "s2Body": "Người dùng chịu trách nhiệm thông báo và có sự đồng ý hợp lệ của những người tham gia cuộc trao đổi trước khi ghi âm theo quy định pháp luật hiện hành.",
+    "s3Title": "3. Hạn mức sử dụng và tính khả dụng",
+    "s3Body": "Tài khoản thử nghiệm có hạn mức phút ghi âm theo tháng và số lượt tạo tóm tắt hoặc sơ đồ theo gói. Dịch vụ có thể được cập nhật hoặc điều chỉnh trong giai đoạn beta.",
+    "s4Title": "4. Liên hệ và chấm dứt",
+    "s4Body": "Bạn có thể ngừng sử dụng và xóa tài khoản bất kỳ lúc nào trong mục Cài đặt. Mọi góp ý vui lòng gửi qua mục Gửi góp ý trong ứng dụng.",
+    "p1Title": "1. Dữ liệu thu thập",
+    "p1Body": "Noteim lưu thông tin tài khoản (email, tên hiển thị), tệp âm thanh bạn chủ động tải lên, bản ghi lời, bản tóm tắt, ghi chú và nhật ký kỹ thuật cần thiết để vận hành.",
+    "p2Title": "2. Xử lý qua nhà cung cấp AI",
+    "p2Body": "Âm thanh và văn bản được gửi bảo mật tới nhà cung cấp nhận dạng giọng nói và mô hình ngôn ngữ (Soniox, Google Gemini) chỉ để tạo bản ghi lời, tóm tắt và sơ đồ theo yêu cầu của bạn.",
+    "p3Title": "3. Lưu trữ và thời hạn",
+    "p3Body": "Tệp âm thanh gốc được lưu riêng theo tài khoản và có thể tự động dọn sau thời hạn lưu trữ trong khi vẫn giữ bản chữ. Nhật ký lỗi kỹ thuật tự động xóa sau 30 ngày.",
+    "p4Title": "4. Quyền của người dùng",
+    "p4Body": "Bạn có quyền xem, sửa, xuất dữ liệu hoặc xóa hoàn toàn tài khoản và toàn bộ buổi ghi liên quan ngay trong phần Cài đặt quyền riêng tư."
+  },
+  "feedback": {
+    "title": "Gửi góp ý",
+    "subtitle": "Chia sẻ lỗi gặp phải hoặc ý tưởng cải thiện cho nhóm phát triển.",
+    "categoryLabel": "Loại góp ý",
+    "cat": {
+      "bug": "Báo lỗi",
+      "feature": "Đề xuất tính năng",
+      "general": "Góp ý chung"
+    },
+    "messageLabel": "Nội dung",
+    "placeholder": "Mô tả ngắn gọn điều bạn gặp hoặc mong muốn...",
+    "send": "Gửi góp ý",
+    "sent": "Cảm ơn bạn, góp ý đã được ghi nhận.",
+    "error": "Chưa gửi được góp ý. Vui lòng thử lại."
+  },
+  "admin": {
+    "title": "Quản trị beta",
+    "gateOn": "Cổng mời riêng đang bật (BETA_INVITE_ONLY=1). Người dùng cũ vẫn được miễn.",
+    "gateOff": "Cổng mời riêng đang tắt (mặc định). Mọi email hợp lệ đều đăng nhập được.",
+    "reload": "Tải lại",
+    "tabAllowlist": "Danh sách mời ({count})",
+    "tabErrors": "Lỗi ứng dụng ({count})",
+    "tabFeedback": "Góp ý ({count})",
+    "emailLabel": "Email được mời",
+    "noteLabel": "Ghi chú (không bắt buộc)",
+    "notePlaceholder": "Ví dụ: Khách thử đợt 1",
+    "addButton": "Thêm email",
+    "allowlistEmpty": "Chưa có email nào trong danh sách mời.",
+    "remove": "Xóa",
+    "added": "Đã thêm email vào danh sách mời.",
+    "removed": "Đã xóa email khỏi danh sách mời.",
+    "actionError": "Thao tác chưa thành công. Thử lại.",
+    "errorsRetentionNote": "Nhật ký lỗi tự động dọn các bản ghi cũ hơn 30 ngày qua tác vụ hằng ngày.",
+    "errorsEmpty": "Chưa ghi nhận lỗi ứng dụng nào.",
+    "feedbackEmpty": "Chưa có góp ý nào từ người dùng.",
+    "anonymousUser": "Người dùng ẩn danh",
+    "forbiddenTitle": "Không có quyền truy cập",
+    "forbiddenBody": "Chỉ tài khoản quản trị trong ADMIN_EMAILS mới xem được trang này.",
+    "loadErrorTitle": "Chưa tải được dữ liệu quản trị",
+    "loadErrorBody": "Kiểm tra kết nối mạng hoặc cấu hình máy chủ rồi thử lại."
   }
 }

@@ -1,0 +1,293 @@
+"use client";
+
+import { Plus, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { EmptyState, SkeletonParagraph } from "@/components/ui/feedback";
+import { Tabs, TabsContent, TabsList, TabsTrigger, TextField } from "@/components/ui/form";
+import { useToast } from "@/components/ui/toast";
+import { shortDate } from "@/lib/format";
+
+/*
+ * Màn quản trị đơn giản cho chủ sản phẩm (P0 Phase 0.4):
+ * - Danh sách mời beta (thêm/xóa email trong noteim.beta_allowlist).
+ * - Lỗi ứng dụng (noteim.app_errors, tự dọn sau 30 ngày).
+ * - Góp ý người dùng (noteim.feedback).
+ * Mọi quyền kiểm ở máy chủ (ADMIN_EMAILS → 403 nếu không phải admin).
+ */
+
+type AllowlistItem = {
+  email: string;
+  note: string | null;
+  added_by: string | null;
+  created_at: string;
+};
+
+type ErrorItem = {
+  id: string;
+  source: string;
+  code: string;
+  message: string;
+  route: string | null;
+  created_at: string;
+};
+
+type FeedbackItem = {
+  id: string;
+  email: string | null;
+  category: string;
+  message: string;
+  page_path: string | null;
+  locale: string;
+  created_at: string;
+};
+
+export function AdminScreen() {
+  const t = useTranslations("admin");
+  const locale = useLocale();
+  const toast = useToast();
+  const [status, setStatus] = useState<"loading" | "forbidden" | "error" | "ready">("loading");
+  const [inviteOnly, setInviteOnly] = useState(false);
+  const [items, setItems] = useState<AllowlistItem[]>([]);
+  const [errors, setErrors] = useState<ErrorItem[]>([]);
+  const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
+  const [email, setEmail] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const triggerReload = useCallback(() => {
+    setStatus("loading");
+    setReloadKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      fetch("/api/admin/allowlist", { cache: "no-store" }),
+      fetch("/api/admin/errors", { cache: "no-store" }),
+    ])
+      .then(async ([alRes, errRes]) => {
+        if (!alive) return;
+        if (alRes.status === 401 || alRes.status === 403 || errRes.status === 401 || errRes.status === 403) {
+          setStatus("forbidden");
+          return;
+        }
+        if (!alRes.ok || !errRes.ok) {
+          setStatus("error");
+          return;
+        }
+        const alData = (await alRes.json()) as { invite_only: boolean; items: AllowlistItem[] };
+        const errData = (await errRes.json()) as { errors: ErrorItem[]; feedback: FeedbackItem[] };
+        if (!alive) return;
+        setInviteOnly(alData.invite_only);
+        setItems(alData.items);
+        setErrors(errData.errors);
+        setFeedbacks(errData.feedback);
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (alive) setStatus("error");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [reloadKey]);
+
+  const loadAll = triggerReload;
+
+  async function addEmail() {
+    if (!email.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/allowlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), note: note.trim() || null }),
+      });
+      if (!res.ok) throw new Error("add_failed");
+      setEmail("");
+      setNote("");
+      toast.show({ tone: "success", message: t("added") });
+      await loadAll();
+    } catch {
+      toast.show({ tone: "error", message: t("actionError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeEmail(target: string) {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/allowlist?email=${encodeURIComponent(target)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("remove_failed");
+      toast.show({ tone: "success", message: t("removed") });
+      await loadAll();
+    } catch {
+      toast.show({ tone: "error", message: t("actionError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (status === "loading") {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-page py-8 lg:px-8" aria-busy={true}>
+        <SkeletonParagraph lines={5} />
+      </div>
+    );
+  }
+
+  if (status === "forbidden") {
+    return (
+      <div className="mx-auto w-full max-w-xl px-page py-16 lg:px-8">
+        <EmptyState
+          drawing={<ShieldAlert aria-hidden={true} className="size-8 text-ink-2" strokeWidth={1.5} />}
+          message={`${t("forbiddenTitle")} — ${t("forbiddenBody")}`}
+        />
+      </div>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <div className="mx-auto w-full max-w-xl px-page py-16 lg:px-8">
+        <EmptyState
+          drawing={<ShieldAlert aria-hidden={true} className="size-8 text-ink-2" strokeWidth={1.5} />}
+          message={`${t("loadErrorTitle")} — ${t("loadErrorBody")}`}
+          action={
+            <Button variant="secondary" icon={RefreshCw} onClick={() => void loadAll()}>
+              {t("reload")}
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-3xl px-page pb-28 pt-4 lg:px-8 lg:pt-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-h1 font-semibold text-ink">{t("title")}</h1>
+          <p className="mt-1 text-small text-ink-2">
+            {inviteOnly ? t("gateOn") : t("gateOff")}
+          </p>
+        </div>
+        <Button variant="secondary" icon={RefreshCw} onClick={() => void loadAll()}>
+          {t("reload")}
+        </Button>
+      </header>
+
+      <Tabs defaultValue="allowlist" className="mt-5">
+        <TabsList label={t("title")}>
+          <TabsTrigger value="allowlist">{t("tabAllowlist", { count: items.length })}</TabsTrigger>
+          <TabsTrigger value="errors">{t("tabErrors", { count: errors.length })}</TabsTrigger>
+          <TabsTrigger value="feedback">{t("tabFeedback", { count: feedbacks.length })}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="allowlist" className="mt-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addEmail();
+            }}
+            className="flex flex-col gap-3 rounded-block border border-line bg-surface p-4 sm:flex-row sm:items-end"
+          >
+            <div className="flex-1">
+              <TextField
+                label={t("emailLabel")}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="ten@example.com"
+                required
+              />
+            </div>
+            <div className="flex-1">
+              <TextField
+                label={t("noteLabel")}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={t("notePlaceholder")}
+              />
+            </div>
+            <Button type="submit" variant="primary" icon={Plus} loading={busy} disabled={busy || !email.trim()}>
+              {t("addButton")}
+            </Button>
+          </form>
+
+          {items.length === 0 ? (
+            <p className="mt-6 text-small text-ink-3">{t("allowlistEmpty")}</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-line rounded-block border border-line bg-surface">
+              {items.map((item) => (
+                <li key={item.email} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body font-medium text-ink">{item.email}</p>
+                    <p className="text-caption text-ink-3">
+                      {shortDate(item.created_at, locale)}
+                      {item.note ? ` (${item.note})` : ""}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    icon={Trash2}
+                    disabled={busy}
+                    onClick={() => void removeEmail(item.email)}
+                  >
+                    {t("remove")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="errors" className="mt-4">
+          <p className="text-caption text-ink-3">{t("errorsRetentionNote")}</p>
+          {errors.length === 0 ? (
+            <p className="mt-4 text-small text-ink-3">{t("errorsEmpty")}</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line rounded-block border border-line bg-surface">
+              {errors.map((err) => (
+                <li key={err.id} className="px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-ink-3">
+                    <span className="font-mono font-medium text-ink">{err.code}</span>
+                    <span>{shortDate(err.created_at, locale)}</span>
+                  </div>
+                  <p className="mt-1 text-small text-ink-2">{err.message}</p>
+                  {err.route ? <p className="mt-0.5 text-caption text-ink-3">{err.route}</p> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="feedback" className="mt-4">
+          {feedbacks.length === 0 ? (
+            <p className="mt-4 text-small text-ink-3">{t("feedbackEmpty")}</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line rounded-block border border-line bg-surface">
+              {feedbacks.map((fb) => (
+                <li key={fb.id} className="px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-ink-3">
+                    <span className="font-medium text-ink">{fb.email ?? t("anonymousUser")}</span>
+                    <span>{shortDate(fb.created_at, locale)}</span>
+                  </div>
+                  <p className="mt-1 text-small text-ink">{fb.message}</p>
+                  {fb.page_path ? <p className="mt-0.5 text-caption text-ink-3">{fb.page_path}</p> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
