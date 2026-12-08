@@ -83,7 +83,7 @@ export function SummaryTab({
   canSeek: boolean;
   onSeek: (time: number) => void;
   onAskAi: () => void;
-  onSendMinutes: () => void;
+  onSendMinutes?: () => void;
   /** Mở bảng chia sẻ với lựa chọn chỉ định: thẻ trích dẫn, đoạn tinh túy (M4-01) */
   onShareIntent?: (intent: ShareIntent) => void;
   /** Bản tóm tắt đang xem (M6-03): bản gốc hoặc bản dịch */
@@ -437,9 +437,11 @@ export function SummaryTab({
       {footerNote(template, locale) ? <p className="mt-8 text-small text-ink-3">{footerNote(template, locale)}</p> : null}
 
       <div className="mt-8 flex flex-wrap gap-2">
-        <Button variant="primary" onClick={onSendMinutes}>
-          {t("sendMinutes")}
-        </Button>
+        {onSendMinutes ? (
+          <Button variant="primary" onClick={onSendMinutes}>
+            {t("sendMinutes")}
+          </Button>
+        ) : null}
         <Button variant="ai" onClick={onAskAi}>
           {t("askAi")}
         </Button>

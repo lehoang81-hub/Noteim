@@ -10,6 +10,7 @@ import {
   Lock,
   Quote,
   Scissors,
+  Share2,
   Trash2,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -22,7 +23,17 @@ import { SkeletonParagraph } from "@/components/ui/feedback";
 import { TextField, Switch } from "@/components/ui/form";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { data, dataNow, useData, DataError, type Bullet, type Lang, type SessionDetail, type Template } from "@/lib/data";
+import {
+  data,
+  dataNow,
+  useData,
+  useIsRemoteSession,
+  DataError,
+  type Bullet,
+  type Lang,
+  type SessionDetail,
+  type Template,
+} from "@/lib/data";
 import { cn } from "@/lib/cn";
 import { sectionTitle as sectionTitleOf, speakerLabel } from "@/lib/data/localize";
 import type { Speaker } from "@/lib/data/types";
@@ -200,11 +211,12 @@ function TeamVisibilityRow({ detail }: { detail: SessionDetail }) {
   const t = useTranslations("share");
   const ts = useTranslations("session");
   const toast = useToast();
+  const isRemote = useIsRemoteSession();
   const me = useData(() => data.account.me(), []);
   // Giá trị vừa bấm, giữ hiển thị cho đến khi dữ liệu tải lại kịp (tránh
   // bấm tiếp lần hai bị lệch một nhịp với bản ghireload chậm 300-800ms)
   const [override, setOverride] = useState<"private" | "workspace" | null>(null);
-  const canToggle = !!detail.workspace_id && (detail.owner_user_id || detail.user_id) === me.data?.id;
+  const canToggle = !isRemote && !!detail.workspace_id && (detail.owner_user_id || detail.user_id) === me.data?.id;
   if (!canToggle) return null;
   const effective = override && detail.visibility !== override ? override : detail.visibility;
   const shared = effective === "workspace";
@@ -241,6 +253,7 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
   const [confirmRevoke, setConfirmRevoke] = useState(false);
 
   const existing = link.data ?? null;
+  const canWebShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   function absoluteUrl(shareId: string) {
     return `${window.location.origin}/p/${shareId}`;
@@ -324,6 +337,27 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
           >
             {t("copyLink")}
           </Button>
+          {canWebShare ? (
+            <Button
+              variant="secondary"
+              icon={Share2}
+              onClick={async () => {
+                try {
+                  await navigator.share({
+                    title: detail.title,
+                    url: absoluteUrl(existing.id),
+                  });
+                } catch (err) {
+                  // Người dùng đóng bảng chia sẻ hệ thống (AbortError) không phải lỗi
+                  if ((err as { name?: string })?.name !== "AbortError") {
+                    toast.show({ tone: "error", message: t("linkError") });
+                  }
+                }
+              }}
+            >
+              {t("webShare")}
+            </Button>
+          ) : null}
           <Button variant="danger" icon={Trash2} onClick={() => setConfirmRevoke(true)}>
             {t("revoke")}
           </Button>

@@ -1224,6 +1224,7 @@
     "viewCount": "조회 {count}회",
     "hasPassword": "비밀번호 설정됨",
     "copyLink": "링크 복사",
+    "webShare": "다른 앱으로 공유",
     "linkCopied": "링크를 복사했습니다",
     "revoke": "철회",
     "revokeTitle": "보기 링크를 철회할까요?",
@@ -1288,6 +1289,7 @@
     "pause": "일시정지",
     "madeWith": "Noteim으로 녹음하고 요약했습니다",
     "wrongPassword": "비밀번호가 올바르지 않습니다. 다시 시도해 주세요.",
+    "rateLimited": "비밀번호를 너무 많이 잘못 입력했습니다. 15분 후에 다시 시도해 주세요.",
     "languageLabel": "언어"
   },
   "search": {

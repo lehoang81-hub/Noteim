@@ -1224,6 +1224,7 @@
     "viewCount": "{count} lượt xem",
     "hasPassword": "Có mật khẩu",
     "copyLink": "Sao chép link",
+    "webShare": "Chia sẻ qua ứng dụng khác",
     "linkCopied": "Đã sao chép link",
     "revoke": "Thu hồi",
     "revokeTitle": "Thu hồi link xem?",
@@ -1288,6 +1289,7 @@
     "pause": "Tạm dừng",
     "madeWith": "Ghi và tóm tắt bằng Noteim",
     "wrongPassword": "Mật khẩu chưa đúng. Thử lại.",
+    "rateLimited": "Bạn đã nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút.",
     "languageLabel": "Ngôn ngữ"
   },
   "search": {

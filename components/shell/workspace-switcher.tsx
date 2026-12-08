@@ -8,7 +8,7 @@ import { MembersSheet } from "./members-sheet";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { data, useData, type Workspace, type WorkspaceRole } from "@/lib/data";
+import { data, useData, useIsRemoteSession, type Workspace, type WorkspaceRole } from "@/lib/data";
 
 /*
  * Chọn không gian làm việc (M7-01, docs/08 phần B):
@@ -48,6 +48,7 @@ const ROLE_KEY: Record<WorkspaceRole, "roleOwner" | "roleAdmin" | "roleMember"> 
 export function WorkspaceSwitcher({ className }: { className?: string }) {
   const t = useTranslations("workspace");
   const toast = useToast();
+  const isRemote = useIsRemoteSession();
   const [open, setOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -130,21 +131,24 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
           })}
         </ul>
 
-        {/* Tạo nhóm và thành viên (M7-01) */}
-        <div className="mt-1 border-t border-line pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              setCreateOpen(true);
-            }}
-            className="flex min-h-12 w-full items-center gap-3 rounded-control px-2 py-1 text-left transition-colors ease-noteim duration-(--t-quick) hover:bg-surface-2"
-          >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-pill border border-dashed border-line text-ink-2">
-              <Plus aria-hidden={true} className="size-5" strokeWidth={1.75} />
-            </span>
-            <span className="min-w-0 flex-1 text-body font-medium text-ink">{t("createTitle")}</span>
-          </button>
+        {/* Tạo nhóm và thành viên (M7-01); ẩn nút tạo nhóm ở beta cá nhân khi chưa nối */}
+        {!isRemote || current?.kind === "team" ? (
+          <div className="mt-1 border-t border-line pt-1">
+            {!isRemote ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setCreateOpen(true);
+                }}
+                className="flex min-h-12 w-full items-center gap-3 rounded-control px-2 py-1 text-left transition-colors ease-noteim duration-(--t-quick) hover:bg-surface-2"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-pill border border-dashed border-line text-ink-2">
+                  <Plus aria-hidden={true} className="size-5" strokeWidth={1.75} />
+                </span>
+                <span className="min-w-0 flex-1 text-body font-medium text-ink">{t("createTitle")}</span>
+              </button>
+            ) : null}
           {current?.kind === "team" ? (
             <button
               type="button"
@@ -160,7 +164,8 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
               <span className="min-w-0 flex-1 text-body font-medium text-ink">{t("membersTitle")}</span>
             </button>
           ) : null}
-        </div>
+          </div>
+        ) : null}
       </Sheet>
 
       <CreateWorkspaceSheet open={createOpen} onOpenChange={setCreateOpen} />

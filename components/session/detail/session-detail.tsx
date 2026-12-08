@@ -15,7 +15,7 @@ import { Banner, EmptyState, SkeletonParagraph } from "@/components/ui/feedback"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/form";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { data, dataNow, DataError, useData, type ListeningPrefs, type ActionItem, type Lang, type SessionDetail, type SummaryVersion } from "@/lib/data";
+import { data, dataNow, DataError, useData, useIsRemoteSession, type ListeningPrefs, type ActionItem, type Lang, type SessionDetail, type SummaryVersion } from "@/lib/data";
 import { durationParts, intlLocale, shortDate } from "@/lib/format";
 import { cleanDurationOf, skipsFromMap } from "@/lib/listening/skips";
 import { templateName as localizedTemplateName, speakerLabel, asrErrorKey } from "@/lib/data/localize";
@@ -162,6 +162,7 @@ function Loaded({
   const router = useRouter();
   const search = useSearchParams();
   const now = dataNow();
+  const isRemote = useIsRemoteSession();
   const me = useData(() => data.account.me(), []);
   // Thành viên nhóm để giao việc và hiện tên người phụ trách (M7-01);
   // chỉ buổi thuộc không gian Nhóm mới cần
@@ -598,7 +599,7 @@ function Loaded({
                   canSeek={canPlay}
                   onSeek={seek}
                   onAskAi={() => setTab("ai")}
-                  onSendMinutes={() => setSending(true)}
+                  onSendMinutes={isRemote ? undefined : () => setSending(true)}
                   onShareIntent={openShare}
                   version={summary}
                   verLang={verLang}
@@ -626,7 +627,7 @@ function Loaded({
                 onToggle={(a) => toggle(a)}
                 onOpen={(a) => (setEditingTask(a), setTaskSheet(true))}
                 onAdd={() => (setEditingTask(null), setTaskSheet(true))}
-                onEmail={() => setSending(true)}
+                onEmail={isRemote ? undefined : () => setSending(true)}
               />
             </TabsContent>
             {(["transcript"] as const).map((id) => (
@@ -724,7 +725,9 @@ function Loaded({
       <Sheet open={moreOpen} onOpenChange={setMoreOpen} title={t("moreTitle")} description={detail.title} size="half">
         <ul className="divide-y divide-line">
           <MenuRow icon={Pencil} label={t("moreReprocess")} onClick={() => (setMoreOpen(false), setReprocessOpen(true))} />
-          <MenuRow icon={Share2} label={t("sendMinutes")} onClick={() => (setMoreOpen(false), setSending(true))} />
+          {!isRemote ? (
+            <MenuRow icon={Share2} label={t("sendMinutes")} onClick={() => (setMoreOpen(false), setSending(true))} />
+          ) : null}
           <MenuRow icon={Archive} label={t("moreExport")} onClick={() => (setMoreOpen(false), openShare({ kind: "export" }))} />
           {detail.storage_status === "full" && detail.status === "ready" ? (
             <MenuRow icon={Archive} label={t("purge")} onClick={() => (setMoreOpen(false), setConfirmPurge(true))} />
