@@ -36,6 +36,7 @@ const DEDUPE_WINDOW_MS = 30_000;
 const RATE_LIMIT_WINDOW_MS = 15 * 60_000;
 const RATE_LIMIT_BLOCK_MS = 15 * 60_000;
 const MAX_PASSWORD_FAILURES = 5;
+const MAX_LINK_FAILURES = 30;
 
 export function generateShareId(): string {
   return randomBytes(16).toString("base64url");
@@ -105,8 +106,14 @@ export async function createShareLink(
     opts.scope === "summary_audio" ? "summary_audio" : "summary";
 
   // Chống bấm đúp trong 30 giây: trả lại link đang hoạt động vừa tạo cho cùng buổi & phạm vi
+  // CHỈ khi yêu cầu giống hệt (không mật khẩu, cùng hạn): tránh trả nhầm link cũ KHÔNG mật khẩu
+  // cho người vừa chọn đặt mật khẩu / hạn khác.
+  const wantsPassword = (opts.password?.trim() ?? "").length > 0;
+  const wantedExpiry = opts.expires_at ? new Date(opts.expires_at) : null;
   const dedupeSince = new Date(now.getTime() - DEDUPE_WINDOW_MS);
-  const recent = (
+  const recent = wantsPassword
+    ? undefined
+    : (
     await db
       .select()
       .from(shareLinks)
@@ -122,7 +129,12 @@ export async function createShareLink(
       .orderBy(desc(shareLinks.createdAt))
       .limit(1)
   )[0];
-  if (recent) {
+  const sameExpiry =
+    recent !== undefined &&
+    (recent.expiresAt === null
+      ? wantedExpiry === null
+      : wantedExpiry !== null && recent.expiresAt.getTime() === wantedExpiry.getTime());
+  if (recent && !recent.hasPassword && sameExpiry) {
     return toShareLink(recent);
   }
 
@@ -262,41 +274,31 @@ async function checkPasswordRateLimit(
 async function bumpPasswordFailure(
   key: string,
   now: Date,
+  maxFailures = MAX_PASSWORD_FAILURES,
 ): Promise<{ blocked: boolean; retryAfterSec: number }> {
   const db = getDb();
-  const row = (
-    await db.select().from(shareRateLimits).where(eq(shareRateLimits.key, key)).limit(1)
-  )[0];
-  const inWindow = row && now.getTime() - row.windowStart.getTime() < RATE_LIMIT_WINDOW_MS;
-  const nextAttempts = inWindow ? row.attempts + 1 : 1;
-  const windowStart = inWindow ? row.windowStart : now;
-  const blockedUntil =
-    nextAttempts >= MAX_PASSWORD_FAILURES ? new Date(now.getTime() + RATE_LIMIT_BLOCK_MS) : null;
-
-  await db
+  const windowEdge = new Date(now.getTime() - RATE_LIMIT_WINDOW_MS).toISOString();
+  const nowIso = now.toISOString();
+  // Tăng NGUYÊN TỬ trong một câu SQL: nhiều request song song không né được giới hạn.
+  const [row] = await db
     .insert(shareRateLimits)
-    .values({
-      key,
-      attempts: nextAttempts,
-      windowStart,
-      blockedUntil,
-      updatedAt: now,
-    })
+    .values({ key, attempts: 1, windowStart: now, blockedUntil: null, updatedAt: now })
     .onConflictDoUpdate({
       target: shareRateLimits.key,
       set: {
-        attempts: nextAttempts,
-        windowStart,
-        blockedUntil,
+        attempts: sql`CASE WHEN ${shareRateLimits.windowStart} <= ${windowEdge}::timestamptz THEN 1 ELSE ${shareRateLimits.attempts} + 1 END`,
+        windowStart: sql`CASE WHEN ${shareRateLimits.windowStart} <= ${windowEdge}::timestamptz THEN ${nowIso}::timestamptz ELSE ${shareRateLimits.windowStart} END`,
         updatedAt: now,
       },
-    });
+    })
+    .returning({ attempts: shareRateLimits.attempts });
 
-  if (blockedUntil) {
-    return {
-      blocked: true,
-      retryAfterSec: Math.ceil(RATE_LIMIT_BLOCK_MS / 1000),
-    };
+  if (row && row.attempts >= maxFailures) {
+    await db
+      .update(shareRateLimits)
+      .set({ blockedUntil: new Date(now.getTime() + RATE_LIMIT_BLOCK_MS), updatedAt: now })
+      .where(eq(shareRateLimits.key, key));
+    return { blocked: true, retryAfterSec: Math.ceil(RATE_LIMIT_BLOCK_MS / 1000) };
   }
   return { blocked: false, retryAfterSec: 0 };
 }
@@ -331,14 +333,21 @@ export async function getPublicShareView(
 
   if (link.hasPassword) {
     const rlKey = `pw:${shareId}:${opts.ipHash}`;
+    // Trần chung cho cả link (chống thử mật khẩu từ nhiều IP khác nhau)
+    const linkKey = `pwlink:${shareId}`;
     const rl = await checkPasswordRateLimit(rlKey, now);
     if (rl.blocked) {
       return { status: 429, error: "rate_limited", retry_after_sec: rl.retryAfterSec };
+    }
+    const rlLink = await checkPasswordRateLimit(linkKey, now);
+    if (rlLink.blocked) {
+      return { status: 429, error: "rate_limited", retry_after_sec: rlLink.retryAfterSec };
     }
     if (!opts.password) {
       return { status: 401, error: "needs_password" };
     }
     if (!link.passwordHash || !verifySharePassword(opts.password, link.passwordHash)) {
+      await bumpPasswordFailure(linkKey, now, MAX_LINK_FAILURES);
       const bumped = await bumpPasswordFailure(rlKey, now);
       if (bumped.blocked) {
         return { status: 429, error: "rate_limited", retry_after_sec: bumped.retryAfterSec };
