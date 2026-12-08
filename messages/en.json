@@ -1224,6 +1224,7 @@
     "viewCount": "{count, plural, one {# view} other {# views}}",
     "hasPassword": "Password protected",
     "copyLink": "Copy link",
+    "webShare": "Share via apps",
     "linkCopied": "Link copied",
     "revoke": "Revoke",
     "revokeTitle": "Revoke this link?",
@@ -1288,6 +1289,7 @@
     "pause": "Pause",
     "madeWith": "Recorded and summarized with Noteim",
     "wrongPassword": "Wrong password. Try again.",
+    "rateLimited": "Too many incorrect password attempts. Please try again in 15 minutes.",
     "languageLabel": "Language"
   },
   "search": {

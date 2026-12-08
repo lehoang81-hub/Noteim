@@ -40,7 +40,7 @@ export function TasksTab({
   /** Chạm một hàng việc để mở bảng sửa (M3-04) */
   onOpen: (item: ActionItem) => void;
   onAdd: () => void;
-  onEmail: () => void;
+  onEmail?: () => void;
 }) {
   const t = useTranslations("session");
   const tr = useTranslations(); // nhãn "Bạn" của chính người dùng theo ngôn ngữ (review #41 mục 5)
@@ -110,9 +110,11 @@ export function TasksTab({
             <Button icon={Plus} onClick={onAdd}>
               {t("addTask")}
             </Button>
-            <Button icon={Mail} onClick={onEmail}>
-              {t("emailTasks")}
-            </Button>
+            {onEmail ? (
+              <Button icon={Mail} onClick={onEmail}>
+                {t("emailTasks")}
+              </Button>
+            ) : null}
           </div>
         </>
       )}

@@ -26,7 +26,7 @@ import { speakerLabel } from "@/lib/data/localize";
  * tăng lượt xem.
  */
 
-type PublicState = "expired" | "revoked" | "needs_password" | "not_found";
+type PublicState = "expired" | "revoked" | "needs_password" | "rate_limited" | "not_found";
 
 export default function PublicSessionPage() {
   const params = useParams<{ shareId: string }>();
@@ -129,7 +129,9 @@ function StateScreen({
         ? t("revoked")
         : state === "needs_password"
           ? t("needsPassword")
-          : t("notFound");
+          : state === "rate_limited"
+            ? t("rateLimited")
+            : t("notFound");
 
   return (
     <div className="rounded-block border border-line bg-surface p-6 text-center">

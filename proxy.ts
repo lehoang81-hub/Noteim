@@ -21,9 +21,12 @@ import { getToken } from "next-auth/jwt";
 
 import { getSessionCookieName } from "@/lib/auth/session-cookie";
 
-/** Đường ghi mở cho người ẩn danh: Gap Check với mã khách như hiện tại. */
+/** Đường ghi mở cho người ẩn danh: Gap Check và đường công khai của link chia sẻ (P0-03a). */
 function isAnonymousWriteAllowed(pathname: string): boolean {
-  return /^\/api\/sessions\/[^/]+\/gap-check\/?$/.test(pathname);
+  return (
+    /^\/api\/sessions\/[^/]+\/gap-check\/?$/.test(pathname) ||
+    /^\/api\/public\/share\/[^/]+(?:\/view)?\/?$/.test(pathname)
+  );
 }
 
 export default async function proxy(request: NextRequest) {

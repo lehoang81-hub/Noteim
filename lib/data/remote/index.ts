@@ -453,23 +453,62 @@ export const remoteSource: DataSource = {
   },
 
   share: {
-    create: () => {
-      throw notAvailableYet("Chia sẻ (PR sau)");
+    create: async (sessionId, opts) => {
+      const r = await apiSend<{ link: import("../types").ShareLink }>("/api/data/share", "POST", {
+        session_id: sessionId,
+        scope: opts.scope,
+        expires_at: opts.expires_at,
+        password: opts.password,
+        languages: opts.languages,
+      });
+      notifyDataChanged();
+      return r.link;
     },
-    revoke: () => {
-      throw notAvailableYet("Chia sẻ (PR sau)");
+    revoke: async (id) => {
+      await apiSend(`/api/data/share/${encodeURIComponent(id)}`, "DELETE");
+      notifyDataChanged();
     },
-    getForSession: () => {
-      throw notAvailableYet("Chia sẻ (PR sau)");
+    getForSession: (sessionId) =>
+      apiGet<{ link: import("../types").ShareLink | null }>(
+        `/api/data/share?session_id=${encodeURIComponent(sessionId)}`,
+      ).then((r) => r.link),
+    listAll: () =>
+      apiGet<{ links: import("../types").ShareLink[] }>("/api/data/share").then((r) => r.links),
+    recordView: async (shareId) => {
+      try {
+        await fetch(`/api/public/share/${encodeURIComponent(shareId)}/view`, {
+          method: "POST",
+          credentials: "same-origin",
+        });
+      } catch {
+        // Không làm hỏng trải nghiệm đọc nếu đếm lượt xem lỗi mạng
+      }
     },
-    listAll: () => {
-      throw notAvailableYet("Chia sẻ (PR sau)");
-    },
-    recordView: () => {
-      throw notAvailableYet("Chia sẻ (PR sau)");
-    },
-    getPublic: () => {
-      throw notAvailableYet("Chia sẻ (PR sau)");
+    getPublic: async (shareId, password, lang) => {
+      if (getFlags().shareExpired) return "expired";
+      const res = await fetch(`/api/public/share/${encodeURIComponent(shareId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(password !== undefined ? { password } : {}),
+          ...(lang ? { lang } : {}),
+        }),
+        cache: "no-store",
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { view?: import("../repository").PublicSessionView; error?: string }
+        | null;
+      if (res.ok && data?.view) return data.view;
+      if (res.status === 410) {
+        return data?.error === "expired" ? "expired" : "revoked";
+      }
+      if (res.status === 401) {
+        return "needs_password";
+      }
+      if (res.status === 429) {
+        return "rate_limited";
+      }
+      return "not_found";
     },
   },
 

@@ -637,6 +637,26 @@ export const shareLinks = noteimSchema.table(
   (table) => [index("share_links_session_idx").on(table.sessionId)],
 );
 
+/**
+ * share_rate_limits — giới hạn tốc độ theo bảng DB cho link chia sẻ công khai
+ * (P0-03a; không dùng bộ nhớ tiến trình vì Vercel serverless).
+ */
+export const shareRateLimits = noteimSchema.table(
+  "share_rate_limits",
+  {
+    key: text("key").primaryKey(),
+    attempts: integer("attempts").notNull().default(0),
+    windowStart: timestamp("window_start", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    blockedUntil: timestamp("blocked_until", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("share_rate_limits_updated_idx").on(table.updatedAt)],
+);
+
 /* ---------- Gap check, biên nhận, audit, hạn mức, mã kích hoạt ---------- */
 
 /**

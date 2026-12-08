@@ -67,6 +67,17 @@ export function setRemoteActive(active: boolean) {
   }
 }
 
+/** Cho biết người dùng đang ở phiên đăng nhập dùng nguồn remote thật hay không. */
+export function isRemoteActive(): boolean {
+  return DATA_SOURCE === "remote" && remoteActive;
+}
+
+/** Hook phản ứng khi trạng thái phiên remote đổi (ẩn nút chưa nối ở beta). */
+export function useIsRemoteSession(): boolean {
+  useDataVersion();
+  return isRemoteActive();
+}
+
 if (DATA_SOURCE === "remote" && typeof window !== "undefined") {
   void fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" })
     .then((res) => (res.ok ? res.json() : null))
@@ -76,11 +87,25 @@ if (DATA_SOURCE === "remote" && typeof window !== "undefined") {
     .catch(() => setRemoteActive(false));
 }
 
+function pickShareRepo(): DataSource["share"] {
+  return new Proxy(mockSource.share, {
+    get(_target, prop) {
+      // Trang công khai /p/[shareId] cho người lạ không đăng nhập: luôn đi qua
+      // API máy chủ khi build chạy ở chế độ remote (P0-0.3a).
+      const isPublicRead = prop === "getPublic" || prop === "recordView";
+      const impl = (DATA_SOURCE === "remote" && (isPublicRead || remoteActive))
+        ? remoteSource.share
+        : mockSource.share;
+      return Reflect.get(impl, prop, impl);
+    },
+  });
+}
+
 export const data: DataSource = {
   sessions: pickRepo(mockSource.sessions, remoteSource.sessions),
   tasks: pickRepo(mockSource.tasks, remoteSource.tasks),
   chat: pickRepo(mockSource.chat, remoteSource.chat),
-  share: pickRepo(mockSource.share, remoteSource.share),
+  share: pickShareRepo(),
   mail: pickRepo(mockSource.mail, remoteSource.mail),
   account: pickRepo(mockSource.account, remoteSource.account),
   workspaces: pickRepo(mockSource.workspaces, remoteSource.workspaces),

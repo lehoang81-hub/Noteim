@@ -12,7 +12,9 @@ import { auditLog } from "@/lib/db/schema";
 export type AuditAction =
   | "terms_accepted"
   | "account_deleted"
-  | "quota_exceeded";
+  | "quota_exceeded"
+  | "share_created"
+  | "share_revoked";
 
 export type AuditEntry = {
   workspaceId?: string | null;

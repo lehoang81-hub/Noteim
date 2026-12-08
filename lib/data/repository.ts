@@ -305,7 +305,7 @@ export interface ShareRepository {
     shareId: string,
     password?: string,
     lang?: Lang,
-  ): Promise<PublicSessionView | "expired" | "revoked" | "needs_password" | "not_found">;
+  ): Promise<PublicSessionView | "expired" | "revoked" | "needs_password" | "rate_limited" | "not_found">;
 }
 
 export type EmailDraft = {

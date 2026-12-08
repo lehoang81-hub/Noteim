@@ -138,24 +138,24 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 25 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P0-0.1
-// thêm terms_acceptances (đồng ý điều khoản tài khoản).
+// 26 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P0-0.1
+// thêm terms_acceptances, P0-0.3a thêm share_rate_limits.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 25,
-  `Schema noteim có đúng ${tableCount}/25 bảng`,
-  `Schema noteim có ${tableCount}/25 bảng`,
+  tableCount === 26,
+  `Schema noteim có đúng ${tableCount}/26 bảng`,
+  `Schema noteim có ${tableCount}/26 bảng`,
 );
 
 // Không bảng nào rơi vào public
 const publicTables = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name = any(string_to_array($1, ','))",
-    ["accounts,action_items,audit_log,auth_sessions,chat_messages,consent_receipts,contacts,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
+    ["accounts,action_items,audit_log,auth_sessions,chat_messages,consent_receipts,contacts,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
   )
 ).rows[0].n;
 check(
@@ -759,7 +759,7 @@ check(
   `Thiếu hoặc sai cột mindmap trên session_details: ${JSON.stringify(mmCols)}`,
 );
 
-// Kiểm quyền SELECT, INSERT, UPDATE, DELETE của role noteim_app trên toàn bộ 25 bảng trong schema noteim
+// Kiểm quyền SELECT, INSERT, UPDATE, DELETE của role noteim_app trên toàn bộ 26 bảng trong schema noteim
 const missingPrivs = (
   await db.query(
     `select c.relname as table_name
@@ -778,8 +778,43 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 25/25 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 26/26 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
+);
+
+/* ---------- 5e. P0-0.3a: bảng share_rate_limits + CRUD share_links dưới role noteim_app ---------- */
+
+console.log("== 5e. P0-0.3a: bảng share_rate_limits + CRUD share_links ==");
+
+const rlCols = (
+  await db.query(
+    `select column_name, data_type from information_schema.columns
+     where table_schema = 'noteim' and table_name = 'share_rate_limits'
+     order by column_name`,
+  )
+).rows;
+const hasRlCol = (name) => rlCols.some((c) => c.column_name === name);
+check(
+  hasRlCol("key") && hasRlCol("attempts") && hasRlCol("window_start") && hasRlCol("blocked_until") && hasRlCol("updated_at"),
+  "Bảng noteim.share_rate_limits có đủ cột key, attempts, window_start, blocked_until, updated_at",
+  `Thiếu cột trên share_rate_limits: ${JSON.stringify(rlCols)}`,
+);
+
+// Thử CRUD thật trên share_rate_limits dưới role noteim_app
+await db.query(
+  `insert into "noteim"."share_rate_limits" (key, attempts, window_start, blocked_until, updated_at)
+   values ($1, 5, now(), now() + interval '15 minutes', now())`,
+  ["test-share:ip-hash"],
+);
+const rlRow = (
+  await db.query('select attempts, blocked_until from "noteim"."share_rate_limits" where key = $1', ["test-share:ip-hash"])
+).rows[0];
+await db.query('update "noteim"."share_rate_limits" set attempts = 6 where key = $1', ["test-share:ip-hash"]);
+await db.query('delete from "noteim"."share_rate_limits" where key = $1', ["test-share:ip-hash"]);
+check(
+  rlRow && rlRow.attempts === 5 && rlRow.blocked_until !== null,
+  "Role noteim_app thực hiện đủ INSERT/SELECT/UPDATE/DELETE trên noteim.share_rate_limits",
+  `CRUD share_rate_limits thất bại: ${JSON.stringify(rlRow)}`,
 );
 
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
@@ -796,6 +831,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1 + P0-0.2 (cột mindmap, quyền CRUD noteim_app trên 25/25 bảng) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1 + P0-0.2 + P0-0.3a (share_rate_limits, quyền CRUD noteim_app trên 26/26 bảng) + tách dữ liệu A/B.",
 );
 process.exit(0);
