@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
 import { deleteAccount, getMe, getQuota, getTermsStatus, updateMe, UPDATABLE_USER_FIELDS } from "@/lib/data/server/account";
+import { isAdminEmail } from "@/lib/data/server/beta";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ const FIELD_MAP: Record<string, string> = {
 export const GET = routeHandler(async () => {
   const ctx = await requireContext();
   const [user, quota, terms] = await Promise.all([getMe(ctx), getQuota(ctx), getTermsStatus(ctx)]);
-  return Response.json({ user, quota, terms });
+  return Response.json({ user, quota, terms, is_admin: isAdminEmail(ctx.email) });
 });
 
 export const PATCH = routeHandler(async (request: Request) => {
