@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, LogIn, LogOut } from "lucide-react";
+import { LoaderCircle, LogIn } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useNoteimSession } from "@/lib/auth/use-session";
 import { cn } from "@/lib/cn";
 import { NoteimSessionProvider } from "./session-provider";
+import { SignOutButton } from "./sign-out-button";
 
 /*
  * Lối vào tài khoản dùng ở đầu Thư viện (trang chủ) và mục "Tài khoản"
@@ -73,9 +74,7 @@ function EntryInner({ variant }: { variant: "home" | "settings" }) {
         <span className="font-medium text-ink">{t("entrySignedIn", { name: displayName ?? email ?? "" })}</span>
         {email ? <span className="mt-0.5 block truncate text-caption text-ink-3">{email}</span> : null}
       </p>
-      <Button variant="secondary" icon={LogOut} onClick={() => void signOut("/")}>
-        {t("signOut")}
-      </Button>
+      <SignOutButton variant="secondary" onSignOut={() => signOut("/")} />
     </div>
   );
 }

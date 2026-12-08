@@ -3,12 +3,19 @@ import "@fontsource/bricolage-grotesque/700.css";
 import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { MotionProvider } from "@/components/motion-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FAF9F7" },
+    { media: "(prefers-color-scheme: dark)", color: "#141210" },
+  ],
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   // Mô tả trang lấy từ file ngôn ngữ, không viết cứng.
@@ -18,6 +25,14 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: metadata?.title ?? "Noteim",
     description: metadata?.description,
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: "Noteim",
+    },
+    icons: {
+      apple: "/icons/apple-touch-icon.png",
+    },
   };
 }
 

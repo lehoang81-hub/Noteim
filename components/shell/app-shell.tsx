@@ -1,16 +1,19 @@
 "use client";
 
-import { FileUp, LayoutDashboard, Library, ListChecks, Search, Settings } from "lucide-react";
+import { CloudUpload, FileUp, LayoutDashboard, Library, ListChecks, Search, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Banner } from "@/components/ui/feedback";
 import { RecordButton } from "@/components/ui/record-button";
 import { RecordingBar } from "@/components/record/recording-bar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { ProcessingWatcher } from "./processing-watcher";
+import { PwaManager } from "./pwa-manager";
 import { TermsGate } from "./terms-gate";
+import { countPendingUploads, PENDING_UPLOAD_EVENT } from "@/lib/audio/upload-manager";
+import { useAudioUpload } from "@/lib/audio/upload-store";
 import { cn } from "@/lib/cn";
 import { useDebugFlags } from "@/lib/debug/flags";
 import dynamic from "next/dynamic";
@@ -46,6 +49,36 @@ export function useOffline() {
   return flags.offline || browserOffline;
 }
 
+/** Số bản ghi chưa gửi lên máy chủ (IndexedDB + hàng đợi chờ tải + cờ debug). */
+function usePendingUploadsCount(): number {
+  const flags = useDebugFlags();
+  const upload = useAudioUpload();
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => {
+      void countPendingUploads().then((n) => {
+        if (alive) setCount(n);
+      });
+    };
+    refresh();
+    window.addEventListener(PENDING_UPLOAD_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener(PENDING_UPLOAD_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", refresh);
+    };
+  }, [upload]);
+
+  return Math.max(count, flags.pendingUpload ? 1 : 0);
+}
+
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/" || pathname.startsWith("/s/");
   return pathname.startsWith(href);
@@ -56,6 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const offline = useOffline();
+  const unsentCount = usePendingUploadsCount();
 
   // Màn hình ghi âm và màn hình xử lý không có khung ứng dụng
   // (docs/03-screens.md mục 3, 4): tự lo nền, trạng thái và dải báo của riêng
@@ -124,10 +158,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       {offline ? (
-        <div className="sticky top-0 z-20">
+        <div className="sticky top-0 z-20" data-testid="offline-banner">
           <Banner kind="offline">{t("offline")}</Banner>
         </div>
       ) : null}
+
+      {unsentCount > 0 ? (
+        <div
+          data-testid="unsent-badge"
+          role="status"
+          className="mx-page mt-2 flex items-center gap-2 rounded-control border border-line bg-surface-2 px-3 py-2 text-caption font-medium text-ink"
+        >
+          <CloudUpload aria-hidden={true} className="size-4 shrink-0 text-sen" strokeWidth={2} />
+          <span>{t("unsentBadge", { count: unsentCount })}</span>
+        </div>
+      ) : null}
+
+      <PwaManager />
 
       {/* main: mốc nội dung chính cho trình đọc màn hình (M5-03) */}
       <main className="pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>

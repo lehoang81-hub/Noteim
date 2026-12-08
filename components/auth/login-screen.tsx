@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowRight, LoaderCircle, LogOut, ShieldCheck } from "lucide-react";
+import { ArrowRight, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useNoteimSession } from "@/lib/auth/use-session";
+import { SignOutButton } from "./sign-out-button";
 
 /*
  * Trang đăng nhập (đặc tả C1 §1.1, §2.1; bước 3 PR 01).
@@ -77,15 +78,7 @@ export function LoginScreen({ initialError }: { initialError?: string }) {
               >
                 {t("continue")}
               </Button>
-              <Button
-                variant="ghost"
-                icon={LogOut}
-                onClick={() => {
-                  void signOut("/");
-                }}
-              >
-                {t("signOut")}
-              </Button>
+              <SignOutButton variant="ghost" onSignOut={() => signOut("/")} />
             </div>
           </>
         ) : (

@@ -188,3 +188,62 @@
 3. **Thu hồi & mật khẩu**:
    - Bấm **Thu hồi** → tải lại tab ẩn danh → thấy màn báo *"Link này đã bị thu hồi."* (HTTP 410).
    - Tạo link mới có đặt mật khẩu → mở tab ẩn danh nhập sai mật khẩu 5 lần liên tiếp → lần thứ 5 bị chặn hiện thông báo thử lại sau 15 phút (HTTP 429).
+
+---
+
+## Phase 0.3b — PWA (manifest, icon PNG, service worker, chỉ báo offline & cảnh báo đăng xuất)
+
+- **Nhánh**: `p0/03b-pwa`
+- **PR nháp**: #104
+- **Ngày hoàn tất**: 2026-12-08
+
+### 1. Đã làm (đúng phạm vi Phase 0.3b)
+- **Icon PNG & Web App Manifest**:
+  - Sinh 4 bộ icon PNG sắc nét từ `app/icon.svg`: `public/icons/icon-192.png` (192×192), `public/icons/icon-512.png` (512×512), `public/icons/icon-maskable-512.png` (512×512 nền Hừng đông phủ kín, vùng an toàn maskable), `public/icons/apple-touch-icon.png` (180×180).
+  - `app/manifest.ts`: `display: "standalone"`, `start_url: "/"`, `theme_color: "#E6336E"`, `background_color: "#FAF9F7"`, đủ 3 mục icon (192, 512 any, 512 maskable); **không có `share_target`**.
+  - `app/layout.tsx`: thêm `viewport.themeColor` (sáng/tối), `appleWebApp` (`capable: true`, `title: "Noteim"`) và `icons.apple`.
+- **Service Worker viết tay có số phiên bản build (`app/sw.js/route.ts`)**:
+  - Phục vụ qua `/sw.js` với `Cache-Control: no-cache, no-store, must-revalidate` và `Service-Worker-Allowed: /`.
+  - Nhúng `BUILD_VERSION` (`VERCEL_GIT_COMMIT_SHA` / `NEXT_PUBLIC_BUILD_ID`) vào tên cache `noteim-static-<version>` để tự dọn cache cũ ở sự kiện `activate`.
+  - **Không bao giờ cache**: `/api/data/*`, `/api/public/*`, mọi `/api/*`, `/p/*`, `/login`, `/join/*`, yêu cầu có header `Authorization`, phản hồi có `Set-Cookie`, hoặc `Cache-Control` chứa `private`/`no-store`.
+  - Chỉ cache tài nguyên tĩnh (`/_next/static/*`, `/icons/*`, `/fonts/*`, `/manifest.webmanifest`, `/icon.svg`); điều hướng trang luôn ưu tiên mạng và chỉ trả trang ngoại tuyến gọn khi mất mạng hoàn toàn (không lưu HTML có phiên đăng nhập vào cache).
+- **Đăng ký SW, banner cài app, chỉ báo offline, huy hiệu "Chưa gửi" & cảnh báo đăng xuất**:
+  - `components/shell/pwa-manager.tsx`: đăng ký `/sw.js`, gọi `reg.update()`, bắt `beforeinstallprompt` để hiện banner gợi ý cài app lên màn hình chính (tự ẩn khi đã cài standalone hoặc người dùng đóng).
+  - `lib/audio/upload-manager.ts`: thêm `countPendingUploads()` (gộp hàng đợi `noteim-audio-pending` và băng còn nằm trong IndexedDB) + phát sự kiện `noteim:pending-changed`.
+  - `components/shell/app-shell.tsx`: giữ chỉ báo offline (`data-testid="offline-banner"`) khi mất mạng thật hoặc cờ debug; thêm huy hiệu **"Chưa gửi"** (`data-testid="unsent-badge"`) hiện số bản ghi đang chờ tải lên; gắn `<PwaManager />`.
+  - `components/auth/sign-out-button.tsx`: dùng chung cho `AccountEntry` (Thư viện & Cài đặt) và `LoginScreen` — trước khi đăng xuất kiểm tra `countPendingUploads()`; nếu còn bản ghi chưa gửi sẽ mở `ConfirmDialog` cảnh báo (cho chọn **Ở lại** hoặc **Vẫn đăng xuất**).
+  - Bổ sung cờ `?debug=1` `pendingUpload` trong `lib/debug/flags.ts` & `components/shell/debug-panel.tsx`, và đủ bản dịch vi/en/ko.
+- **Không đặt cổng Lighthouse PWA**, **không làm `share_target`**, **không thêm migration DB**.
+
+### 2. Quyết định khác với kế hoạch + lý do
+- Không có sai lệch so với kế hoạch. Không cần migration mới trong Phase 0.3b (số bảng trong `noteim` giữ nguyên 26/26).
+
+### 3. Kết quả cổng (số liệu thật)
+- `pnpm lint`: **Đạt** (0 lỗi, **0 cảnh báo**; Bốn điều cấm sạch).
+- `pnpm typecheck`: **Đạt** (0 lỗi).
+- `pnpm i18n:check`: **Đạt** (vi/en/ko cùng **1641 khóa**).
+- `pnpm db:test`: **Đạt** toàn bộ (7/7 migration dưới `noteim_app`, 26/26 bảng đủ quyền `SELECT/INSERT/UPDATE/DELETE` cho `noteim_app`).
+- `pnpm build`: **Đạt** (`/manifest.webmanifest` và `/sw.js` biên dịch sạch).
+- Playwright e2e (trên PGlite wire + `AUTH_FAKE=1` + `R2_FAKE=1` + `SONIOX_FAKE=1` + `GEMINI_FAKE=1`, cả `phone` 390px và `desktop` 1280px):
+  - Mới `tests/e2e/p0-03b.spec.ts`: **6/6 đạt** (3 phone + 3 desktop — kiểm `/manifest.webmanifest` + 3 icon PNG 200 + không `share_target`, `/sw.js` có `BUILD_VERSION` + không cache `/api/data/*`, `/api/public/*`, `set-cookie`, `no-store`; giả lập `context.setOffline(true)` kiểm chỉ báo offline & huy hiệu "Chưa gửi"; kiểm cảnh báo trước khi đăng xuất khi còn bản ghi chưa gửi).
+  - Hồi quy `p0-03a.spec.ts` + `smoke.spec.ts`: **12 đạt, 2 bỏ qua đúng thiết kế (cử chỉ chạm trên desktop), 0 lỗi**.
+
+### 4. Migration
+- Không có migration mới ở Phase 0.3b.
+
+### 5. CHƯA kiểm
+- **Thiết bị điện thoại thật (iOS Safari / Android Chrome)**:
+  - Chưa kiểm thực tế thao tác **cài app lên màn hình chính** (Add to Home Screen trên iOS Safari và banner `beforeinstallprompt` trên Android Chrome).
+  - Chưa kiểm **mở app đã cài khi máy ở chế độ máy bay / mất mạng thật** và đồng bộ lại bản ghi chờ tải lên khi bật mạng trở lại.
+  - Chưa kiểm cập nhật Service Worker qua 2 lần deploy liên tiếp trên Vercel thật (`VERCEL_GIT_COMMIT_SHA` đổi).
+
+### 6. Việc Hoang cần tự thử trên điện thoại (sau khi mở bản preview Vercel)
+1. **Cài app lên màn hình chính**:
+   - **Android Chrome**: mở link preview → kiểm banner *"Cài Noteim lên màn hình chính"* (hoặc menu Chrome → Cài đặt ứng dụng) → xác nhận icon trên màn hình chính hiển thị rõ (không bị cắt viền) và mở ra toàn màn hình (`standalone`, không thanh địa chỉ).
+   - **iOS Safari**: bấm nút Chia sẻ → **Thêm vào Màn hình chính** → xác nhận icon `apple-touch-icon` hiển thị đúng và mở ra dạng ứng dụng.
+2. **Mở khi mất mạng thật**:
+   - Bật chế độ máy bay khi đang mở app → kiểm dải báo *"Đang ngoại tuyến. Thư viện vẫn xem được."* hiện ngay trên cùng.
+   - Đóng hẳn app, vẫn bật chế độ máy bay rồi mở lại từ màn hình chính → xác nhận hiện màn hình ngoại tuyến gọn có nút **Thử lại** (không hiện trang lỗi trắng của trình duyệt).
+3. **Huy hiệu "Chưa gửi" & cảnh báo đăng xuất**:
+   - Vào `?debug=1` → bật cờ **Còn bản ghi chưa gửi lên máy chủ** (hoặc ghi thử khi mất mạng) → xác nhận thấy dải huy hiệu **"Chưa gửi: còn 1 bản ghi chờ tải lên khi có mạng"**.
+   - Bấm **Đăng xuất** → xác nhận hộp thoại cảnh báo hiện lên thay vì đăng xuất ngay; bấm **Ở lại** vẫn giữ phiên; bấm **Vẫn đăng xuất** mới thoát tài khoản.

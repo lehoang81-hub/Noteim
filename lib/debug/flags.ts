@@ -24,6 +24,8 @@ export type DebugFlags = {
   mindmapFail: boolean;
   /** Ép mở modal đồng ý điều khoản bắt buộc (P0-02) */
   termsRequired: boolean;
+  /** Ép trạng thái có bản ghi chưa gửi lên máy chủ (P0-0.3b PWA) */
+  pendingUpload: boolean;
   /** Thư viện rỗng */
   emptyLibrary: boolean;
   /** Tua nhanh đồng hồ ghi x30 (kiểm gợi ý im lặng, hạn mức phiên) */
@@ -74,6 +76,7 @@ const DEFAULTS: DebugFlags = {
   quotaNear80: false,
   mindmapFail: false,
   termsRequired: false,
+  pendingUpload: false,
   emptyLibrary: false,
   recordSpeed30: false,
   micDenied: false,
