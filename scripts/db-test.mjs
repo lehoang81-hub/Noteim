@@ -737,6 +737,51 @@ check(
 );
 await db.query('delete from "noteim"."audit_log" where target_id = $1', [USER_Q]);
 
+/* ---------- 5d. P0-0.2: cột cache/hạn mức sơ đồ tư duy + quyền CRUD của noteim_app ---------- */
+
+console.log("== 5d. P0-0.2: mindmap_json / mindmap_hash / mindmap_generated_count và quyền noteim_app ==");
+
+// Kiểm cột mới trên session_details
+const mmCols = (
+  await db.query(
+    `select column_name, data_type, column_default from information_schema.columns
+     where table_schema = 'noteim' and table_name = 'session_details'
+       and column_name in ('mindmap_json', 'mindmap_hash', 'mindmap_generated_count')
+     order by column_name`,
+  )
+).rows;
+check(
+  mmCols.length === 3 &&
+    mmCols.some((c) => c.column_name === "mindmap_json" && c.data_type === "jsonb") &&
+    mmCols.some((c) => c.column_name === "mindmap_hash" && c.data_type === "text") &&
+    mmCols.some((c) => c.column_name === "mindmap_generated_count" && String(c.column_default).includes("0")),
+  "session_details có đủ 3 cột mindmap_json (jsonb), mindmap_hash (text), mindmap_generated_count (default 0)",
+  `Thiếu hoặc sai cột mindmap trên session_details: ${JSON.stringify(mmCols)}`,
+);
+
+// Kiểm quyền SELECT, INSERT, UPDATE, DELETE của role noteim_app trên toàn bộ 25 bảng trong schema noteim
+const missingPrivs = (
+  await db.query(
+    `select c.relname as table_name
+     from pg_class c
+     join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'noteim'
+       and c.relkind = 'r'
+       and c.relname <> '__drizzle_migrations'
+       and not (
+         has_table_privilege('noteim_app', c.oid, 'SELECT')
+         and has_table_privilege('noteim_app', c.oid, 'INSERT')
+         and has_table_privilege('noteim_app', c.oid, 'UPDATE')
+         and has_table_privilege('noteim_app', c.oid, 'DELETE')
+       )`,
+  )
+).rows;
+check(
+  missingPrivs.length === 0,
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 25/25 bảng trong schema noteim",
+  `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -751,6 +796,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + trạng thái ASR C1-05 + P0-0.1 (hạn mức tháng VN, khóa hàng FOR UPDATE, terms_acceptances, audit_log) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1 + P0-0.2 (cột mindmap, quyền CRUD noteim_app trên 25/25 bảng) + tách dữ liệu A/B.",
 );
 process.exit(0);
