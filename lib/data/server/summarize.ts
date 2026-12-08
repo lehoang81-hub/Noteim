@@ -343,14 +343,33 @@ export async function summarizeTranscript(opts: {
   const full = transcriptText(normalized);
   const sectionIds = (opts.template?.sections ?? []).filter((s) => s.enabled).map((s) => s.id);
 
+  /**
+   * Bản gọn chỉ là phần phụ: nếu lời gọi có bản gọn trả JSON hỏng/bị cắt (quá dài),
+   * thử lại MỘT lần không kèm bản gọn để bước tóm tắt KHÔNG bao giờ hỏng vì nó.
+   */
+  async function generatePlanSafe(userText: string, maxTokens: number): Promise<SummaryPlan> {
+    try {
+      const raw = await geminiGenerate({
+        system: systemPrompt(opts.template, opts.reportLang, true),
+        user: userPrompt(userText, opts.durationSec),
+        responseSchema: planSchema(sectionIds, true),
+        maxOutputTokens: maxTokens,
+      });
+      return parsePlan(raw, opts);
+    } catch (error) {
+      if (!(error instanceof GeminiError) || error.step !== "parse") throw error;
+      const raw = await geminiGenerate({
+        system: systemPrompt(opts.template, opts.reportLang, false),
+        user: userPrompt(userText, opts.durationSec),
+        responseSchema: planSchema(sectionIds, false),
+        maxOutputTokens: 4000,
+      });
+      return { ...parsePlan(raw, opts), cleaned_segments: [] };
+    }
+  }
+
   if (full.length <= CHUNK_CHARS) {
-    const raw = await geminiGenerate({
-      system: systemPrompt(opts.template, opts.reportLang, true),
-      user: userPrompt(full, opts.durationSec),
-      responseSchema: planSchema(sectionIds, true),
-      maxOutputTokens: 4500,
-    });
-    return parsePlan(raw, opts);
+    return generatePlanSafe(full, 8000);
   }
 
   // Map-reduce: tách theo đoạn lời (không cắt giữa câu), tóm tắt + làm gọn từng
@@ -367,16 +386,9 @@ export async function summarizeTranscript(opts: {
   }
   if (buf) chunks.push(buf);
 
-  const partialSchema = planSchema(sectionIds, true);
   const partials: SummaryPlan[] = [];
   for (const chunk of chunks) {
-    const raw = await geminiGenerate({
-      system: systemPrompt(opts.template, opts.reportLang, true),
-      user: userPrompt(chunk, opts.durationSec),
-      responseSchema: partialSchema,
-      maxOutputTokens: 3500,
-    });
-    partials.push(parsePlan(raw, opts));
+    partials.push(await generatePlanSafe(chunk, 6000));
   }
 
   const allCleaned = partials.flatMap((p) => p.cleaned_segments);
