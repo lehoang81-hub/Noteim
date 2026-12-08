@@ -216,6 +216,18 @@ export const remoteSource: DataSource = {
       apiGet<{ visuals: VisualArtifacts }>(`/api/data/sessions/${encodeURIComponent(id)}/visuals`).then(
         (r) => r.visuals,
       ),
+    generateMindmap: async (id) => {
+      if (getFlags().mindmapFail) throw new DataError("server", "Chưa tạo được sơ đồ tư duy");
+      const r = await apiSend<{
+        flow_mermaid: string;
+        mindmap_tree: NonNullable<VisualArtifacts["mindmap_tree"]>;
+        cached: boolean;
+        generated_count: number;
+        limit: number | null;
+      }>(`/api/data/sessions/${encodeURIComponent(id)}/visuals/mindmap`, "POST", {});
+      notifyDataChanged();
+      return r;
+    },
     update: async (id, patch) => {
       await apiSend(`/api/data/sessions/${encodeURIComponent(id)}`, "PATCH", {
         title: patch.title,

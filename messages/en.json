@@ -586,7 +586,8 @@
     "gapCheckRateLimited": "Force daily limit reached",
     "gapCheckSlow": "Force gap check slow (4s)",
     "quotaNear80": "Near monthly quota (85%)",
-    "termsRequired": "Require terms acceptance"
+    "termsRequired": "Require terms acceptance",
+    "mindmapFail": "Force mind map error (outline fallback)"
   },
   "library": {
     "greeting": "Hi {name}",
@@ -889,7 +890,9 @@
     "followingSkip": "Keep them",
     "modeLabel": "Transcript view mode",
     "modeClean": "Concise",
-    "modeVerbatim": "Verbatim"
+    "modeVerbatim": "Verbatim",
+    "copyAll": "Copy full visible transcript",
+    "cleanAiNote": "Clean version drafted by AI; you can verify against the original verbatim transcript."
   },
   "summary": {
     "versionLabel": "Summary in",
@@ -961,7 +964,17 @@
     "photoAlt": "Photo taken at {time}",
     "viewLarge": "View large photo",
     "noFlow": "No process to diagram in this session.",
-    "mermaidError": "Mermaid could not render this diagram."
+    "mermaidError": "Mermaid could not render this diagram.",
+    "mindmapTitle": "Mind map",
+    "mindmapEmptyHint": "Generate a mind map from this session when you want an overview of the main branches.",
+    "mindmapGenerate": "Generate mind map",
+    "mindmapRegenerate": "Update mind map",
+    "mindmapQuotaHint": "Generated {used}/{limit} times for this session.",
+    "mindmapQuotaReached": "You have reached the mind map generation limit for this session.",
+    "mindmapViewOutline": "View as outline",
+    "mindmapViewDiagram": "View as diagram",
+    "mindmapFallbackNote": "Could not render the diagram. Showing the fallback outline instead.",
+    "mindmapErrorFallback": "Could not generate the mind map. Here is a fallback outline from the session topics."
   },
   "ai": {
     "title": "Ask AI about this session",

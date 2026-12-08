@@ -679,7 +679,8 @@
     "gapCheckRateLimited": "Ép hết lượt rà miễn phí",
     "gapCheckSlow": "Ép rà thiếu chậm 4 giây",
     "quotaNear80": "Sắp hết hạn mức (85%)",
-    "termsRequired": "Bắt buộc đồng ý điều khoản"
+    "termsRequired": "Bắt buộc đồng ý điều khoản",
+    "mindmapFail": "Lỗi tạo sơ đồ tư duy (dự phòng dàn ý)"
   },
   "library": {
     "greeting": "Chào {honorific} {name}",
@@ -982,7 +983,9 @@
     "followingSkip": "Để nguyên",
     "modeLabel": "Chế độ xem bản ghi lời",
     "modeClean": "Bản gọn",
-    "modeVerbatim": "Nguyên văn"
+    "modeVerbatim": "Nguyên văn",
+    "copyAll": "Sao chép toàn bộ bản lời đang xem",
+    "cleanAiNote": "Bản gọn do AI soạn, có thể đối chiếu với bản gốc."
   },
   "summary": {
     "versionLabel": "Tóm tắt bằng",
@@ -1054,7 +1057,17 @@
     "photoAlt": "Ảnh chụp lúc {time}",
     "viewLarge": "Xem ảnh to",
     "noFlow": "Buổi này không có quy trình nào để dựng sơ đồ.",
-    "mermaidError": "Mermaid không dựng được sơ đồ này."
+    "mermaidError": "Mermaid không dựng được sơ đồ này.",
+    "mindmapTitle": "Sơ đồ tư duy",
+    "mindmapEmptyHint": "Tạo sơ đồ tư duy từ nội dung buổi ghi khi bạn cần nhìn tổng thể các nhánh chính.",
+    "mindmapGenerate": "Tạo sơ đồ tư duy",
+    "mindmapRegenerate": "Cập nhật sơ đồ",
+    "mindmapQuotaHint": "Đã tạo {used}/{limit} lần cho buổi này.",
+    "mindmapQuotaReached": "Bạn đã dùng hết lượt tạo sơ đồ tư duy cho buổi này.",
+    "mindmapViewOutline": "Xem dạng dàn ý",
+    "mindmapViewDiagram": "Xem dạng sơ đồ",
+    "mindmapFallbackNote": "Không vẽ được sơ đồ, đang hiển thị bản dàn ý dự phòng.",
+    "mindmapErrorFallback": "Chưa tạo được sơ đồ tư duy. Dưới đây là bản dàn ý dự phòng từ các chủ đề của buổi."
   },
   "ai": {
     "title": "Hỏi AI về buổi ghi",

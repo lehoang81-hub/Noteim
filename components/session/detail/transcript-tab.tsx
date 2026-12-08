@@ -234,6 +234,23 @@ export function TranscriptTab({
     }
   }
 
+  async function copyAllTranscript() {
+    if (!segments.length) return;
+    const text = segments
+      .map((seg) => {
+        const sp = speakerOf[seg.speaker_id];
+        const name = sp ? speakerLabel(sp, detail.speakers, tr) : seg.speaker_id;
+        return `[${formatClock(seg.start_sec)}] ${name}: ${displayText(seg)}`;
+      })
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.show({ tone: "success", message: t("copied") });
+    } catch {
+      toast.show({ tone: "error", message: ts("saveError") });
+    }
+  }
+
   // Dòng gợi ý sửa lời (C1-09): đọc trạng thái đã đóng ngay lúc khởi tạo —
   // tab chỉ vẽ sau khi tải xong bản chữ (client) nên không lệch hydrate;
   // không đọc được bộ nhớ thì coi như đã đóng, không hiện gợi ý.
@@ -259,7 +276,7 @@ export function TranscriptTab({
 
   return (
     <div className="max-w-[68ch]">
-      {/* Ô tìm + chuyển Bản gọn/Nguyên văn + đếm chỗ khớp (M8-01) */}
+      {/* Ô tìm + chuyển Bản gọn/Nguyên văn + sao chép + đếm chỗ khớp (M8-01 + P0-04) */}
       <div className="flex items-center gap-2">
         <div role="group" aria-label={t("modeLabel")} className="flex shrink-0 items-center rounded-pill border border-line p-0.5">
           <button
@@ -293,6 +310,17 @@ export function TranscriptTab({
           placeholder={t("searchPlaceholder")}
           className="min-w-0 flex-1"
         />
+        {segments.length > 0 ? (
+          <Button
+            variant="ghost"
+            icon={ClipboardCopy}
+            aria-label={t("copyAll")}
+            onClick={() => void copyAllTranscript()}
+            className="h-9 shrink-0 px-2.5"
+          >
+            <span className="hidden sm:inline">{t("copy")}</span>
+          </Button>
+        ) : null}
         {matchIndex && matchIndex.length > 0 ? (
           <div className="flex shrink-0 items-center gap-0.5">
             <span
@@ -318,6 +346,11 @@ export function TranscriptTab({
           </div>
         ) : null}
       </div>
+
+      {/* Ghi chú minh bạch cho Bản gọn (P0-04) */}
+      {mode === "clean" && segments.length > 0 ? (
+        <p className="mt-2 text-caption text-ink-3">{t("cleanAiNote")}</p>
+      ) : null}
 
       {/* Gợi ý sửa lời (C1-09): lần đầu mở tab Lời của buổi thật, đóng là
           ẩn vĩnh viễn; link "Xem mẹo" tới trang /help */}
