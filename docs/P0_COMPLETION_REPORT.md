@@ -119,3 +119,72 @@
    - Mở tab **Hình** của buổi vừa ghi → thấy khối **Sơ đồ tư duy** có nút **Tạo sơ đồ tư duy** (không có sơ đồ mẫu giả).
    - Bấm **Tạo sơ đồ tư duy** → sơ đồ vẽ ra rõ nét, cuộn ngang mượt; bấm **Xem dạng dàn ý** và **Sao chép** để kiểm tra bản dàn ý; bấm biểu tượng tải ảnh PNG.
    - Bật `?debug=1` → bật **Lỗi tạo sơ đồ tư duy (dự phòng dàn ý)** → mở một buổi chưa có sơ đồ và bấm tạo → xác nhận app hiện thông báo lỗi kèm **dàn ý dự phòng** (không trắng trang).
+
+---
+
+## Phase 0.3a — Chia sẻ bằng liên kết thật (P0-06)
+
+- **Nhánh**: `p0/03a-chia-se`
+- **PR nháp**: #103
+- **Ngày hoàn tất**: 2026-12-08
+
+### 1. Đã làm (đúng phạm vi Phase 0.3a)
+- **Lớp máy chủ chia sẻ thật (`lib/data/server/share.ts`)**:
+  - Dùng bảng `noteim.share_links` sẵn có; sinh mã chia sẻ ngẫu nhiên bằng `crypto.randomBytes(16).toString("base64url")` (128-bit entropy).
+  - Băm mật khẩu bằng `crypto.scryptSync` + salt ngẫu nhiên 16 byte, so khớp bằng `crypto.timingSafeEqual`.
+  - **Âm thanh tắt mặc định** (`scope = "summary"`).
+  - **Chống bấm đúp 30 giây**: gọi tạo link lặp lại trong vòng 30 giây cho cùng buổi và cùng cấu hình sẽ trả về đúng link vừa tạo; tạo mới khác cấu hình sẽ tự thu hồi link cũ của buổi.
+  - **Ghi `audit_log`** cho `share_created` và `share_revoked`.
+  - **Chống dò mật khẩu lưu DB (`noteim.share_rate_limits`)**: sai 5 lần trong cửa sổ 15 phút (theo cặp `shareId:sha256(ip)`) → khóa 15 phút, trả HTTP **429** `{ error: "rate_limited" }` (bền qua Vercel serverless, không dùng bộ nhớ RAM).
+  - **Thu hồi / Hết hạn → HTTP 410**: trả `410` kèm `{ error: "revoked" }` hoặc `{ error: "expired" }`; không tồn tại → `404`.
+  - **DTO công khai danh sách trắng chặt**: chỉ trả đúng 10 trường (`title`, `executive_summary`, `topics`, `duration_sec`, `created_at`, `speakers` với `contact_id: null`, `sharer_name`, `scope`, `lang`, `languages`). Tuyệt đối không lộ `user_id`, `owner_user_id`, `email`, `audio_path`, `audio_url`, `transcript`, `notes`, `photos`, `bookmarks`, `gap_check`, `password_hash`.
+- **API routes & proxy**:
+  - `GET/POST /api/data/share` và `DELETE /api/data/share/[id]` (kiểm quyền chủ buổi theo phiên đăng nhập).
+  - `GET/POST /api/public/share/[shareId]` (`Cache-Control: no-store`) và `POST /api/public/share/[shareId]/view` (miễn kiểm phiên đăng nhập trong `proxy.ts`).
+- **Trang công khai `/p/[shareId]` & UI chia sẻ**:
+  - `app/p/[shareId]/layout.tsx`: thẻ OG trung tính (`"Ghi chú được chia sẻ | Noteim"`, tuyệt đối không kéo tiêu đề hay nội dung buổi ghi lên preview Zalo/Slack/iMessage) và `robots: noindex, nofollow`.
+  - `app/p/[shareId]/page.tsx`: xử lý thêm trạng thái `rate_limited` (429).
+  - `lib/data/index.ts` & `lib/data/remote/index.ts`: nối đủ 6 hàm `remoteSource.share`; người lạ chưa đăng nhập mở `/p/[shareId]` trên build `remote` vẫn gọi API máy chủ thật.
+  - `components/session/detail/share-sheet.tsx`: bổ sung nút **Chia sẻ qua ứng dụng khác** dùng Web Share API (`navigator.share`) khi trình duyệt hỗ trợ.
+  - **Ẩn nút chưa nối cho tài khoản beta đăng nhập** (`useIsRemoteSession()`): ẩn nút Gửi biên bản qua email (`SummaryTab`, `TasksTab`, menu `⋯`), công tắc "Chia sẻ với cả nhóm" (`ShareSheet`), và nút "Tạo không gian Nhóm" (`WorkspaceSwitcher`); chế độ mockup ẩn danh giữ nguyên để không vỡ kiểm thử cũ.
+  - Đủ 3 ngôn ngữ vi/en/ko (`share.webShare`, `public.rateLimited`).
+
+### 2. Quyết định khác với kế hoạch + lý do
+- **Định tuyến `data.share.getPublic` / `recordView` luôn qua `remoteSource` khi `DATA_SOURCE === "remote"`**: Trong `lib/data/index.ts`, cờ `remoteActive` chỉ bật khi có phiên đăng nhập, nhưng người nhận link `/p/[shareId]` là **người lạ ẩn danh**. Vì vậy 2 hàm đọc công khai phải luôn gọi `/api/public/share/[shareId]` trên build `remote`, bất kể người xem có đăng nhập hay không.
+- **Chỉ ẩn nút email / nhóm khi đang ở phiên đăng nhập remote (`useIsRemoteSession()`)**: Giữ nguyên trải nghiệm mockup ẩn danh (và toàn bộ bộ e2e cũ `m7-*`), trong khi người dùng beta đăng nhập thật không gặp nút chết.
+
+### 3. Kết quả cổng (số liệu thật)
+- `pnpm lint`: **Đạt** (0 lỗi, **0 cảnh báo**; Bốn điều cấm sạch).
+- `pnpm typecheck`: **Đạt** (0 lỗi).
+- `pnpm i18n:check`: **Đạt** (vi/en/ko cùng **1631 khóa**).
+- `pnpm db:test`: **Đạt** toàn bộ (7/7 migration dưới `noteim_app`, **26/26 bảng** trong `noteim` có đủ quyền `SELECT/INSERT/UPDATE/DELETE` cho `noteim_app`, mục 5e kiểm CRUD thật trên `noteim.share_rate_limits`).
+- `pnpm build`: **Đạt** (biên dịch offline sạch với 4 API route chia sẻ mới và `/p/[shareId]`).
+- Playwright e2e (trên PGlite wire + `AUTH_FAKE=1` + `R2_FAKE=1` + `SONIOX_FAKE=1` + `GEMINI_FAKE=1`, cả `phone` 390px và `desktop` 1280px):
+  - Mới `tests/e2e/p0-03a.spec.ts`: **4/4 đạt** (2 phone + 2 desktop — kiểm robots `noindex, nofollow`, OG trung tính không lộ tiêu đề, tạo link âm thanh tắt mặc định, dedupe 30s, DTO danh sách trắng không lộ trường cấm, người lạ ẩn danh xem được và tăng lượt xem, thu hồi → 410, hết hạn → 410, sai mật khẩu 5 lần → 429 `rate_limited`, ẩn nút Gửi biên bản trên tài khoản remote).
+  - Hồi quy `p0-02.spec.ts` + `p0-01.spec.ts` + `smoke.spec.ts`: **30 đạt, 2 bỏ qua đúng thiết kế (cử chỉ chạm trên desktop), 0 lỗi**.
+
+### 4. Migration (CHƯA áp lên prod)
+- **File**: `drizzle/0006_silky_red_skull.sql` (sinh bằng `pnpm db:generate`, không chứa `CREATE SCHEMA`).
+- **Nội dung**: Tạo bảng `noteim.share_rate_limits` (`key`, `attempts`, `window_start`, `blocked_until`, `updated_at`) + index `share_rate_limits_updated_idx` + khối `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "noteim"."share_rate_limits" TO "noteim_app"`.
+- **Rủi ro**: Thấp — chỉ thêm bảng mới độc lập, không đụng bảng cũ.
+- **Hoàn tác (nếu cần)**:
+  ```sql
+  DROP TABLE IF EXISTS "noteim"."share_rate_limits";
+  DELETE FROM "noteim"."__drizzle_migrations" WHERE hash = '<hash của 0006_silky_red_skull.sql>';
+  ```
+
+### 5. CHƯA kiểm
+- **Môi trường Vercel + Supabase thật**: Chưa kiểm `x-forwarded-for` trên Vercel Edge thật và quyền `noteim_app` trên Supabase prod (chỉ kiểm trên PGlite + `noteim_app` giới hạn ở `pnpm db:test`).
+- **Thiết bị điện thoại thật (iOS Safari / Android Chrome)** & **trình xem trước link (Zalo / Slack / iMessage)**: Chưa kiểm bảng chia sẻ hệ thống Web Share API (`navigator.share`) trên máy thật và chưa dán link thật vào Zalo/iMessage để nhìn tận mắt thẻ OG trung tính.
+
+### 6. Việc Hoang cần tự thử trên điện thoại (sau khi áp migration & mở bản preview)
+1. **Tạo và chia sẻ link**:
+   - Đăng nhập bằng tài khoản thật, mở một buổi ghi đã xử lý xong → kiểm tra **không còn thấy nút "Gửi biên bản"** ở cuối tab Tóm tắt hay menu `⋯`.
+   - Bấm nút **Chia sẻ** → **Link xem** → kiểm tra mục **Chỉ tóm tắt** (tắt âm thanh) đang được chọn sẵn.
+   - Bấm **Tạo link** → kiểm tra nút **Sao chép link** và nút **Chia sẻ qua ứng dụng khác** (mở được bảng chia sẻ gốc của iOS/Android).
+2. **Xem bằng trình duyệt ẩn danh & kiểm OG**:
+   - Dán link vừa tạo vào một nhóm thử trên Zalo/iMessage → kiểm tra khung xem trước chỉ hiện *"Ghi chú được chia sẻ | Noteim"*, **không lộ tiêu đề buổi ghi**.
+   - Mở link bằng tab ẩn danh (không đăng nhập) → đọc được tóm tắt, không thấy trình phát âm thanh; quay lại máy chính kiểm tra lượt xem đã tăng lên 1.
+3. **Thu hồi & mật khẩu**:
+   - Bấm **Thu hồi** → tải lại tab ẩn danh → thấy màn báo *"Link này đã bị thu hồi."* (HTTP 410).
+   - Tạo link mới có đặt mật khẩu → mở tab ẩn danh nhập sai mật khẩu 5 lần liên tiếp → lần thứ 5 bị chặn hiện thông báo thử lại sau 15 phút (HTTP 429).
