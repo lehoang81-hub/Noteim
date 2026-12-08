@@ -138,7 +138,7 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 24 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — C1-03b
+// 25 bảng Noteim (24 + terms_acceptances, P0-0.1) nằm trong schema noteim (trừ bảng sổ migration) — C1-03b
 // thêm folder_chat_messages (lịch sử Hỏi AI thư mục, GY1).
 const tableCount = (
   await db.query(
@@ -146,9 +146,9 @@ const tableCount = (
   )
 ).rows[0].n;
 check(
-  tableCount === 24,
-  `Schema noteim có đúng ${tableCount}/24 bảng`,
-  `Schema noteim có ${tableCount}/24 bảng`,
+  tableCount === 25,
+  `Schema noteim có đúng ${tableCount}/25 bảng`,
+  `Schema noteim có ${tableCount}/25 bảng`,
 );
 
 // Không bảng nào rơi vào public
