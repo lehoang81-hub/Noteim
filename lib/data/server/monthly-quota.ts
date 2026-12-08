@@ -34,6 +34,8 @@ export type PlanLimits = {
   chatQuestionsPerSession: number | null;
   /** Số lần tóm tắt lại mỗi buổi (null = không giới hạn). */
   resummarizePerSession: number | null;
+  /** Số lần tạo sơ đồ tư duy mới mỗi buổi (P0-05; cache hit không trừ lượt; null = không giới hạn). */
+  mindmapPerSession: number | null;
 };
 
 /** Nguồn sự thật duy nhất cho hạn mức theo gói (không hard-code rải rác). */
@@ -45,6 +47,7 @@ export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
     audioExpiryDays: 90,
     chatQuestionsPerSession: 10,
     resummarizePerSession: 3,
+    mindmapPerSession: 3,
   },
   pro: {
     monthlyMinutes: 1200,
@@ -53,6 +56,7 @@ export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
     audioExpiryDays: 365,
     chatQuestionsPerSession: null,
     resummarizePerSession: null,
+    mindmapPerSession: null,
   },
 };
 

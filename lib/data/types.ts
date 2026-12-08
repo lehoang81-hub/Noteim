@@ -447,6 +447,20 @@ export const VisualArtifacts = z.object({
   timeline: z.array(z.object({ topic_id: z.string(), start_sec: z.number(), end_sec: z.number(), tag: SemanticTag })),
   talk_share: z.array(z.object({ speaker_id: z.string(), percent: z.number() })),
   flow_mermaid: z.string().optional(),
+  mindmap_tree: z
+    .object({
+      root: z.string(),
+      branches: z.array(
+        z.object({
+          label: z.string(),
+          children: z.array(z.object({ label: z.string() })),
+        }),
+      ),
+    })
+    .optional(),
+  mindmap_stale: z.boolean().optional(),
+  mindmap_generated_count: z.number().optional(),
+  mindmap_limit: z.number().nullable().optional(),
 });
 export type VisualArtifacts = z.infer<typeof VisualArtifacts>;
 

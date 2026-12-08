@@ -29,6 +29,7 @@ import { getDb } from "@/lib/db";
 import { actionItems, sessionDetails, sessions, summaryVersions, transcriptSegments, users } from "@/lib/db/schema";
 import { fallbackPeaks, resampleMax, PEAK_COUNT, THUMB_COUNT } from "@/lib/data/mock/generate";
 import { ApiError } from "./context";
+import { validateCleanSegment } from "./clean-validator";
 import { reserveMonthlyQuota } from "./monthly-quota";
 import { isAudioObjectKey, minuteCapForPlan, presignGetUrl } from "./r2";
 import {
@@ -48,6 +49,7 @@ import {
   speakerOrder,
   summarizeTranscript,
   GeminiError,
+  type SummarizeSegment,
   type SummaryPlan,
 } from "./summarize";
 import { templateById } from "./templates";
@@ -409,7 +411,9 @@ async function stepSummarizing(row: SessionRec): Promise<void> {
     await markFailed(row, "transcript_missing");
     return;
   }
-  const segments: SonioxSegment[] = segRows.map((s) => ({
+  const segments: SummarizeSegment[] = segRows.map((s) => ({
+    id: s.id,
+    edited: s.edited,
     // SPK_01 → "0", SPK_02 → "1" — tròn trịa cho Gemini (speaker_index 0-based)
     speaker: String(Math.max(0, Number(s.speakerId.replace(/^SPK_/, "")) - 1)),
     lang: s.lang,
@@ -428,7 +432,11 @@ async function stepSummarizing(row: SessionRec): Promise<void> {
       await markFailed(row, "gemini_fake_fail");
       return;
     }
-    plan = fakeSummaryPlan(durationSec, (template?.sections ?? []).filter((s) => s.enabled).map((s) => s.id));
+    plan = fakeSummaryPlan(
+      durationSec,
+      (template?.sections ?? []).filter((s) => s.enabled).map((s) => s.id),
+      segments,
+    );
     logEvent(row.id, "summarize-fake");
   } else {
     try {
@@ -443,6 +451,31 @@ async function stepSummarizing(row: SessionRec): Promise<void> {
       await markFailed(row, error instanceof GeminiError ? `gemini_${error.step}` : "summarize_failed");
       return;
     }
+  }
+
+  // P0-04: áp Bản gọn (text_clean) từ chính lời gọi tóm tắt, CHỈ cho đoạn
+  // chưa bị người dùng sửa (edited === false) và qua bộ kiểm tra xác định
+  // (mọi con số và tên riêng phải có mặt trong bản gốc; sai → dùng bản gốc).
+  if (plan.cleaned_segments.length > 0) {
+    const byId = new Map(segRows.map((s) => [s.id, s]));
+    let applied = 0;
+    let rejected = 0;
+    for (const item of plan.cleaned_segments) {
+      const target = byId.get(item.segment_id);
+      if (!target || target.edited) continue;
+      const check = validateCleanSegment(target.text, item.text_clean);
+      if (check.ok) {
+        await db
+          .update(transcriptSegments)
+          .set({ textClean: check.text })
+          .where(and(eq(transcriptSegments.sessionId, row.id), eq(transcriptSegments.id, target.id)));
+        applied += 1;
+      } else {
+        rejected += 1;
+        logEvent(row.id, "clean-rejected", { segmentId: target.id, reason: check.reason });
+      }
+    }
+    logEvent(row.id, "clean-applied", { applied, rejected });
   }
 
   // Việc cần làm: người nói đầu (SPK_01, là "Bạn") gán cho chủ buổi.

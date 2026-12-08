@@ -22,7 +22,10 @@ import {
   transcriptSegments,
   users,
 } from "@/lib/db/schema";
+import { MindmapTreeSchema } from "@/lib/mindmap/tree";
 import { DataError } from "../errors";
+import { computeMindmapContentHash } from "./mindmap";
+import { planLimitsFor } from "./monthly-quota";
 import type { SessionAction } from "../session-actions";
 import type {
   ActionItem,
@@ -241,11 +244,29 @@ export async function getVisuals(ctx: ServerContext, id: string): Promise<Visual
   if (row && row.userId === ctx.userId) {
     const detail = await getDetailRow(id);
     const d = toDetail(row, detail, await getTasks(id));
+    const segs = await db
+      .select({ text: transcriptSegments.text, textClean: transcriptSegments.textClean })
+      .from(transcriptSegments)
+      .where(eq(transcriptSegments.sessionId, id))
+      .orderBy(transcriptSegments.startSec);
+    const planRow = (await db.select({ plan: users.plan }).from(users).where(eq(users.id, ctx.userId)).limit(1))[0];
+    const limit = planLimitsFor(planRow?.plan ?? "free").mindmapPerSession;
+    const currentHash = computeMindmapContentHash({
+      title: row.title,
+      executiveSummary: detail.executiveSummary,
+      topics: d.topics,
+      segmentTexts: segs.map((s) => s.textClean || s.text),
+    });
+    const parsedTree = detail.mindmapJson ? MindmapTreeSchema.safeParse(detail.mindmapJson) : null;
     return {
       timeline: d.topics.map((t) => ({ topic_id: t.id, start_sec: t.start_sec, end_sec: t.end_sec, tag: t.tag })),
       // C1-09: người nói hết đoạn (tỉ lệ 0) ẩn khỏi tỉ lệ nói, không xóa dữ liệu
       talk_share: d.speakers.filter((s) => s.talk_ratio_percent > 0).map((s) => ({ speaker_id: s.id, percent: s.talk_ratio_percent })),
       flow_mermaid: detail.flowMermaid ?? undefined,
+      mindmap_tree: parsedTree?.success ? parsedTree.data : undefined,
+      mindmap_stale: Boolean(detail.flowMermaid && detail.mindmapHash && detail.mindmapHash !== currentHash),
+      mindmap_generated_count: detail.mindmapGeneratedCount,
+      mindmap_limit: limit,
     };
   }
   if (id.startsWith("s-sample-")) {
@@ -255,7 +276,7 @@ export async function getVisuals(ctx: ServerContext, id: string): Promise<Visual
       return {
         timeline: d.topics.map((t) => ({ topic_id: t.id, start_sec: t.start_sec, end_sec: t.end_sec, tag: t.tag })),
         talk_share: d.speakers.map((s) => ({ speaker_id: s.id, percent: s.talk_ratio_percent })),
-        flow_mermaid: fixture.flow_mermaid,
+        // P0-05: không trả flow_mermaid từ fixture — tạo sơ đồ theo yêu cầu
       };
     }
   }
@@ -1398,7 +1419,8 @@ export async function importSample(ctx: ServerContext, profession: Profession): 
     speakerSpans: d.speaker_spans,
     sendHistory: d.send_history,
     listeningMap: fixture.listening_map ?? null,
-    flowMermaid: fixture.flow_mermaid ?? null,
+    // P0-05: gỡ flow_mermaid từ fixture ra khỏi phiên thật (tạo theo yêu cầu)
+    flowMermaid: null,
     gapCheck: d.gap_check ?? null,
     gapCheckDone: d.gap_check_done ?? [],
     pendingAiQuestions: d.pending_ai_questions ?? [],
