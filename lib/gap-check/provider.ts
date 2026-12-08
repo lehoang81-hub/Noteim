@@ -77,10 +77,6 @@ function asProviderError(code: string, error: unknown): GapCheckProviderError {
   return new GapCheckProviderError(code, "status", undefined, error instanceof Error ? error.message : String(error));
 }
 
-function isHttpFatal(status: number): boolean {
-  return status === 429 || status >= 500;
-}
-
 /** Ghi log một lượt gọi một bên — một dòng, không có transcript. */
 function logAttempt(attempt: GapCheckAttempt): void {
   console.log(
@@ -163,9 +159,24 @@ const geminiProvider: GapCheckProvider = {
       const outcome: "unconfigured" | "status" = res.status === 401 || res.status === 403 ? "unconfigured" : "status";
       throw new GapCheckProviderError("gemini", outcome, res.status, `HTTP ${res.status}`);
     }
-    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+    const json = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
+    };
     const text = (json.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("").trim();
     if (!text) throw new GapCheckProviderError("gemini", "status", undefined, "phản hồi trống");
+    console.log(
+      `[gap-check] gemini ok ${JSON.stringify({
+        model,
+        chars: text.length,
+        token_count: {
+          input: json.usageMetadata?.promptTokenCount ?? null,
+          output: json.usageMetadata?.candidatesTokenCount ?? null,
+          total: json.usageMetadata?.totalTokenCount ?? null,
+        },
+        ts: new Date().toISOString(),
+      })}`,
+    );
     return text;
   },
 };
