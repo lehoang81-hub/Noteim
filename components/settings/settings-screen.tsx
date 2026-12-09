@@ -1,6 +1,6 @@
 "use client";
 
-import { BookA, Building2, CircleHelp, ContactRound, FileText, Gem, HardDriveDownload, Languages, LayoutTemplate, MessageSquarePlus, Mic, Palette, Shield, ShieldCheck, Trash2, UserRound, Users } from "lucide-react";
+import { BookA, Building2, CircleHelp, ContactRound, FileText, Gem, HardDriveDownload, Languages, LayoutTemplate, MessageSquarePlus, Mic, Palette, Shield, ShieldCheck, Trash2, UserRound, Users, Webhook } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,7 @@ import { ContactsSection } from "./contacts-section";
 import { RecordingSection } from "./recording-section";
 import { StorageSection } from "./storage-section";
 import { TrashSection } from "./trash-section";
+import { IntegrationsSection } from "./integrations-section";
 import { PrivacySection } from "./privacy-section";
 import { AppearanceSection } from "./appearance-section";
 import { PlanSection } from "./plan-section";
@@ -39,6 +40,7 @@ export const SECTION_IDS = [
   "ngon-ngu-bao-cao",
   "luu-tru",
   "thung-rac",
+  "tich-hop",
   "quyen-rieng-tu",
   "giao-dien",
   "goi-dich-vu",
@@ -60,6 +62,7 @@ export const SECTION_ICONS: Record<SectionId, typeof Users> = {
   "ngon-ngu-bao-cao": Languages,
   "luu-tru": HardDriveDownload,
   "thung-rac": Trash2,
+  "tich-hop": Webhook,
   "quyen-rieng-tu": ShieldCheck,
   "giao-dien": Palette,
   "goi-dich-vu": Gem,
@@ -91,6 +94,8 @@ function SectionBody({ id }: { id: SectionId }) {
       return <StorageSection />;
     case "thung-rac":
       return <TrashSection />;
+    case "tich-hop":
+      return <IntegrationsSection />;
     case "quyen-rieng-tu":
       return <PrivacySection />;
     case "giao-dien":
@@ -109,6 +114,7 @@ function SectionMenu({ active }: { active: SectionId | null }) {
   const { isTeam } = useTeamWorkspace();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [integrationsEnabled, setIntegrationsEnabled] = useState(false);
 
   useEffect(() => {
     if (!isRemote) return;
@@ -117,6 +123,11 @@ function SectionMenu({ active }: { active: SectionId | null }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { is_admin?: boolean } | null) => {
         if (alive && d?.is_admin) setIsAdmin(true);
+      })
+      .catch(() => undefined);
+    void fetch("/api/data/integrations", { credentials: "same-origin", cache: "no-store" })
+      .then((r) => {
+        if (alive && r.ok) setIntegrationsEnabled(true);
       })
       .catch(() => undefined);
     return () => {
@@ -129,6 +140,7 @@ function SectionMenu({ active }: { active: SectionId | null }) {
       {SECTION_IDS.map((id) => {
         const Icon = SECTION_ICONS[id];
         if (!isTeam && TEAM_ONLY_SECTIONS.includes(id)) return null;
+        if (id === "tich-hop" && !integrationsEnabled) return null;
         return (
           <Link
             key={id}

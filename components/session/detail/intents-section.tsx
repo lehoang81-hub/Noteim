@@ -1,13 +1,15 @@
 "use client";
 
-import { AlertTriangle, Check, Compass, Receipt, Send, X } from "lucide-react";
+import { AlertTriangle, Check, Compass, ExternalLink, Receipt, Send, X } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Banner, SkeletonParagraph } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { data, DataError, useData, type SessionDetail } from "@/lib/data";
+import type { IntegrationRecord } from "@/lib/integrations/types";
 import type {
   ExpenseIntentData,
   IncidentIntentData,
@@ -20,11 +22,13 @@ function IntentCard({
   sessionId,
   item,
   hasSessionGeo,
+  enabledIntegrations,
   onChanged,
 }: {
   sessionId: string;
   item: SessionIntentRecord;
   hasSessionGeo: boolean;
+  enabledIntegrations: IntegrationRecord[];
   onChanged: () => void;
 }) {
   const t = useTranslations("intents");
@@ -52,9 +56,48 @@ function IntentCard({
   const [timeText, setTimeText] = useState(inc?.time_text ?? "");
 
   const [saving, setSaving] = useState(false);
+  const [selectedIntegrationId, setSelectedIntegrationId] = useState(enabledIntegrations[0]?.id ?? "");
+  const [sendingWebhook, setSendingWebhook] = useState(false);
+
+  const effectiveIntegrationId =
+    enabledIntegrations.some((ig) => ig.id === selectedIntegrationId)
+      ? selectedIntegrationId
+      : (enabledIntegrations[0]?.id ?? "");
 
   const isConfirmed = item.status === "confirmed";
   const isDiscarded = item.status === "discarded";
+
+  async function handleSendWebhook() {
+    if (sendingWebhook || !effectiveIntegrationId || !isConfirmed) return;
+    setSendingWebhook(true);
+    try {
+      const res = await fetch(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/intents/${encodeURIComponent(item.id)}/send`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ integration_id: effectiveIntegrationId }),
+        },
+      );
+      const json = (await res.json().catch(() => null)) as
+        | { delivery?: { status: string }; error?: string }
+        | null;
+      if (!res.ok || !json?.delivery) {
+        toast.show({ tone: "error", message: t("sendFailedToast") });
+        return;
+      }
+      if (json.delivery.status === "delivered") {
+        toast.show({ tone: "success", message: t("sentDeliveredToast") });
+      } else {
+        toast.show({ message: t("sentPendingToast") });
+      }
+    } catch {
+      toast.show({ tone: "error", message: t("sendFailedToast") });
+    } finally {
+      setSendingWebhook(false);
+    }
+  }
 
   function buildPatchData(): Record<string, unknown> {
     if (item.type === "expense") {
@@ -427,6 +470,54 @@ function IntentCard({
           </label>
         </div>
       )}
+
+      {isConfirmed ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <Link
+            href={`/r?intent=${encodeURIComponent(item.id)}`}
+            data-testid="intent-deep-link"
+            className="inline-flex min-h-11 items-center gap-1.5 text-caption font-medium text-sen hover:underline"
+          >
+            <ExternalLink aria-hidden={true} className="size-3.5" strokeWidth={1.75} />
+            {t("openDeepLink")}
+          </Link>
+
+          {enabledIntegrations.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {enabledIntegrations.length > 1 ? (
+                <select
+                  aria-label={t("sendTo")}
+                  value={effectiveIntegrationId}
+                  disabled={sendingWebhook}
+                  data-testid="intent-integration-select"
+                  onChange={(e) => setSelectedIntegrationId(e.target.value)}
+                  className="min-h-11 rounded-control border border-line bg-bg px-2.5 text-caption text-ink focus:border-sen focus:outline-none"
+                >
+                  {enabledIntegrations.map((ig) => (
+                    <option key={ig.id} value={ig.id}>
+                      {ig.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <Button
+                variant="secondary"
+                disabled={sendingWebhook}
+                aria-busy={sendingWebhook}
+                data-testid="intent-send-btn"
+                onClick={() => void handleSendWebhook()}
+              >
+                <Send aria-hidden={true} className="size-4" strokeWidth={1.75} />
+                {sendingWebhook
+                  ? t("sending")
+                  : enabledIntegrations.length === 1
+                    ? t("sendToSingle", { name: enabledIntegrations[0].name })
+                    : t("sendTo")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -446,6 +537,22 @@ export function IntentsSection({ detail }: { detail: SessionDetail }) {
 
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState<{ kind: "quota" | "generic"; message: string } | null>(null);
+  const [enabledIntegrations, setEnabledIntegrations] = useState<IntegrationRecord[]>([]);
+
+  useEffect(() => {
+    if (isSample) return;
+    let alive = true;
+    void fetch("/api/data/integrations", { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { integrations?: IntegrationRecord[] } | null) => {
+        if (!alive || !d?.integrations) return;
+        setEnabledIntegrations(d.integrations.filter((ig) => ig.enabled));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isSample]);
 
   if (isSample) return null;
 
@@ -560,6 +667,7 @@ export function IntentsSection({ detail }: { detail: SessionDetail }) {
               sessionId={detail.id}
               item={item}
               hasSessionGeo={hasSessionGeo}
+              enabledIntegrations={enabledIntegrations}
               onChanged={list.reload}
             />
           ))}
