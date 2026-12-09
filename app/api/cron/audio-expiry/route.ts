@@ -17,6 +17,7 @@ import { getDb } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
 import { pruneOldAppErrors } from "@/lib/data/server/beta";
 import { deleteObjectSafe, isAudioObjectKey, r2Mode } from "@/lib/data/server/r2";
+import { purgeExpiredTrashSessions } from "@/lib/data/server/trash-purge";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +40,9 @@ export async function GET(request: Request): Promise<Response> {
       { status: 503 },
     );
   }
+
+  // Dọn vĩnh viễn buổi đã xóa mềm quá TRASH_RETENTION_DAYS (mặc định 30 ngày — P1.3 A1)
+  const trash = await purgeExpiredTrashSessions();
 
   const db = getDb();
   const due = await db
@@ -70,5 +74,5 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  return Response.json({ swept, failed, checked: due.length, prunedErrors });
+  return Response.json({ swept, failed, checked: due.length, prunedErrors, trash });
 }

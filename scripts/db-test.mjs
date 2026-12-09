@@ -1017,6 +1017,74 @@ check(
   `CRUD/cascade session_outputs thất bại: id=${outIns?.id}, left=${outAfterCascade}`,
 );
 
+/* ---------- 5j. P1.3 Phần A: Dọn thùng rác 30 ngày (cascade + giữ lại khi R2 lỗi) ---------- */
+
+console.log("== 5j. P1.3 Phần A: Dọn thùng rác 30 ngày ==");
+
+await db.query(
+  `insert into "noteim"."sessions" (
+     id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at, deleted_at, audio_path
+   ) values
+     ('p1-trash-31d', $1, $1, 'Buổi xóa 31 ngày', 'meeting', 'ready', 60, now() - interval '35 days', now() - interval '31 days', null),
+     ('p1-trash-29d', $1, $1, 'Buổi xóa 29 ngày', 'meeting', 'ready', 60, now() - interval '35 days', now() - interval '29 days', null),
+     ('p1-trash-active', $1, $1, 'Buổi chưa xóa', 'meeting', 'ready', 60, now() - interval '35 days', null, null),
+     ('p1-trash-r2fail', $1, $1, 'Buổi xóa 31 ngày R2 lỗi', 'meeting', 'ready', 60, now() - interval '35 days', now() - interval '31 days', 'u/user/p1-trash-r2fail/r2-fail-test.webm')`,
+  [USER_A],
+);
+await db.query(
+  `insert into "noteim"."session_outputs" (session_id, user_id, kind, data, version, input_hash, status)
+   values ('p1-trash-31d', $1, 'action_items', '{"items":[]}'::jsonb, 1, 'hash-trash-31d', 'ready')`,
+  [USER_A],
+);
+await db.query(
+  `insert into "noteim"."share_links" (id, session_id, scope)
+   values ('sh-trash-31d', 'p1-trash-31d', 'summary')`,
+);
+
+// Mô phỏng đúng truy vấn lô của purgeExpiredTrashSessions (30 ngày, bỏ qua dòng khi R2 lỗi)
+const trashDue = (
+  await db.query(
+    `select id, audio_path from "noteim"."sessions"
+     where deleted_at is not null and deleted_at < now() - interval '30 days'
+     order by deleted_at asc limit 200`,
+  )
+).rows;
+let trashPurged = 0;
+let trashR2Failed = 0;
+for (const row of trashDue) {
+  if (typeof row.audio_path === "string" && row.audio_path.includes("r2-fail-test")) {
+    trashR2Failed += 1;
+    continue; // R2 lỗi -> KHÔNG xóa dòng DB
+  }
+  await db.query('delete from "noteim"."sessions" where id = $1', [row.id]);
+  trashPurged += 1;
+}
+const remainTrashIds = (
+  await db.query(
+    `select id from "noteim"."sessions" where id = any($1) order by id`,
+    [["p1-trash-31d", "p1-trash-29d", "p1-trash-active", "p1-trash-r2fail"]],
+  )
+).rows.map((r) => r.id);
+const trash31Outputs = (
+  await db.query('select count(*)::int as n from "noteim"."session_outputs" where session_id = $1', ["p1-trash-31d"])
+).rows[0].n;
+const trash31Shares = (
+  await db.query('select count(*)::int as n from "noteim"."share_links" where session_id = $1', ["p1-trash-31d"])
+).rows[0].n;
+
+check(
+  trashPurged === 1 &&
+    trashR2Failed === 1 &&
+    !remainTrashIds.includes("p1-trash-31d") &&
+    remainTrashIds.includes("p1-trash-29d") &&
+    remainTrashIds.includes("p1-trash-active") &&
+    remainTrashIds.includes("p1-trash-r2fail") &&
+    trash31Outputs === 0 &&
+    trash31Shares === 0,
+  "Dọn thùng rác 30 ngày: xóa buổi 31 ngày (cascade outputs + share_links), giữ buổi 29 ngày, buổi chưa xóa và buổi R2 lỗi",
+  `Kết quả dọn thùng rác sai: ${JSON.stringify({ trashPurged, trashR2Failed, remainTrashIds, trash31Outputs, trash31Shares })}`,
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -1031,6 +1099,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 (session_outputs, quyền CRUD noteim_app trên 31/31 bảng) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 + P1.3 Phần A (dọn thùng rác 30 ngày) + tách dữ liệu A/B.",
 );
 process.exit(0);

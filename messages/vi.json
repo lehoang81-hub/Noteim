@@ -1867,7 +1867,7 @@
     "p2Title": "2. Xử lý qua nhà cung cấp AI",
     "p2Body": "Âm thanh và văn bản được gửi bảo mật tới nhà cung cấp nhận dạng giọng nói và mô hình ngôn ngữ (Soniox, Google Gemini) chỉ để tạo bản ghi lời, tóm tắt và sơ đồ theo yêu cầu của bạn.",
     "p3Title": "3. Lưu trữ và thời hạn",
-    "p3Body": "Tệp âm thanh gốc được lưu riêng theo tài khoản và có thể tự động dọn sau thời hạn lưu trữ trong khi vẫn giữ bản chữ. Nhật ký lỗi kỹ thuật tự động xóa sau 30 ngày.",
+    "p3Body": "Tệp âm thanh gốc được lưu riêng theo tài khoản và có thể tự động dọn sau thời hạn lưu trữ trong khi vẫn giữ bản chữ. Buổi ghi âm đã xóa được giữ 30 ngày trong thùng rác (tệp âm thanh và tọa độ vị trí xóa ngay) rồi tự động xóa vĩnh viễn cùng bản chữ, tóm tắt, đầu ra và liên kết chia sẻ. Nhật ký lỗi kỹ thuật tự động xóa sau 30 ngày.",
     "p4Title": "4. Quyền của người dùng",
     "p4Body": "Bạn có quyền xem, sửa, xuất dữ liệu hoặc xóa hoàn toàn tài khoản và toàn bộ buổi ghi liên quan ngay trong phần Cài đặt quyền riêng tư.",
     "p5Title": "5. Dữ liệu vị trí (tùy chọn, mặc định tắt)",

@@ -1867,7 +1867,7 @@
     "p2Title": "2. AI Provider Processing",
     "p2Body": "Audio and text are sent securely to speech recognition and language model providers (Soniox, Google Gemini) solely to generate transcripts, summaries, and diagrams you request.",
     "p3Title": "3. Storage and Retention",
-    "p3Body": "Original audio is scoped to your account and may expire after the retention window while keeping text notes. Technical error logs are automatically pruned after 30 days.",
+    "p3Body": "Original audio is scoped to your account and may expire after the retention window while keeping text notes. Deleted sessions are kept in trash for 30 days (audio files and location coordinates are removed immediately) and then permanently deleted along with transcripts, summaries, outputs, and share links. Technical error logs are automatically pruned after 30 days.",
     "p4Title": "4. Your Rights",
     "p4Body": "You can view, edit, export your data, or permanently delete your account and associated sessions at any time in Privacy settings.",
     "p5Title": "5. Location data (optional, off by default)",

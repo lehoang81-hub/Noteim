@@ -183,12 +183,17 @@ function toSegment(row: SegmentRow): TranscriptSegment {
 
 /* ---------- Đọc buổi của riêng mình ---------- */
 
-/** Buổi thuộc người dùng của phiên; không phải chủ → forbidden (403). */
-export async function getOwnedSessionRow(ctx: ServerContext, id: string): Promise<SessionRow> {
+/** Buổi thuộc người dùng của phiên; không phải chủ → forbidden (403); đang ở thùng rác → not_found (404) trừ khi allowDeleted. */
+export async function getOwnedSessionRow(
+  ctx: ServerContext,
+  id: string,
+  opts?: { allowDeleted?: boolean },
+): Promise<SessionRow> {
   const db = getDb();
   const row = (await db.select().from(sessions).where(eq(sessions.id, id)).limit(1))[0];
   if (!row) throw new DataError("not_found");
   if (row.userId !== ctx.userId) throw new DataError("forbidden");
+  if (row.deletedAt !== null && !opts?.allowDeleted) throw new DataError("not_found");
   return row;
 }
 
@@ -694,7 +699,7 @@ export async function removeSession(ctx: ServerContext, id: string): Promise<voi
 
 export async function restoreSession(ctx: ServerContext, id: string): Promise<void> {
   const db = getDb();
-  await getOwnedSessionRow(ctx, id);
+  await getOwnedSessionRow(ctx, id, { allowDeleted: true });
   await db.update(sessions).set({ deletedAt: null }).where(and(eq(sessions.id, id), eq(sessions.userId, ctx.userId)));
 }
 
@@ -832,7 +837,7 @@ async function followingSegmentIds(sessionId: string, segmentId: string, oldSpea
 
 export async function applySessionAction(ctx: ServerContext, id: string, action: SessionAction): Promise<unknown> {
   const db = getDb();
-  const sessionRow = await getOwnedSessionRow(ctx, id);
+  const sessionRow = await getOwnedSessionRow(ctx, id, { allowDeleted: action.type === "restore" });
   const detail = await getDetailRow(id);
 
   switch (action.type) {
