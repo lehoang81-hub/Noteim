@@ -23,6 +23,8 @@ const createSchema = z
     expires_at: z.string().nullable().optional(),
     password: z.string().max(128).optional(),
     languages: z.array(Lang).max(5).optional(),
+    show_title: z.boolean().default(false),
+    show_speakers: z.boolean().default(false),
   })
   .strict();
 
@@ -54,6 +56,8 @@ export const POST = routeHandler(async (request: Request) => {
     expires_at: body.expires_at ?? null,
     password: body.password,
     languages: body.languages,
+    show_title: body.show_title,
+    show_speakers: body.show_speakers,
   });
   return Response.json({ link });
 });

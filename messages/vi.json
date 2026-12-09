@@ -1278,7 +1278,12 @@
     "withTeamOnHint": "Mọi thành viên trong không gian nhóm này thấy và đọc được buổi ghi.",
     "withTeamOffHint": "Chỉ bạn đọc được buổi ghi này, kể cả Chủ và Quản trị.",
     "withTeamOnDone": "Đã chia sẻ với cả nhóm",
-    "withTeamOffDone": "Đã đặt lại Riêng tư"
+    "withTeamOffDone": "Đã đặt lại Riêng tư",
+    "showTitleLabel": "Hiện tiêu đề buổi ghi âm",
+    "showTitleHint": "Mặc định ẩn để tránh lộ thông tin riêng tư trên trang chia sẻ",
+    "showSpeakersLabel": "Hiện tên người nói",
+    "showSpeakersHint": "Mặc định ẩn tên thật, chỉ hiện nhãn Người nói A, B",
+    "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự"
   },
   "public": {
     "expired": "Link này đã hết hạn.",

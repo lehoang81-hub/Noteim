@@ -1278,7 +1278,12 @@
     "withTeamOnHint": "이 작업 공간의 모든 멤버가 이 녹음을 볼 수 있어요.",
     "withTeamOffHint": "소유자와 관리자도 포함해 본인만 이 녹음을 볼 수 있어요.",
     "withTeamOnDone": "팀 전체에 공유했어요",
-    "withTeamOffDone": "비공개로 되돌렸어요"
+    "withTeamOffDone": "비공개로 되돌렸어요",
+    "showTitleLabel": "세션 제목 표시",
+    "showTitleHint": "공유 페이지에서 개인 정보가 드러나지 않도록 기본 숨김",
+    "showSpeakersLabel": "화자 이름 표시",
+    "showSpeakersHint": "기본적으로 실명을 숨기고 화자 A, B로 표시합니다",
+    "passwordTooShort": "비밀번호는 8자 이상이어야 합니다"
   },
   "public": {
     "expired": "이 링크는 만료되었습니다.",

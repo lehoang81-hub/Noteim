@@ -477,6 +477,8 @@ export const ShareLink = z.object({
   session_id: z.string(),
   scope: z.enum(["summary", "summary_audio"]),
   has_password: z.boolean(),
+  show_title: z.boolean().optional(),
+  show_speakers: z.boolean().optional(),
   expires_at: z.string().nullable(),
   revoked: z.boolean(),
   view_count: z.number(),

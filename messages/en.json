@@ -1278,7 +1278,12 @@
     "withTeamOnHint": "Everyone in this workspace can see and read the session.",
     "withTeamOffHint": "Only you can read this session, even the owner and admins.",
     "withTeamOnDone": "Shared with the team",
-    "withTeamOffDone": "Set back to Private"
+    "withTeamOffDone": "Set back to Private",
+    "showTitleLabel": "Show session title",
+    "showTitleHint": "Hidden by default to keep private details off the shared page",
+    "showSpeakersLabel": "Show speaker names",
+    "showSpeakersHint": "Hidden by default, showing generic labels such as Speaker A, B",
+    "passwordTooShort": "Password must be at least 8 characters"
   },
   "public": {
     "expired": "This link has expired.",

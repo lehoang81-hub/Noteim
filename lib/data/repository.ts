@@ -290,8 +290,13 @@ export type PublicSessionView = Pick<
 export interface ShareRepository {
   create(
     sessionId: string,
-    // M6-04: languages là các bản tóm tắt người xem được chọn
-    opts: Pick<ShareLink, "scope" | "expires_at"> & { password?: string; languages?: Lang[] },
+    // M6-04: languages là các bản tóm tắt người xem được chọn; P1.0: mặc định ẩn tiêu đề & tên người nói
+    opts: Pick<ShareLink, "scope" | "expires_at"> & {
+      password?: string;
+      languages?: Lang[];
+      show_title?: boolean;
+      show_speakers?: boolean;
+    },
   ): Promise<ShareLink>;
   revoke(id: string): Promise<void>;
   /** Link đang sống của một buổi ghi (M4-01): null là chưa có */

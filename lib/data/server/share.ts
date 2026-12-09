@@ -73,12 +73,16 @@ export function hashRequestIp(request: Request): string {
   return createHash("sha256").update(`${salt}:${raw}`).digest("hex").slice(0, 24);
 }
 
+const MIN_SHARE_PASSWORD_LEN = 8;
+
 function toShareLink(row: typeof shareLinks.$inferSelect): ShareLink {
   return {
     id: row.id,
     session_id: row.sessionId,
     scope: row.scope === "summary_audio" ? "summary_audio" : "summary",
     has_password: row.hasPassword,
+    show_title: row.showTitle,
+    show_speakers: row.showSpeakers,
     expires_at: row.expiresAt ? row.expiresAt.toISOString() : null,
     revoked: row.revoked,
     view_count: row.viewCount,
@@ -96,6 +100,8 @@ export async function createShareLink(
     expires_at?: string | null;
     password?: string;
     languages?: Lang[];
+    show_title?: boolean;
+    show_speakers?: boolean;
   },
 ): Promise<ShareLink> {
   const session = await getOwnedSessionRow(ctx, sessionId);
@@ -104,11 +110,22 @@ export async function createShareLink(
   // Âm thanh tắt mặc định (chỉ mở khi người dùng chủ động chọn summary_audio)
   const scope: "summary" | "summary_audio" =
     opts.scope === "summary_audio" ? "summary_audio" : "summary";
+  // P1.0 #3: mặc định ẩn tiêu đề và tên người nói trừ khi chủ buổi chủ động bật
+  const showTitle = opts.show_title === true;
+  const showSpeakers = opts.show_speakers === true;
 
-  // Chống bấm đúp trong 30 giây: trả lại link đang hoạt động vừa tạo cho cùng buổi & phạm vi
-  // CHỈ khi yêu cầu giống hệt (không mật khẩu, cùng hạn): tránh trả nhầm link cũ KHÔNG mật khẩu
-  // cho người vừa chọn đặt mật khẩu / hạn khác.
-  const wantsPassword = (opts.password?.trim() ?? "").length > 0;
+  // P1.0 #4: mật khẩu chia sẻ tối thiểu 8 ký tự (nếu có đặt mật khẩu)
+  const trimmedPw = opts.password?.trim() ?? "";
+  if (trimmedPw.length > 0 && trimmedPw.length < MIN_SHARE_PASSWORD_LEN) {
+    throw new ApiError(
+      400,
+      "password_too_short",
+      `Mật khẩu chia sẻ phải có ít nhất ${MIN_SHARE_PASSWORD_LEN} ký tự.`,
+    );
+  }
+
+  // Chống bấm đúp trong 30 giây: trả lại link đang hoạt động vừa tạo cho cùng buổi & cấu hình
+  const wantsPassword = trimmedPw.length > 0;
   const wantedExpiry = opts.expires_at ? new Date(opts.expires_at) : null;
   const dedupeSince = new Date(now.getTime() - DEDUPE_WINDOW_MS);
   const recent = wantsPassword
@@ -122,6 +139,8 @@ export async function createShareLink(
           eq(shareLinks.sessionId, sessionId),
           eq(shareLinks.revoked, false),
           eq(shareLinks.scope, scope),
+          eq(shareLinks.showTitle, showTitle),
+          eq(shareLinks.showSpeakers, showSpeakers),
           gt(shareLinks.createdAt, dedupeSince),
           or(isNull(shareLinks.expiresAt), gt(shareLinks.expiresAt, now)),
         ),
@@ -147,7 +166,6 @@ export async function createShareLink(
     expiresAt = parsed;
   }
 
-  const trimmedPw = opts.password?.trim() ?? "";
   const hasPassword = trimmedPw.length > 0;
   const passwordHash = hasPassword ? hashSharePassword(trimmedPw) : null;
 
@@ -171,6 +189,8 @@ export async function createShareLink(
       scope,
       hasPassword,
       passwordHash,
+      showTitle,
+      showSpeakers,
       expiresAt,
       revoked: false,
       viewCount: 0,
@@ -189,6 +209,8 @@ export async function createShareLink(
       session_id: sessionId,
       scope,
       has_password: hasPassword,
+      show_title: showTitle,
+      show_speakers: showSpeakers,
       expires_at: expiresAt ? expiresAt.toISOString() : null,
     },
   });
@@ -443,18 +465,27 @@ export async function getPublicShareView(
   }));
 
   const rawSpeakers = (detail.speakers as Speaker[] | null) ?? [];
+  const allowSpeakers = link.showSpeakers === true;
+  const allowTitle = link.showTitle === true;
   const whitelistedSpeakers: Speaker[] = rawSpeakers.map((s) => ({
     id: s.id,
     contact_id: null,
-    display_name: s.display_name ?? null,
-    is_me: Boolean(s.is_me),
+    display_name: allowSpeakers ? (s.display_name ?? null) : null,
+    is_me: allowSpeakers ? Boolean(s.is_me) : false,
     color_index: s.color_index ?? 0,
     talk_ratio_percent: s.talk_ratio_percent ?? 0,
     sample_start_sec: s.sample_start_sec ?? 0,
   }));
 
+  const maskedTitle =
+    activeLang === "en"
+      ? "Shared note"
+      : activeLang === "ko"
+        ? "공유된 노트"
+        : "Ghi chú được chia sẻ";
+
   const view: PublicSessionView = {
-    title: session.title,
+    title: allowTitle ? session.title : maskedTitle,
     executive_summary: executiveSummary,
     topics: whitelistedTopics,
     duration_sec: session.durationSec,
