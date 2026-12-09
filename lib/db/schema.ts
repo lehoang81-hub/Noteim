@@ -917,6 +917,40 @@ export const aiUsageEvents = noteimSchema.table(
   (table) => [index("ai_usage_events_created_idx").on(table.createdAt)],
 );
 
+/**
+ * session_outputs — đầu ra có cấu trúc tạo theo yêu cầu từ bản chữ buổi ghi
+ * (P1 Phase 1.2). Cache theo (session_id, kind, input_hash, version).
+ * Xóa buổi hoặc xóa tài khoản tự động dọn theo (ON DELETE CASCADE).
+ */
+export const sessionOutputs = noteimSchema.table(
+  "session_outputs",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    data: jsonb("data"),
+    version: integer("version").notNull().default(1),
+    inputHash: text("input_hash").notNull(),
+    status: text("status").notNull().default("pending"), // "pending" | "ready" | "failed"
+    errorCode: text("error_code"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("session_outputs_session_kind_idx").on(table.sessionId, table.kind),
+    index("session_outputs_user_idx").on(table.userId),
+  ],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -935,3 +969,4 @@ export type BetaAllowlistRow = typeof betaAllowlist.$inferSelect;
 export type FeedbackRow = typeof feedback.$inferSelect;
 export type AppErrorRow = typeof appErrors.$inferSelect;
 export type AiUsageEventRow = typeof aiUsageEvents.$inferSelect;
+export type SessionOutputRow = typeof sessionOutputs.$inferSelect;
