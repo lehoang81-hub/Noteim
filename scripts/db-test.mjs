@@ -138,24 +138,24 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 31 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.2
-// thêm session_outputs.
+// 32 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.3
+// thêm intents.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 31,
-  `Schema noteim có đúng ${tableCount}/31 bảng`,
-  `Schema noteim có ${tableCount}/31 bảng`,
+  tableCount === 32,
+  `Schema noteim có đúng ${tableCount}/32 bảng`,
+  `Schema noteim có ${tableCount}/32 bảng`,
 );
 
 // Không bảng nào rơi vào public
 const publicTables = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name = any(string_to_array($1, ','))",
-    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,session_outputs,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
+    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,intents,invites,promo_codes,session_details,session_gap_checks,session_outputs,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
   )
 ).rows[0].n;
 check(
@@ -778,7 +778,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 31/31 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 32/32 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -1083,6 +1083,37 @@ check(
     trash31Shares === 0,
   "Dọn thùng rác 30 ngày: xóa buổi 31 ngày (cascade outputs + share_links), giữ buổi 29 ngày, buổi chưa xóa và buổi R2 lỗi",
   `Kết quả dọn thùng rác sai: ${JSON.stringify({ trashPurged, trashR2Failed, remainTrashIds, trash31Outputs, trash31Shares })}`,
+);
+
+/* ---------- 5k. P1.3 Phần B: intents (CRUD + cascade xóa buổi dưới noteim_app) ---------- */
+
+console.log("== 5k. P1.3 Phần B: intents (CRUD + cascade xóa buổi) ==");
+
+await db.query(
+  `insert into "noteim"."sessions" (
+     id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at
+   ) values ('p1-int-sess', $1, $1, 'Buổi thử ý định', 'meeting', 'ready', 60, now())`,
+  [USER_A],
+);
+const intIns = (
+  await db.query(
+    `insert into "noteim"."intents" (session_id, user_id, type, data, needs_confirmation, status, source_segment_ids, input_hash)
+     values ('p1-int-sess', $1, 'expense', '{"amount_vnd":200000,"currency":"VND","payer":null,"participants":[],"category":null,"note":null,"date":null}'::jsonb, '["payer","date"]'::jsonb, 'draft', array['seg-1'], 'hash-int-1') returning id`,
+    [USER_A],
+  )
+).rows[0];
+await db.query(
+  `update "noteim"."intents" set status = 'confirmed', updated_at = now() where id = $1`,
+  [intIns.id],
+);
+await db.query('delete from "noteim"."sessions" where id = $1', ["p1-int-sess"]);
+const intAfterCascade = (
+  await db.query('select count(*)::int as n from "noteim"."intents" where session_id = $1', ["p1-int-sess"])
+).rows[0].n;
+check(
+  Boolean(intIns?.id) && intAfterCascade === 0,
+  "Role noteim_app thực hiện đủ CRUD trên noteim.intents và xóa buổi dọn sạch ý định (cascade)",
+  `CRUD/cascade intents thất bại: id=${intIns?.id}, left=${intAfterCascade}`,
 );
 
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này

@@ -19,7 +19,10 @@ export type AuditAction =
   | "geo_setting_changed"
   | "output_created"
   | "output_deleted"
-  | "trash_purged";
+  | "trash_purged"
+  | "intent_created"
+  | "intent_confirmed"
+  | "intent_discarded";
 
 export type AuditEntry = {
   workspaceId?: string | null;

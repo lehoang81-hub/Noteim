@@ -266,6 +266,35 @@ export const remoteSource: DataSource = {
       );
       notifyDataChanged();
     },
+    listIntents: async (sessionId) =>
+      apiGet<import("@/lib/intents/types").SessionIntentsListResult>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/intents`,
+      ),
+    detectIntents: async (sessionId, opts) => {
+      const r = await apiSend<import("@/lib/intents/types").DetectSessionIntentsResult>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/intents`,
+        "POST",
+        opts ?? {},
+      );
+      notifyDataChanged();
+      return r;
+    },
+    updateIntent: async (sessionId, intentId, patch) => {
+      const r = await apiSend<{ intent: import("@/lib/intents/types").SessionIntentRecord }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/intents/${encodeURIComponent(intentId)}`,
+        "PATCH",
+        patch,
+      );
+      notifyDataChanged();
+      return r.intent;
+    },
+    deleteIntent: async (sessionId, intentId) => {
+      await apiSend(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/intents/${encodeURIComponent(intentId)}`,
+        "DELETE",
+      );
+      notifyDataChanged();
+    },
     updateBullet: async (sessionId, bulletId, text) => {
       await postAction(sessionId, { type: "updateBullet", bulletId, text });
     },

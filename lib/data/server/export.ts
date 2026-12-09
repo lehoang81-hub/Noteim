@@ -6,7 +6,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { actionItems, contacts, folders, glossaryTerms, sessionDetails, sessionOutputs, sessions, shareLinks, transcriptSegments } from "@/lib/db/schema";
+import { actionItems, contacts, folders, glossaryTerms, intents, sessionDetails, sessionOutputs, sessions, shareLinks, transcriptSegments } from "@/lib/db/schema";
 
 import { getMe, getQuota } from "./account";
 import { recordAuditLog } from "./audit";
@@ -32,11 +32,12 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
 
   const sessionsOut = [];
   for (const row of sessionRows) {
-    const [detail, tasks, segments, outputs] = await Promise.all([
+    const [detail, tasks, segments, outputs, sessionIntents] = await Promise.all([
       db.select().from(sessionDetails).where(eq(sessionDetails.sessionId, row.id)).limit(1),
       db.select().from(actionItems).where(eq(actionItems.sessionId, row.id)),
       db.select().from(transcriptSegments).where(eq(transcriptSegments.sessionId, row.id)),
       db.select().from(sessionOutputs).where(eq(sessionOutputs.sessionId, row.id)),
+      db.select().from(intents).where(eq(intents.sessionId, row.id)),
     ]);
     sessionsOut.push({
       session: {
@@ -87,6 +88,16 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
         error_code: o.errorCode,
         created_at: o.createdAt.toISOString(),
         updated_at: o.updatedAt.toISOString(),
+      })),
+      intents: sessionIntents.map((it) => ({
+        id: it.id,
+        type: it.type,
+        status: it.status,
+        data: it.data,
+        needs_confirmation: it.needsConfirmation,
+        source_segment_ids: it.sourceSegmentIds,
+        created_at: it.createdAt.toISOString(),
+        updated_at: it.updatedAt.toISOString(),
       })),
     });
   }

@@ -127,6 +127,21 @@ export interface SessionRepository {
     kind: import("@/lib/outputs/types").OutputKind,
   ): Promise<import("@/lib/outputs/types").CreateSessionOutputResult>;
   deleteOutput(sessionId: string, outputId: string): Promise<void>;
+  /** P1-03: Intent Router (expense, poi, incident). */
+  listIntents(sessionId: string): Promise<import("@/lib/intents/types").SessionIntentsListResult>;
+  detectIntents(
+    sessionId: string,
+    opts?: { text?: string; segment_ids?: string[] },
+  ): Promise<import("@/lib/intents/types").DetectSessionIntentsResult>;
+  updateIntent(
+    sessionId: string,
+    intentId: string,
+    patch: {
+      data?: Record<string, unknown>;
+      status?: import("@/lib/intents/types").IntentStatus;
+    },
+  ): Promise<import("@/lib/intents/types").SessionIntentRecord>;
+  deleteIntent(sessionId: string, intentId: string): Promise<void>;
   updateBullet(sessionId: string, bulletId: string, text: string): Promise<void>;
   /** Sửa lời một đoạn bản ghi: lưu và đánh dấu edited (M3-01). M8-01 thêm
    * field: "text" là câu Nguyên văn (bản dịch của đoạn lỗi thời), "text_clean"

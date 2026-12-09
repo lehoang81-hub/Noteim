@@ -38,6 +38,8 @@ export type PlanLimits = {
   mindmapPerSession: number | null;
   /** Số lần tạo đầu ra có cấu trúc mới mỗi buổi (P1.2; cache hit không trừ lượt; null = không giới hạn). */
   outputsPerSession: number | null;
+  /** Số lần gọi phân tích ý định mới mỗi buổi (P1.3; cache hit không trừ lượt; null = không giới hạn). */
+  intentsPerSession: number | null;
 };
 
 /** Nguồn sự thật duy nhất cho hạn mức theo gói (không hard-code rải rác). */
@@ -51,6 +53,7 @@ export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
     resummarizePerSession: 3,
     mindmapPerSession: 3,
     outputsPerSession: 3,
+    intentsPerSession: 3,
   },
   pro: {
     monthlyMinutes: 1200,
@@ -61,6 +64,7 @@ export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
     resummarizePerSession: null,
     mindmapPerSession: null,
     outputsPerSession: null,
+    intentsPerSession: null,
   },
 };
 
