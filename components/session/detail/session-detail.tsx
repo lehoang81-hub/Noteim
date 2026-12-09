@@ -41,6 +41,7 @@ const TasksTab = dynamic(() => import("./tasks-tab").then((m) => m.TasksTab), { 
 const TranscriptTab = dynamic(() => import("./transcript-tab").then((m) => m.TranscriptTab), { ssr: false });
 const VisualTab = dynamic(() => import("./visual-tab").then((m) => m.VisualTab), { ssr: false });
 const AiTab = dynamic(() => import("./ai-tab").then((m) => m.AiTab), { ssr: false });
+const OutputsTab = dynamic(() => import("./outputs-tab").then((m) => m.OutputsTab), { ssr: false });
 const SessionTour = dynamic(() => import("@/components/welcome/session-tour").then((m) => m.SessionTour), { ssr: false });
 
 /*
@@ -51,7 +52,7 @@ const SessionTour = dynamic(() => import("@/components/welcome/session-tour").th
  * tóm tắt lại, gửi biên bản, xuất file, dọn bản gốc, xóa (có Hoàn tác).
  */
 
-const TABS = ["summary", "tasks", "transcript", "visual", "ai"] as const;
+const TABS = ["summary", "tasks", "transcript", "visual", "ai", "outputs"] as const;
 type TabId = (typeof TABS)[number];
 const TAB_LABEL: Record<TabId, string> = {
   summary: "tSummary",
@@ -59,6 +60,7 @@ const TAB_LABEL: Record<TabId, string> = {
   transcript: "tTranscript",
   visual: "tVisual",
   ai: "tAi",
+  outputs: "tOutputs",
 };
 
 export function SessionDetailScreen() {
@@ -716,6 +718,9 @@ function Loaded({
                 onAutoQuestionConsumed={() => setAiAsk(null)}
                 pendingQuestions={detail.pending_ai_questions ?? []}
               />
+            </TabsContent>
+            <TabsContent value="outputs">
+              <OutputsTab detail={detail} />
             </TabsContent>
           </div>
         </Tabs>
