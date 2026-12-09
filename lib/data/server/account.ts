@@ -22,7 +22,7 @@ import {
   roundMinutes,
   vnMonthWindow,
 } from "./monthly-quota";
-import { deleteObjectSafe, isAudioObjectKey } from "./r2";
+import { deleteObjectStrict, isAudioObjectKey } from "./r2";
 import { templatesOfProfession, ALL_TEMPLATES } from "./templates";
 
 type UserRow = typeof users.$inferSelect;
@@ -235,16 +235,26 @@ export async function deleteAccount(ctx: ServerContext): Promise<{
     .from(sessions)
     .where(eq(sessions.userId, ctx.userId));
 
+  // Xóa HẾT âm thanh trước; nếu R2 lỗi thì DỪNG, giữ nguyên tài khoản để người dùng thử lại.
+  // (Xóa dòng DB trước sẽ làm mất khóa đối tượng và để lại âm thanh mồ côi trên R2.)
   let deletedAudio = 0;
+  let failedAudio = 0;
   for (const row of userSessions) {
     if (row.audioPath && isAudioObjectKey(row.audioPath)) {
       try {
-        await deleteObjectSafe(row.audioPath);
+        await deleteObjectStrict(row.audioPath);
         deletedAudio += 1;
       } catch {
-        // Không chặn xóa tài khoản nếu R2 đã mất đối tượng; vẫn tiếp tục dọn DB
+        failedAudio += 1;
       }
     }
+  }
+  if (failedAudio > 0) {
+    throw new ApiError(
+      502,
+      "audio_delete_failed",
+      "Chưa xóa được toàn bộ tệp âm thanh. Tài khoản chưa bị xóa — vui lòng thử lại sau ít phút.",
+    );
   }
 
   await recordAuditLog({
