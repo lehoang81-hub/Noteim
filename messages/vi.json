@@ -1358,6 +1358,7 @@
       "danh-ba": "Danh bạ",
       "ghi-am": "Ghi âm",
       "luu-tru": "Lưu trữ",
+      "thung-rac": "Thùng rác",
       "quyen-rieng-tu": "Quyền riêng tư",
       "giao-dien": "Giao diện",
       "goi-dich-vu": "Gói dịch vụ",
@@ -2015,6 +2016,25 @@
     "loadError": "Không tải được danh sách việc cần chuyển đi.",
     "detectFailed": "Không phân tích được lúc này. Hãy thử lại.",
     "quotaExceeded": "Bạn đã dùng hết số lượt tìm cho buổi này theo gói hiện tại.",
+    "retry": "Thử lại"
+  },
+  "trash": {
+    "heading": "Thùng rác",
+    "description": "Buổi ghi âm đã xóa được giữ tối đa {days} ngày rồi tự động xóa vĩnh viễn cùng bản chữ, tóm tắt, đầu ra và liên kết chia sẻ.",
+    "empty": "Thùng rác đang trống.",
+    "expiresInDays": "Sẽ xóa vĩnh viễn sau {days} ngày",
+    "deletedAt": "Đã xóa ngày {date}",
+    "restore": "Khôi phục",
+    "deleteNow": "Xóa vĩnh viễn ngay",
+    "confirmTitle": "Xóa vĩnh viễn buổi ghi này?",
+    "confirmBody": "Buổi \"{title}\" cùng bản chữ, tóm tắt, đầu ra, ý định và liên kết chia sẻ sẽ bị xóa vĩnh viễn và không thể khôi phục.",
+    "cancel": "Hủy",
+    "confirmDelete": "Xóa vĩnh viễn",
+    "restoredToast": "Đã khôi phục buổi ghi về danh sách",
+    "restoreFailed": "Không khôi phục được. Hãy thử lại.",
+    "deletedToast": "Đã xóa vĩnh viễn buổi ghi",
+    "deleteFailed": "Không xóa vĩnh viễn được lúc này. Buổi vẫn được giữ lại trong thùng rác.",
+    "loadError": "Không tải được danh sách thùng rác.",
     "retry": "Thử lại"
   }
 }

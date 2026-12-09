@@ -295,6 +295,21 @@ export const remoteSource: DataSource = {
       );
       notifyDataChanged();
     },
+    listTrash: async () =>
+      apiGet<{
+        items: Array<{
+          id: string;
+          title: string;
+          duration_sec: number;
+          deleted_at: string;
+          days_remaining: number;
+        }>;
+        retention_days: number;
+      }>("/api/data/trash"),
+    hardDeleteTrash: async (id) => {
+      await apiSend(`/api/data/trash/${encodeURIComponent(id)}`, "DELETE");
+      notifyDataChanged();
+    },
     updateBullet: async (sessionId, bulletId, text) => {
       await postAction(sessionId, { type: "updateBullet", bulletId, text });
     },

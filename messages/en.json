@@ -1358,6 +1358,7 @@
       "danh-ba": "Contacts",
       "ghi-am": "Recording",
       "luu-tru": "Storage",
+      "thung-rac": "Trash",
       "quyen-rieng-tu": "Privacy",
       "giao-dien": "Appearance",
       "goi-dich-vu": "Plan",
@@ -2015,6 +2016,25 @@
     "loadError": "Could not load transferable items.",
     "detectFailed": "Could not scan right now. Please try again.",
     "quotaExceeded": "You have reached the scan limit for this session on your current plan.",
+    "retry": "Retry"
+  },
+  "trash": {
+    "heading": "Trash",
+    "description": "Deleted sessions are kept for {days, plural, one {# day} other {# days}} and then permanently removed along with transcripts, summaries, outputs, and share links.",
+    "empty": "Trash is empty.",
+    "expiresInDays": "Will be permanently deleted in {days, plural, one {# day} other {# days}}",
+    "deletedAt": "Deleted on {date}",
+    "restore": "Restore",
+    "deleteNow": "Delete permanently now",
+    "confirmTitle": "Delete this session permanently?",
+    "confirmBody": "Session \"{title}\" and its transcript, summary, outputs, intents, and share links will be permanently removed and cannot be recovered.",
+    "cancel": "Cancel",
+    "confirmDelete": "Delete permanently",
+    "restoredToast": "Session restored to your library",
+    "restoreFailed": "Could not restore. Please try again.",
+    "deletedToast": "Session permanently deleted",
+    "deleteFailed": "Could not permanently delete right now. The session was kept in trash.",
+    "loadError": "Could not load trash list.",
     "retry": "Retry"
   }
 }

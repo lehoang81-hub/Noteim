@@ -1,6 +1,6 @@
 "use client";
 
-import { BookA, Building2, CircleHelp, ContactRound, FileText, Gem, HardDriveDownload, Languages, LayoutTemplate, MessageSquarePlus, Mic, Palette, Shield, ShieldCheck, UserRound, Users } from "lucide-react";
+import { BookA, Building2, CircleHelp, ContactRound, FileText, Gem, HardDriveDownload, Languages, LayoutTemplate, MessageSquarePlus, Mic, Palette, Shield, ShieldCheck, Trash2, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -11,6 +11,7 @@ import { GlossarySection } from "./glossary-section";
 import { ContactsSection } from "./contacts-section";
 import { RecordingSection } from "./recording-section";
 import { StorageSection } from "./storage-section";
+import { TrashSection } from "./trash-section";
 import { PrivacySection } from "./privacy-section";
 import { AppearanceSection } from "./appearance-section";
 import { PlanSection } from "./plan-section";
@@ -37,6 +38,7 @@ export const SECTION_IDS = [
   "ghi-am",
   "ngon-ngu-bao-cao",
   "luu-tru",
+  "thung-rac",
   "quyen-rieng-tu",
   "giao-dien",
   "goi-dich-vu",
@@ -57,6 +59,7 @@ export const SECTION_ICONS: Record<SectionId, typeof Users> = {
   "ghi-am": Mic,
   "ngon-ngu-bao-cao": Languages,
   "luu-tru": HardDriveDownload,
+  "thung-rac": Trash2,
   "quyen-rieng-tu": ShieldCheck,
   "giao-dien": Palette,
   "goi-dich-vu": Gem,
@@ -86,6 +89,8 @@ function SectionBody({ id }: { id: SectionId }) {
       return <ReportLanguageSection />;
     case "luu-tru":
       return <StorageSection />;
+    case "thung-rac":
+      return <TrashSection />;
     case "quyen-rieng-tu":
       return <PrivacySection />;
     case "giao-dien":

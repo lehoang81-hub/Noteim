@@ -1358,6 +1358,7 @@
       "danh-ba": "연락처",
       "ghi-am": "녹음",
       "luu-tru": "저장 공간",
+      "thung-rac": "휴지통",
       "quyen-rieng-tu": "개인정보 보호",
       "giao-dien": "화면",
       "goi-dich-vu": "플랜",
@@ -2015,6 +2016,25 @@
     "loadError": "전달할 항목 목록을 불러오지 못했습니다.",
     "detectFailed": "지금은 분석할 수 없습니다. 다시 시도해 주세요.",
     "quotaExceeded": "현재 플랜에서 이 세션의 분석 한도에 도달했습니다.",
+    "retry": "다시 시도"
+  },
+  "trash": {
+    "heading": "휴지통",
+    "description": "삭제된 세션은 최대 {days}일간 보관된 후 녹취록, 요약, 결과물 및 공유 링크와 함께 영구 삭제됩니다.",
+    "empty": "휴지통이 비어 있습니다.",
+    "expiresInDays": "{days}일 후 영구 삭제됩니다",
+    "deletedAt": "삭제일 {date}",
+    "restore": "복원",
+    "deleteNow": "지금 영구 삭제",
+    "confirmTitle": "이 세션을 영구 삭제할까요?",
+    "confirmBody": "\"{title}\" 세션과 녹취록, 요약, 결과물, 항목 및 공유 링크가 영구적으로 삭제되며 복구할 수 없습니다.",
+    "cancel": "취소",
+    "confirmDelete": "영구 삭제",
+    "restoredToast": "세션을 목록으로 복원했습니다",
+    "restoreFailed": "복원하지 못했습니다. 다시 시도해 주세요.",
+    "deletedToast": "세션을 영구 삭제했습니다",
+    "deleteFailed": "지금 영구 삭제하지 못했습니다. 세션은 휴지통에 유지됩니다.",
+    "loadError": "휴지통 목록을 불러오지 못했습니다.",
     "retry": "다시 시도"
   }
 }

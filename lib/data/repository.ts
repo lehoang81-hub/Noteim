@@ -142,6 +142,18 @@ export interface SessionRepository {
     },
   ): Promise<import("@/lib/intents/types").SessionIntentRecord>;
   deleteIntent(sessionId: string, intentId: string): Promise<void>;
+  /** P1-04 Phần A: màn Thùng rác (liệt kê & xóa vĩnh viễn ngay). */
+  listTrash(): Promise<{
+    items: Array<{
+      id: string;
+      title: string;
+      duration_sec: number;
+      deleted_at: string;
+      days_remaining: number;
+    }>;
+    retention_days: number;
+  }>;
+  hardDeleteTrash(id: string): Promise<void>;
   updateBullet(sessionId: string, bulletId: string, text: string): Promise<void>;
   /** Sửa lời một đoạn bản ghi: lưu và đánh dấu edited (M3-01). M8-01 thêm
    * field: "text" là câu Nguyên văn (bản dịch của đoạn lỗi thời), "text_clean"
