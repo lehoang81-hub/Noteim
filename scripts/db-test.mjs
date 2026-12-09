@@ -138,25 +138,24 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 29 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P0-0.1
-// thêm terms_acceptances, P0-0.3a thêm share_rate_limits, P0-0.4 thêm
-// beta_allowlist, feedback, app_errors.
+// 30 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.0
+// thêm ai_usage_events.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 29,
-  `Schema noteim có đúng ${tableCount}/29 bảng`,
-  `Schema noteim có ${tableCount}/29 bảng`,
+  tableCount === 30,
+  `Schema noteim có đúng ${tableCount}/30 bảng`,
+  `Schema noteim có ${tableCount}/30 bảng`,
 );
 
 // Không bảng nào rơi vào public
 const publicTables = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name = any(string_to_array($1, ','))",
-    ["accounts,action_items,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
+    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
   )
 ).rows[0].n;
 check(
@@ -779,7 +778,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 29/29 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 30/30 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -862,6 +861,37 @@ check(
   "CRUD/prune app_errors thất bại",
 );
 
+/* ---------- 5g. P1.0: processing_started_at, share_links privacy flags, ai_usage_events ---------- */
+
+console.log("== 5g. P1.0: processing_started_at, share_links privacy, ai_usage_events ==");
+
+const p1Cols = (
+  await db.query(
+    `select table_name, column_name, column_default from information_schema.columns
+     where table_schema = 'noteim'
+       and ((table_name = 'sessions' and column_name = 'processing_started_at')
+         or (table_name = 'share_links' and column_name in ('show_title', 'show_speakers')))`,
+  )
+).rows;
+check(
+  p1Cols.some((c) => c.table_name === "sessions" && c.column_name === "processing_started_at") &&
+    p1Cols.some((c) => c.table_name === "share_links" && c.column_name === "show_title" && String(c.column_default) === "false") &&
+    p1Cols.some((c) => c.table_name === "share_links" && c.column_name === "show_speakers" && String(c.column_default) === "false"),
+  "Đủ cột P1.0: sessions.processing_started_at và share_links.show_title / show_speakers (mặc định false)",
+  `Thiếu hoặc sai mặc định cột P1.0: ${JSON.stringify(p1Cols)}`,
+);
+
+const aiEv = (
+  await db.query(
+    `insert into "noteim"."ai_usage_events" (provider, operation, model, user_id, input_tokens, output_tokens, audio_sec, estimated_cost_usd)
+     values ('gemini', 'summarize', 'gemini-3.5-flash-lite', $1, 10000, 1500, 0, 0.0016) returning id`,
+    [USER_A],
+  )
+).rows[0];
+await db.query('update "noteim"."ai_usage_events" set output_tokens = 2000 where id = $1', [aiEv.id]);
+await db.query('delete from "noteim"."ai_usage_events" where id = $1', [aiEv.id]);
+check(Boolean(aiEv?.id), "Role noteim_app thực hiện đủ CRUD trên noteim.ai_usage_events", "CRUD ai_usage_events thất bại");
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -876,6 +906,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1 + P0-0.2 + P0-0.3a + P0-0.4 (beta_allowlist, feedback, app_errors, quyền CRUD noteim_app trên 29/29 bảng) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 (processing_started_at, share_links privacy, ai_usage_events, quyền CRUD noteim_app trên 30/30 bảng) + tách dữ liệu A/B.",
 );
 process.exit(0);
