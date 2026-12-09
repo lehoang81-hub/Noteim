@@ -22,7 +22,11 @@ export type AuditAction =
   | "trash_purged"
   | "intent_created"
   | "intent_confirmed"
-  | "intent_discarded";
+  | "intent_discarded"
+  | "integration_created"
+  | "integration_deleted"
+  | "webhook_delivered"
+  | "webhook_failed";
 
 export type AuditEntry = {
   workspaceId?: string | null;
