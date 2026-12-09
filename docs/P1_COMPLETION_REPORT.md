@@ -272,3 +272,83 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
 4. Bấm **"Sao chép"** và dán thử vào Zalo/Notes xem định dạng gọn gàng chưa.
 5. Tạo link chia sẻ công khai của buổi đó và mở ở trình duyệt ẩn danh → xác nhận **không lộ** tab/nội dung Đầu ra.
 6. Quay lại chi tiết buổi, bấm biểu tượng thùng rác để xóa đầu ra → xác nhận xóa sạch và hiện lại trạng thái rỗng.
+
+---
+
+## Phase 1.3 — Dọn thùng rác 30 ngày & Intent Router (`expense`, `poi`, `incident`)
+
+- **Nhánh**: `p1/03-intent-router`
+- **PR nháp**: #110 (`https://github.com/lehoang81-hub/Noteim/pull/110`)
+- **Ngày hoàn tất kiểm thử cục bộ**: 2026-12-09
+
+### 1. Làm được gì
+
+#### Phần A — Dọn thùng rác 30 ngày & vá nợ
+1. **A1 — Cron dọn thùng rác tự động**: Bổ sung [`purgeExpiredTrashSessions`](lib/data/server/trash-purge.ts) vào cron hằng ngày sẵn có `/api/cron/audio-expiry` (không thêm lịch cron mới trong `vercel.json`, giữ tương thích Vercel Hobby). Thời hạn đọc qua biến môi trường `TRASH_RETENTION_DAYS` (mặc định `30` ngày), xử lý theo lô 200 buổi/lần. Xóa tệp âm thanh R2 trước bằng `deleteObjectStrict`; nếu R2 lỗi thì bỏ qua dòng đó (không xóa dòng DB khi âm thanh còn). Xóa hẳn dòng `noteim.sessions` để cascade dọn `transcript_segments`, `session_details`, `action_items`, `session_outputs`, `intents`, `share_links`. Ghi `audit_log` (`trash_purged`).
+2. **A2 — Cập nhật `/privacy` 3 ngôn ngữ**: Hiện ứng dụng chưa có màn thùng rác riêng (chỉ xóa mềm kèm thanh Hoàn tác), đã cập nhật mục **3. Lưu trữ và thời hạn** trong `messages/vi.json`, `messages/en.json`, `messages/ko.json` nêu rõ buổi đã xóa giữ 30 ngày trong thùng rác rồi tự động xóa vĩnh viễn.
+3. **A3 — Chặn thao tác trên buổi trong thùng rác (404)**: Cập nhật `getOwnedSessionRow(ctx, id, { allowDeleted })` (mặc định `false`) để trả `404` khi buổi có `deleted_at IS NOT NULL`, chặn tạo đầu ra, phân tích ý định, tạo link chia sẻ... trên buổi đã xóa mềm; chỉ `restoreSession` và `applySessionAction("restore")` bật `allowDeleted: true` để Hoàn tác hoạt động bình thường.
+4. **A4 — Test hồi quy**: Mục `5j` trong `scripts/db-test.mjs` kiểm buổi xóa 31 ngày bị dọn sạch (kể cả cascade `session_outputs` và `share_links`), buổi xóa 29 ngày giữ lại, buổi chưa xóa không bị đụng tới, buổi R2 lỗi không bị xóa dòng DB; `tests/e2e/p1-03-trash.spec.ts` kiểm `CRON_SECRET` (`401`/`200`), `404` buổi trong thùng rác, và `/privacy`.
+
+#### Phần B — Intent Router (`P1-03`)
+1. **B1 & B5 — Bảng `noteim.intents` & API chủ buổi (`401`/`403`/`404`)**:
+   - Tạo bảng riêng `noteim.intents` (`id`, `session_id` FK cascade, `user_id` FK cascade, `type`, `data` jsonb, `needs_confirmation` jsonb, `status`: `draft|confirmed|discarded`, `source_segment_ids`, `input_hash`, `created_at`, `updated_at`) + 3 index + `GRANT SELECT, INSERT, UPDATE, DELETE` cho `noteim_app` trong migration `drizzle/0011_petite_eternity.sql`.
+   - API `GET/POST /api/data/sessions/[id]/intents` (`maxDuration = 60`, nhận `{ text?: string, segment_ids?: string[] }`, mặc định toàn buổi) và `PATCH/DELETE /api/data/sessions/[id]/intents/[intentId]`.
+2. **B2 & B3 — 3 schema đầu (`expense`, `poi`, `incident`) + Gemini JSON mode + Validator xác định**:
+   - Registry `INTENT_REGISTRY` trong `lib/data/server/intents-ai.ts` ánh xạ `type -> { version, schema, promptHint }`.
+   - Một lời gọi Gemini JSON mode qua `geminiJsonCall` (`temperature: 0.1`, ghi `ai_usage_events`, retry 1 lần khi lỗi/JSON hỏng), chỉ gửi đoạn bản chữ — KHÔNG gửi vị trí, tiêu đề buổi hay thông tin cá nhân khác.
+   - Validator xác định (`validateDetectedIntents` + `extractMentionedAmountsVnd`): chuẩn hóa số tiền tiếng Việt ("200 nghìn", "2 trăm k", "1,5 triệu" → số nguyên VND), xác minh số tiền, tên người (`payer`, `participants`), tên địa điểm (`poi.name`, `incident.location_text`), ngày ISO và `source_segment_ids` đều có căn cứ trong đoạn bản chữ gốc; thiếu hoặc sai đặt `null` và đưa vào `needs_confirmation`. `poi.use_session_geo` chỉ bật khi buổi có tọa độ, không tự đoán tọa độ.
+3. **B4 — Hạn mức nguyên tử & cache theo hash**:
+   - Dùng lại bộ đếm nguyên tử `share_rate_limits` của P1.2: trần gói Free `PLAN_LIMITS.intentsPerSession = 3` lượt gọi AI/buổi (Pro = không giới hạn), đếm mọi lần gọi AI (kể cả lỗi), xóa/bỏ ý định không trả lượt, request song song không vượt trần; thêm trần 40 lần/giờ mỗi người dùng cho mọi gói. Cache hit theo `input_hash` trả ngay, không gọi AI và không trừ lượt.
+4. **B6 & B7 — Giao diện xác nhận & Quyền riêng tư**:
+   - Thành phần `IntentsSection` (`components/session/detail/intents-section.tsx`) đặt trong tab **"Đầu ra"** của chi tiết buổi: nút **"Tìm việc cần chuyển đi"**, thẻ sửa từng trường theo từng loại, nhãn **"Cần xác nhận"** cho trường `null`, nút **"Xác nhận"** và **"Bỏ"**. Ẩn hoàn toàn mọi nút gửi sang ChiaMoney / Duongrung360 (không có nút chết). Đủ `vi`/`en`/`ko`.
+   - Ý định không xuất hiện trong DTO chia sẻ công khai (`/api/public/share/[shareId]`), có trong export JSON chính chủ (`GET /api/data/export`), xóa cascade khi xóa buổi/tài khoản, ghi `audit_log` (`intent_created`, `intent_confirmed`, `intent_discarded`).
+
+### 2. Quyết định khác kế hoạch (và lý do chọn bảng `noteim.intents`)
+
+- **Chọn bảng riêng `noteim.intents` thay vì gộp vào `session_outputs`**: Mỗi ý định (`expense`, `poi`, `incident`) là một đối tượng độc lập có vòng đời riêng (`draft` → `confirmed` / `discarded`), người dùng sửa từng trường trực tiếp qua `PATCH /intents/[intentId]`, ghi `audit_log` riêng theo từng `intent_id`, và sẵn sàng làm khóa tham chiếu cho bảng `webhook_deliveries` / deep link `/r?intent=` ở Phase 1.4–1.5 mà không phải viết lại cấu trúc JSON lồng nhau.
+- **Đặt khu vực "Tìm việc cần chuyển đi" trong tab "Đầu ra"**: Tránh tăng lên 7 tab gây chật chội trên màn hình điện thoại 390px, đồng thời giữ chung một nơi cho các đầu ra có cấu trúc của buổi ghi.
+
+### 3. Kết quả cổng kiểm thử (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| `pnpm lint` | **Đạt** | `eslint` 0 lỗi 0 cảnh báo; `scripts/check-rules.mjs` ("Bốn điều cấm: sạch") |
+| `pnpm typecheck` | **Đạt** | `tsc --noEmit` 0 lỗi |
+| `pnpm i18n:check` | **Đạt** | Đủ 3 ngôn ngữ `vi`/`en`/`ko`, khớp khóa 100% |
+| `pnpm db:test` | **Đạt** | 12/12 migration sạch dưới role `noteim_app` (kể cả `0011_petite_eternity.sql`), 32/32 bảng đủ quyền CRUD, mục `5j` (dọn thùng rác 30 ngày) và `5k` (`intents` CRUD + cascade) đạt |
+| `pnpm build` | **Đạt** | `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote next build` thành công, đủ route `/api/data/sessions/[id]/intents` và `/api/data/sessions/[id]/intents/[intentId]` |
+| Playwright E2E (`phone` 390px + `desktop` 1280px, `GEMINI_FAKE=1`) | **44 đạt / 2 bỏ qua / 0 lỗi** | `p1-03.spec.ts` (**6/6 đạt**), `p1-03-trash.spec.ts` (**4/4 đạt**), `p1-02.spec.ts` (**6/6 đạt**), `p1-01.spec.ts` (**8/8 đạt**), `p1-00.spec.ts` (**8/8 đạt**), `p0-03a.spec.ts` (**4/4 đạt**), `smoke.spec.ts` (**8 đạt / 2 bỏ qua cử chỉ mobile trên desktop**) |
+
+### 4. Migration (CHƯA áp lên prod)
+
+- **File**: `drizzle/0011_petite_eternity.sql` (sinh bằng `drizzle-kit generate`, có `GRANT SELECT, INSERT, UPDATE, DELETE` cho `"noteim_app"`).
+- **Tóm tắt**: Tạo bảng `noteim.intents` (`id`, `session_id`, `user_id`, `type`, `data`, `needs_confirmation`, `status`, `source_segment_ids`, `input_hash`, `created_at`, `updated_at`), 2 khóa ngoại `ON DELETE CASCADE` tới `noteim.sessions` và `noteim.users`, 3 index (`intents_session_idx`, `intents_session_hash_idx`, `intents_user_idx`), và cấp quyền CRUD cho `noteim_app`.
+- **Rủi ro**: Thấp — hoàn toàn cộng thêm (additive), không chạm bảng/cột cũ.
+- **SQL hoàn tác (Rollback)**:
+  ```sql
+  DROP INDEX IF EXISTS "noteim"."intents_user_idx";
+  DROP INDEX IF EXISTS "noteim"."intents_session_hash_idx";
+  DROP INDEX IF EXISTS "noteim"."intents_session_idx";
+  DROP TABLE IF EXISTS "noteim"."intents";
+  ```
+
+### 5. CHƯA kiểm
+
+- **Gemini API thật**: Toàn bộ kiểm thử E2E chạy với `GEMINI_FAKE=1`; chưa gọi Gemini API thật.
+- **Chất lượng hiểu tiếng Việt nói thật**: Chưa kiểm độ chính xác thực tế của prompt Intent Router trên hội thoại nói lóng, chia tiền phức tạp nhiều người, hoặc địa danh ngắn/viết tắt.
+- **Cron chạy thật trên Vercel**: Chưa chạy lịch cron hằng ngày `/api/cron/audio-expiry` trên môi trường Vercel prod thật và chưa áp migration `0011_petite_eternity.sql` lên Supabase prod.
+
+### 6. Quyết định cần Hoang
+
+- **Màn hình thùng rác riêng (tùy chọn)**: Hiện Noteim chỉ có xóa mềm + nút "Hoàn tác" ngay lúc xóa (và cron tự xóa vĩnh viễn sau `TRASH_RETENTION_DAYS = 30`). Nếu Hoang muốn người dùng xem lại và khôi phục buổi đã xóa trong vòng 30 ngày, có thể bổ sung trang `/trash` (hiển thị "Sẽ xóa vĩnh viễn sau N ngày") ở một phase sau.
+- **Đặc tả endpoint bên ChiaMoney và Duongrung360**: Trước khi bước sang Phase 1.5, cần chốt cấu trúc payload/endpoint bên hai app đích (Phase 1.4 sẽ dựng nền webhook HMAC + chống SSRF trước).
+
+### 7. Danh sách việc Hoang cần tự thử trên điện thoại (sau khi merge & áp migration)
+
+1. Ghi âm một đoạn nói tự nhiên có cả chi tiêu, địa điểm và sự cố (ví dụ: *"Hôm nay Minh trả 2 trăm nghìn tiền cà phê ở Quán Cà Phê Sáng, chiều qua có sự cố ngập nước ở Ngã tư Hàng Xanh"*).
+2. Mở chi tiết buổi → tab **"Đầu ra"** → kéo xuống mục **"Việc cần chuyển đi"** → bấm **"Tìm việc cần chuyển đi"**.
+3. Kiểm tra các thẻ hiện ra bằng Gemini thật:
+   - Trường nào không nói rõ (ví dụ ngày, mức độ sự cố) có hiện đúng nhãn **"Cần xác nhận"** thay vì tự đoán hay không.
+   - Sửa một trường (ví dụ số tiền hoặc người trả) rồi bấm **"Xác nhận"** → trạng thái đổi sang **"Đã xác nhận"**; bấm **"Bỏ"** ở một thẻ khác → thẻ biến mất.
+   - Kiểm tra bố cục trên màn hình điện thoại (không tràn ngang, không có nút ChiaMoney/Duongrung360).
+4. Mở `/privacy` kiểm mục **3. Lưu trữ và thời hạn** có ghi rõ 30 ngày trong thùng rác rồi xóa vĩnh viễn.
