@@ -245,12 +245,17 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
   const toast = useToast();
   const link = useData(() => data.share.getForSession(detail.id), [detail.id]);
   const [scope, setScope] = useState<"summary" | "summary_audio">("summary");
+  const [showTitle, setShowTitle] = useState(false);
+  const [showSpeakers, setShowSpeakers] = useState(false);
   const [password, setPassword] = useState("");
   const [expiryDays, setExpiryDays] = useState<number | null>(null);
   // Các bản người xem được mở (M6-04): mặc định tất cả bản đang có
   const [shareLangs, setShareLangs] = useState<Lang[]>(detail.report_languages.length ? detail.report_languages : [detail.original_report_language]);
   const [busy, setBusy] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+
+  const trimmedPassword = password.trim();
+  const passwordTooShort = trimmedPassword.length > 0 && trimmedPassword.length < 8;
 
   const existing = link.data ?? null;
   const canWebShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
@@ -260,6 +265,7 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
   }
 
   async function create() {
+    if (passwordTooShort) return;
     setBusy(true);
     try {
       // Hạn tính từ "bây giờ" của dữ liệu mẫu, không dùng đồng hồ thật
@@ -267,8 +273,10 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
       await data.share.create(detail.id, {
         scope,
         expires_at: expiryDays ? new Date(now.getTime() + expiryDays * 86400_000).toISOString() : null,
-        password: password.trim() || undefined,
+        password: trimmedPassword || undefined,
         languages: shareLangs,
+        show_title: showTitle,
+        show_speakers: showSpeakers,
       });
       toast.show({ tone: "success", message: t("linkCreated") });
       link.reload();
@@ -432,6 +440,22 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
         </div>
       </fieldset>
 
+      {/* P1.0 #3: mặc định ẩn tiêu đề & tên người nói trừ khi chủ buổi chủ động bật */}
+      <fieldset className="mt-4 space-y-2 border-t border-line pt-4">
+        <Switch
+          checked={showTitle}
+          onCheckedChange={setShowTitle}
+          label={t("showTitleLabel")}
+          description={t("showTitleHint")}
+        />
+        <Switch
+          checked={showSpeakers}
+          onCheckedChange={setShowSpeakers}
+          label={t("showSpeakersLabel")}
+          description={t("showSpeakersHint")}
+        />
+      </fieldset>
+
       <TextField
         className="mt-4"
         label={t("passwordLabel")}
@@ -440,6 +464,7 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
         onChange={(e) => setPassword(e.target.value)}
         type="text"
         autoComplete="off"
+        error={passwordTooShort ? t("passwordTooShort") : undefined}
       />
 
       <fieldset className="mt-4">
@@ -458,7 +483,7 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
       </fieldset>
 
       <div className="mt-5 flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" loading={busy}>
+        <Button type="submit" variant="primary" loading={busy} disabled={busy || passwordTooShort}>
           {t("createLink")}
         </Button>
         <Button variant="ghost" onClick={onBack}>

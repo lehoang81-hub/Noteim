@@ -1,16 +1,17 @@
 "use client";
 
-import { Plus, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
+import { AlertTriangle, Plus, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { EmptyState, SkeletonParagraph } from "@/components/ui/feedback";
+import { Banner, EmptyState, SkeletonParagraph } from "@/components/ui/feedback";
 import { Tabs, TabsContent, TabsList, TabsTrigger, TextField } from "@/components/ui/form";
 import { useToast } from "@/components/ui/toast";
 import { shortDate } from "@/lib/format";
 
 /*
- * Màn quản trị đơn giản cho chủ sản phẩm (P0 Phase 0.4):
+ * Màn quản trị đơn giản cho chủ sản phẩm (P0 Phase 0.4 + P1 Phase 1.0 #9 / M7):
+ * - Chi phí AI theo ngày (token Gemini, phút Soniox), số lỗi theo ngày, cảnh báo vượt ngưỡng.
  * - Danh sách mời beta (thêm/xóa email trong noteim.beta_allowlist).
  * - Lỗi ứng dụng (noteim.app_errors, tự dọn sau 30 ngày).
  * - Góp ý người dùng (noteim.feedback).
@@ -43,6 +44,33 @@ type FeedbackItem = {
   created_at: string;
 };
 
+type DailyMetricRow = {
+  date: string;
+  gemini_input_tokens: number;
+  gemini_output_tokens: number;
+  soniox_minutes: number;
+  estimated_cost_usd: number;
+  error_count: number;
+};
+
+type AdminAlert = {
+  kind: "daily_cost" | "monthly_cost" | "daily_errors";
+  value: number;
+  threshold: number;
+};
+
+type MetricsPayload = {
+  thresholds: {
+    daily_cost_warn_usd: number;
+    monthly_cost_warn_usd: number;
+    daily_error_warn_count: number;
+  };
+  today: DailyMetricRow;
+  month_total_usd: number;
+  alerts: AdminAlert[];
+  days: DailyMetricRow[];
+};
+
 export function AdminScreen() {
   const t = useTranslations("admin");
   const locale = useLocale();
@@ -52,6 +80,7 @@ export function AdminScreen() {
   const [items, setItems] = useState<AllowlistItem[]>([]);
   const [errors, setErrors] = useState<ErrorItem[]>([]);
   const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
+  const [metrics, setMetrics] = useState<MetricsPayload | null>(null);
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,24 +97,34 @@ export function AdminScreen() {
     void Promise.all([
       fetch("/api/admin/allowlist", { cache: "no-store" }),
       fetch("/api/admin/errors", { cache: "no-store" }),
+      fetch("/api/admin/metrics", { cache: "no-store" }),
     ])
-      .then(async ([alRes, errRes]) => {
+      .then(async ([alRes, errRes, metRes]) => {
         if (!alive) return;
-        if (alRes.status === 401 || alRes.status === 403 || errRes.status === 401 || errRes.status === 403) {
+        if (
+          alRes.status === 401 ||
+          alRes.status === 403 ||
+          errRes.status === 401 ||
+          errRes.status === 403 ||
+          metRes.status === 401 ||
+          metRes.status === 403
+        ) {
           setStatus("forbidden");
           return;
         }
-        if (!alRes.ok || !errRes.ok) {
+        if (!alRes.ok || !errRes.ok || !metRes.ok) {
           setStatus("error");
           return;
         }
         const alData = (await alRes.json()) as { invite_only: boolean; items: AllowlistItem[] };
         const errData = (await errRes.json()) as { errors: ErrorItem[]; feedback: FeedbackItem[] };
+        const metData = (await metRes.json()) as MetricsPayload;
         if (!alive) return;
         setInviteOnly(alData.invite_only);
         setItems(alData.items);
         setErrors(errData.errors);
         setFeedbacks(errData.feedback);
+        setMetrics(metData);
         setStatus("ready");
       })
       .catch(() => {
@@ -184,12 +223,101 @@ export function AdminScreen() {
         </Button>
       </header>
 
-      <Tabs defaultValue="allowlist" className="mt-5">
+      {metrics && metrics.alerts.length > 0 ? (
+        <div data-testid="admin-alerts" className="mt-4 flex flex-col gap-2">
+          {metrics.alerts.map((alert) => (
+            <Banner key={alert.kind} kind="expiring" icon={AlertTriangle}>
+              {alert.kind === "daily_cost"
+                ? t("alertDailyCost", {
+                    value: alert.value.toFixed(4),
+                    threshold: alert.threshold.toFixed(2),
+                  })
+                : alert.kind === "monthly_cost"
+                  ? t("alertMonthlyCost", {
+                      value: alert.value.toFixed(4),
+                      threshold: alert.threshold.toFixed(2),
+                    })
+                  : t("alertDailyErrors", {
+                      value: alert.value,
+                      threshold: alert.threshold,
+                    })}
+            </Banner>
+          ))}
+        </div>
+      ) : null}
+
+      <Tabs defaultValue="costs" className="mt-5">
         <TabsList label={t("title")}>
+          <TabsTrigger value="costs">{t("tabCosts")}</TabsTrigger>
           <TabsTrigger value="allowlist">{t("tabAllowlist", { count: items.length })}</TabsTrigger>
           <TabsTrigger value="errors">{t("tabErrors", { count: errors.length })}</TabsTrigger>
           <TabsTrigger value="feedback">{t("tabFeedback", { count: feedbacks.length })}</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="costs" className="mt-4">
+          {metrics ? (
+            <div data-testid="admin-costs-panel" className="flex flex-col gap-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-block border border-line bg-surface p-4">
+                  <p className="text-caption text-ink-3">{t("metricTodayCost")}</p>
+                  <p className="mt-1 font-display text-h2 font-semibold tabular-nums text-ink">
+                    ${metrics.today.estimated_cost_usd.toFixed(4)}
+                  </p>
+                  <p className="mt-1 text-caption text-ink-3">
+                    {t("metricThresholdUsd", { threshold: metrics.thresholds.daily_cost_warn_usd.toFixed(2) })}
+                  </p>
+                </div>
+                <div className="rounded-block border border-line bg-surface p-4">
+                  <p className="text-caption text-ink-3">{t("metricMonthCost")}</p>
+                  <p className="mt-1 font-display text-h2 font-semibold tabular-nums text-ink">
+                    ${metrics.month_total_usd.toFixed(4)}
+                  </p>
+                  <p className="mt-1 text-caption text-ink-3">
+                    {t("metricThresholdUsd", { threshold: metrics.thresholds.monthly_cost_warn_usd.toFixed(2) })}
+                  </p>
+                </div>
+                <div className="rounded-block border border-line bg-surface p-4">
+                  <p className="text-caption text-ink-3">{t("metricTodayErrors")}</p>
+                  <p className="mt-1 font-display text-h2 font-semibold tabular-nums text-ink">
+                    {metrics.today.error_count}
+                  </p>
+                  <p className="mt-1 text-caption text-ink-3">
+                    {t("metricThresholdCount", { threshold: metrics.thresholds.daily_error_warn_count })}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-caption text-ink-3">{t("costEstimateNote")}</p>
+
+              <div className="overflow-x-auto rounded-block border border-line bg-surface">
+                <table className="w-full min-w-[520px] border-collapse text-left text-small">
+                  <thead>
+                    <tr className="border-b border-line text-caption text-ink-3">
+                      <th className="px-4 py-2.5 font-medium">{t("colDate")}</th>
+                      <th className="px-3 py-2.5 font-medium">{t("colGeminiTokens")}</th>
+                      <th className="px-3 py-2.5 font-medium">{t("colSonioxMin")}</th>
+                      <th className="px-3 py-2.5 font-medium">{t("colCostUsd")}</th>
+                      <th className="px-4 py-2.5 font-medium">{t("colErrors")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line tabular-nums">
+                    {metrics.days.map((row) => (
+                      <tr key={row.date}>
+                        <td className="px-4 py-2.5 font-medium text-ink">{row.date}</td>
+                        <td className="px-3 py-2.5 text-ink-2">
+                          {(row.gemini_input_tokens + row.gemini_output_tokens).toLocaleString(locale)}
+                        </td>
+                        <td className="px-3 py-2.5 text-ink-2">{row.soniox_minutes.toFixed(2)}</td>
+                        <td className="px-3 py-2.5 text-ink">${row.estimated_cost_usd.toFixed(4)}</td>
+                        <td className="px-4 py-2.5 text-ink-2">{row.error_count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+        </TabsContent>
 
         <TabsContent value="allowlist" className="mt-4">
           <form

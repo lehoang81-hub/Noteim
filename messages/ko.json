@@ -1278,7 +1278,12 @@
     "withTeamOnHint": "이 작업 공간의 모든 멤버가 이 녹음을 볼 수 있어요.",
     "withTeamOffHint": "소유자와 관리자도 포함해 본인만 이 녹음을 볼 수 있어요.",
     "withTeamOnDone": "팀 전체에 공유했어요",
-    "withTeamOffDone": "비공개로 되돌렸어요"
+    "withTeamOffDone": "비공개로 되돌렸어요",
+    "showTitleLabel": "세션 제목 표시",
+    "showTitleHint": "공유 페이지에서 개인 정보가 드러나지 않도록 기본 숨김",
+    "showSpeakersLabel": "화자 이름 표시",
+    "showSpeakersHint": "기본적으로 실명을 숨기고 화자 A, B로 표시합니다",
+    "passwordTooShort": "비밀번호는 8자 이상이어야 합니다"
   },
   "public": {
     "expired": "이 링크는 만료되었습니다.",
@@ -1898,6 +1903,29 @@
     "forbiddenTitle": "접근 권한이 없습니다",
     "forbiddenBody": "ADMIN_EMAILS에 등록된 관리자 계정만 이 페이지를 볼 수 있습니다.",
     "loadErrorTitle": "관리 데이터를 불러오지 못했습니다",
-    "loadErrorBody": "네트워크 연결이나 서버 설정을 확인한 뒤 다시 시도해 주세요."
+    "loadErrorBody": "네트워크 연결이나 서버 설정을 확인한 뒤 다시 시도해 주세요.",
+    "tabCosts": "AI 비용",
+    "metricTodayCost": "오늘 예상 비용",
+    "metricMonthCost": "30일 예상 합계",
+    "metricTodayErrors": "오늘 오류 수",
+    "metricThresholdUsd": "경고 기준: ${threshold}",
+    "metricThresholdCount": "경고 기준: {threshold}건",
+    "costEstimateNote": "서버에 기록된 Gemini 토큰과 Soniox 음성 분을 베트남 날짜 기준으로 집계한 추정치입니다.",
+    "colDate": "날짜",
+    "colGeminiTokens": "Gemini 토큰",
+    "colSonioxMin": "Soniox 분",
+    "colCostUsd": "추정 (USD)",
+    "colErrors": "오류",
+    "alertDailyCost": "오늘 AI 비용(${value})이 경고 기준(${threshold})에 도달했거나 초과했습니다.",
+    "alertMonthlyCost": "30일 AI 비용(${value})이 경고 기준(${threshold})에 도달했거나 초과했습니다.",
+    "alertDailyErrors": "오늘 오류 수({value})가 경고 기준({threshold})에 도달했거나 초과했습니다."
+  },
+  "offline": {
+    "title": "오프라인 상태입니다",
+    "body": "인터넷에 연결되어 있지 않습니다. 기기에 저장된 녹음은 안전하며 연결되면 자동으로 전송됩니다.",
+    "backOnlineTitle": "다시 연결되었습니다",
+    "backOnlineBody": "다시 시도를 눌러 Noteim을 열고 최신 데이터를 동기화하세요.",
+    "pendingUploads": "기기에 미전송 녹음 {count}건이 대기 중입니다",
+    "retry": "다시 시도"
   }
 }

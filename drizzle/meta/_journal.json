@@ -57,6 +57,13 @@
       "when": 1796771096577,
       "tag": "0007_chubby_greymalkin",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796785937134,
+      "tag": "0008_glossy_talon",
+      "breakpoints": true
     }
   ]
 }

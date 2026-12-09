@@ -12,6 +12,7 @@
  * Quy tắc nhật ký: không ghi câu hỏi, câu trả lời, bản chữ hay bản dịch;
  * chỉ ghi độ trễ, số ký tự, mã lỗi.
  */
+import { recordAiUsageEvent } from "./ai-usage";
 import { ApiError } from "./context";
 import { GeminiError } from "./summarize";
 
@@ -64,6 +65,13 @@ export async function geminiJsonCall(opts: {
     output: json?.usageMetadata?.candidatesTokenCount ?? null,
     total: json?.usageMetadata?.totalTokenCount ?? null,
   };
+  await recordAiUsageEvent({
+    provider: "gemini",
+    operation: opts.logTag,
+    model: geminiModel(),
+    inputTokens: tokenCount.input ?? 0,
+    outputTokens: tokenCount.output ?? 0,
+  });
   console.log(
     `[${opts.logTag}] gemini ok ${JSON.stringify({
       model: geminiModel(),

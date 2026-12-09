@@ -62,7 +62,7 @@ export function statusOfDataError(error: DataError): number {
  * Ném ApiError 401 khi không có phiên, 503 khi chưa cấu hình DATABASE_URL
  * (nguồn remote không chạy được; người ẩn danh vẫn dùng mock không bị ảnh hưởng).
  */
-export async function requireContext(): Promise<ServerContext> {
+export async function requireContext(opts?: { skipTermsCheck?: boolean }): Promise<ServerContext> {
   const session = await getServerSession(authOptions);
   const sessionUser: SessionUser | null = session?.user ?? null;
   const userId = sessionUser?.id ?? null;
@@ -72,7 +72,35 @@ export async function requireContext(): Promise<ServerContext> {
   if (!isDatabaseConfigured()) {
     throw new ApiError(503, "db_not_configured", "Máy chủ chưa cấu hình DATABASE_URL");
   }
-  return ensureUserWorkspace(userId, sessionUser?.email ?? "");
+  const ctx = await ensureUserWorkspace(userId, sessionUser?.email ?? "");
+  if (!opts?.skipTermsCheck) {
+    const db = getDb();
+    const accepted = (
+      await db
+        .select({ id: termsAcceptances.id })
+        .from(termsAcceptances)
+        .where(
+          and(
+            eq(termsAcceptances.userId, ctx.userId),
+            eq(termsAcceptances.termsVersion, CURRENT_TERMS_VERSION),
+            eq(termsAcceptances.privacyVersion, CURRENT_PRIVACY_VERSION),
+          ),
+        )
+        .limit(1)
+    )[0];
+    if (!accepted) {
+      throw new ApiError(
+        403,
+        "TERMS_REQUIRED",
+        "Bạn cần đồng ý Điều khoản sử dụng và Chính sách riêng tư phiên bản hiện hành.",
+        {
+          terms_version: CURRENT_TERMS_VERSION,
+          privacy_version: CURRENT_PRIVACY_VERSION,
+        },
+      );
+    }
+  }
+  return ctx;
 }
 
 /**

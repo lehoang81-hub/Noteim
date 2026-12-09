@@ -11,7 +11,7 @@
  * - Nếu ASR thất bại: `markFailed` trả `quota_reserved_sec = 0` và `status = 'failed'`,
  *   buổi thất bại không tính phút vào tổng tháng.
  */
-import { and, eq, gte, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
@@ -125,12 +125,15 @@ export async function computeMonthlyUsedSeconds(
   excludeSessionId?: string,
 ): Promise<number> {
   const win = vnMonthWindow(now);
+  // P1.0 #1: tính theo thời điểm bắt đầu xử lý (processing_started_at),
+  // dự phòng created_at cho buổi cũ trước migration 0008.
+  const effectiveAt = sql`coalesce(${sessions.processingStartedAt}, ${sessions.createdAt})`;
   const conds = [
     eq(sessions.userId, userId),
     isNull(sessions.deletedAt),
     eq(sessions.isSample, false),
-    gte(sessions.createdAt, win.start),
-    lt(sessions.createdAt, win.nextMonthStart),
+    sql`${effectiveAt} >= ${win.start.toISOString()}::timestamptz`,
+    sql`${effectiveAt} < ${win.nextMonthStart.toISOString()}::timestamptz`,
   ];
   if (excludeSessionId) {
     conds.push(ne(sessions.id, excludeSessionId));
@@ -200,7 +203,7 @@ export async function reserveMonthlyQuota(opts: {
 
     await tx
       .update(sessions)
-      .set({ quotaReservedSec: requestedSec })
+      .set({ quotaReservedSec: requestedSec, processingStartedAt: at })
       .where(eq(sessions.id, opts.sessionId));
 
     return {

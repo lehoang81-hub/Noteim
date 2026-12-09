@@ -330,6 +330,7 @@ export const sessions = noteimSchema.table(
       .default("vi"),
     status: text("status").notNull().default("processing"),
     processingStep: integer("processing_step"),
+    processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
     failureReason: text("failure_reason"),
     storageStatus: text("storage_status").notNull().default("full"),
     durationSec: integer("duration_sec").notNull().default(0),
@@ -626,6 +627,8 @@ export const shareLinks = noteimSchema.table(
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     revoked: boolean("revoked").notNull().default(false),
     viewCount: integer("view_count").notNull().default(0),
+    showTitle: boolean("show_title").notNull().default(false),
+    showSpeakers: boolean("show_speakers").notNull().default(false),
     languages: text("languages")
       .array()
       .notNull()
@@ -882,6 +885,29 @@ export const appErrors = noteimSchema.table(
   (table) => [index("app_errors_created_idx").on(table.createdAt)],
 );
 
+/**
+ * ai_usage_events — ghi nhận lượt gọi AI (token Gemini, giây âm thanh Soniox)
+ * và chi phí ước tính để tổng hợp theo ngày trên /admin (P1.0 M7).
+ */
+export const aiUsageEvents = noteimSchema.table(
+  "ai_usage_events",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    provider: text("provider").notNull(), // "gemini" | "soniox"
+    operation: text("operation").notNull(), // "summarize" | "mindmap" | "chat" | "translate" | "transcribe"
+    model: text("model"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    audioSec: integer("audio_sec").notNull().default(0),
+    estimatedCostUsd: doublePrecision("estimated_cost_usd").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("ai_usage_events_created_idx").on(table.createdAt)],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -899,3 +925,4 @@ export type TermsAcceptanceRow = typeof termsAcceptances.$inferSelect;
 export type BetaAllowlistRow = typeof betaAllowlist.$inferSelect;
 export type FeedbackRow = typeof feedback.$inferSelect;
 export type AppErrorRow = typeof appErrors.$inferSelect;
+export type AiUsageEventRow = typeof aiUsageEvents.$inferSelect;

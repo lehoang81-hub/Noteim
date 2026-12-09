@@ -1,18 +1,19 @@
 "use client";
 
 import { Download, Link2, Trash2 } from "lucide-react";
+import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
-import { data, resetData, useData } from "@/lib/data";
+import { data, isRemoteActive, resetData, useData } from "@/lib/data";
 
 /*
- * Quyền riêng tư (M4-03): tải toàn bộ dữ liệu (JSON thật), danh sách link đang
- * chia sẻ (thu hồi được), xóa tài khoản (phải gõ "XÓA"; xong thì đặt lại dữ
- * liệu mẫu và về /welcome).
+ * Quyền riêng tư (M4-03, P1.0 M1): tải toàn bộ dữ liệu (JSON thật), danh sách
+ * link đang chia sẻ (thu hồi được), xóa tài khoản (phải gõ "XÓA"; xóa cả băng
+ * R2 + mọi dòng DB, xong thì xóa phiên/đặt lại dữ liệu và về /welcome).
  */
 
 const DELETE_WORD = "XÓA";
@@ -51,10 +52,15 @@ export function PrivacySection() {
 
   async function deleteAccount() {
     try {
+      const wasRemote = isRemoteActive();
       await data.account.deleteAccount();
       resetData();
       setConfirmDelete(false);
-      router.push("/welcome");
+      if (wasRemote) {
+        await signOut({ callbackUrl: "/welcome" });
+      } else {
+        router.push("/welcome");
+      }
     } catch {
       toast.show({ tone: "error", message: t("saveError") });
     }

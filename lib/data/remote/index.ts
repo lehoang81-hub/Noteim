@@ -460,6 +460,8 @@ export const remoteSource: DataSource = {
         expires_at: opts.expires_at,
         password: opts.password,
         languages: opts.languages,
+        show_title: opts.show_title ?? false,
+        show_speakers: opts.show_speakers ?? false,
       });
       notifyDataChanged();
       return r.link;

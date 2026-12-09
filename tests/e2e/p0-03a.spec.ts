@@ -190,11 +190,15 @@ test.describe("Remote P0-0.3a: chia sẻ bằng liên kết thật", () => {
       }
 
       // 5. Người lạ (context ẩn danh, không có cookie đăng nhập) mở /p/[shareId]
+      // Theo P1.0 #3, mặc định ẩn tiêu đề thật (chỉ hiện "Ghi chú được chia sẻ")
+      expect(rawJson).not.toContain(secretTitle);
       const anonContext = await browser.newContext();
       try {
         const anonPage = await anonContext.newPage();
         await anonPage.goto(`/p/${link1.id}`);
-        await expect(anonPage.getByRole("heading", { name: secretTitle })).toBeVisible({ timeout: 10_000 });
+        await expect(
+          anonPage.getByRole("heading", { name: /^(Ghi chú được chia sẻ|Shared note|공유된 노트)$/ })
+        ).toBeVisible({ timeout: 10_000 });
         // Âm thanh tắt mặc định → không có nút Phát / trình phát âm thanh
         await expect(anonPage.getByRole("button", { name: /^(Phát|Play)$/i })).toHaveCount(0);
       } finally {

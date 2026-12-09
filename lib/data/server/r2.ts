@@ -175,6 +175,19 @@ export async function deleteObjectSafe(key: string): Promise<void> {
   }
 }
 
+/**
+ * Xóa đối tượng và BÁO LỖI nếu R2 từ chối (khác `deleteObjectSafe`, vốn nuốt lỗi).
+ * Dùng khi xóa tài khoản: không được xóa dòng DB khi tệp âm thanh còn nằm trên R2.
+ * Xóa một khóa không tồn tại trong S3/R2 vẫn thành công (idempotent).
+ */
+export async function deleteObjectStrict(key: string): Promise<void> {
+  if (requireMode() === "fake") {
+    fakeStore.delete(key);
+    return;
+  }
+  await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+}
+
 /* ---------- Kho giả: PUT/GET có Range (giống hình dạng R2 thật) ---------- */
 
 export function fakePutObject(key: string, data: Uint8Array, contentType: string): string {

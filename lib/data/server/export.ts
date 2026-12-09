@@ -3,26 +3,33 @@
  * về từ Cài đặt > Quyền riêng tư. Chỉ dữ liệu của PHIÊN; không chứa mật khẩu
  * hay khóa nào.
  */
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { actionItems, contacts, glossaryTerms, sessionDetails, sessions, transcriptSegments } from "@/lib/db/schema";
+import { actionItems, contacts, folders, glossaryTerms, sessionDetails, sessions, shareLinks, transcriptSegments } from "@/lib/db/schema";
 
 import { getMe, getQuota } from "./account";
+import { recordAuditLog } from "./audit";
 import type { ServerContext } from "./context";
 
 export async function exportAll(ctx: ServerContext): Promise<Record<string, unknown>> {
   const db = getDb();
-  const [user, quota, contactRows, termRows] = await Promise.all([
+  const [user, quota, contactRows, termRows, folderRows] = await Promise.all([
     getMe(ctx),
     getQuota(ctx),
     db.select().from(contacts).where(eq(contacts.userId, ctx.userId)),
     db.select().from(glossaryTerms).where(eq(glossaryTerms.userId, ctx.userId)),
+    db.select().from(folders).where(eq(folders.ownerUserId, ctx.userId)),
   ]);
   const sessionRows = await db
     .select()
     .from(sessions)
     .where(and(eq(sessions.userId, ctx.userId), isNull(sessions.deletedAt)));
+  const sessionIds = sessionRows.map((s) => s.id);
+  const shareRows = sessionIds.length
+    ? await db.select().from(shareLinks).where(inArray(shareLinks.sessionId, sessionIds))
+    : [];
+
   const sessionsOut = [];
   for (const row of sessionRows) {
     const [detail, tasks, segments] = await Promise.all([
@@ -41,6 +48,7 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
         is_sample: row.isSample,
         trial_recording: row.trialRecording,
         created_at: row.createdAt.toISOString(),
+        processing_started_at: row.processingStartedAt ? row.processingStartedAt.toISOString() : null,
       },
       detail: detail[0]
         ? {
@@ -66,12 +74,35 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
       action_items: tasks.map((t) => ({ id: t.id, task: t.task, done: t.done, due_date: t.dueDate, priority: t.priority })),
     });
   }
+
+  await recordAuditLog({
+    workspaceId: ctx.workspaceId,
+    actorUserId: ctx.userId,
+    action: "account_exported",
+    targetType: "user",
+    targetId: ctx.userId,
+    meta: { sessions_count: sessionsOut.length },
+  });
+
   return {
     exported_at: new Date().toISOString(),
     user,
     quota,
     contacts: contactRows.map((c) => ({ id: c.id, name: c.name, role: c.role, email: c.email, preferred_language: c.preferredLanguage })),
     glossary: termRows.map((g) => ({ id: g.id, term: g.term, note: g.note, variants: g.variants })),
+    folders: folderRows.map((f) => ({ id: f.id, kind: f.kind, name: f.name, ref: f.ref, note: f.note, created_at: f.createdAt.toISOString() })),
+    share_links: shareRows.map((l) => ({
+      id: l.id,
+      session_id: l.sessionId,
+      scope: l.scope,
+      has_password: l.hasPassword,
+      show_title: l.showTitle,
+      show_speakers: l.showSpeakers,
+      revoked: l.revoked,
+      view_count: l.viewCount,
+      expires_at: l.expiresAt ? l.expiresAt.toISOString() : null,
+      created_at: l.createdAt.toISOString(),
+    })),
     sessions: sessionsOut,
   };
 }
