@@ -892,6 +892,45 @@ await db.query('update "noteim"."ai_usage_events" set output_tokens = 2000 where
 await db.query('delete from "noteim"."ai_usage_events" where id = $1', [aiEv.id]);
 check(Boolean(aiEv?.id), "Role noteim_app thực hiện đủ CRUD trên noteim.ai_usage_events", "CRUD ai_usage_events thất bại");
 
+// Kiểm P1.0 #1: phiên tạo tháng 11/2026 nhưng xử lý lại vào tháng 12/2026 (processing_started_at)
+// phải tính vào hạn mức tháng 12/2026, KHÔNG tính vào tháng 11/2026.
+await db.query(
+  `insert into "noteim"."sessions" (
+     id, user_id, owner_user_id, title, template_id, status, duration_sec,
+     created_at, processing_started_at
+   ) values (
+     'p1-cross-month', $1, $1, 'Phiên thử lại sang tháng sau', 'meeting', 'ready', 600,
+     '2026-11-28T10:00:00+07:00'::timestamptz, '2026-12-02T09:00:00+07:00'::timestamptz
+   )`,
+  [USER_A],
+);
+const novUsed = (
+  await db.query(
+    `select coalesce(sum(greatest(duration_sec, quota_reserved_sec)), 0)::int as sec
+     from "noteim"."sessions"
+     where user_id = $1 and is_sample = false and deleted_at is null and status <> 'failed'
+       and coalesce(processing_started_at, created_at) >= '2026-11-01T00:00:00+07:00'::timestamptz
+       and coalesce(processing_started_at, created_at) <  '2026-12-01T00:00:00+07:00'::timestamptz`,
+    [USER_A],
+  )
+).rows[0].sec;
+const decUsed = (
+  await db.query(
+    `select coalesce(sum(greatest(duration_sec, quota_reserved_sec)), 0)::int as sec
+     from "noteim"."sessions"
+     where user_id = $1 and is_sample = false and deleted_at is null and status <> 'failed'
+       and coalesce(processing_started_at, created_at) >= '2026-12-01T00:00:00+07:00'::timestamptz
+       and coalesce(processing_started_at, created_at) <  '2027-01-01T00:00:00+07:00'::timestamptz`,
+    [USER_A],
+  )
+).rows[0].sec;
+await db.query('delete from "noteim"."sessions" where id = $1', ["p1-cross-month"]);
+check(
+  novUsed === 0 && decUsed === 600,
+  "P1.0 #1: hạn mức tháng tính theo COALESCE(processing_started_at, created_at) (tháng 11 = 0s, tháng 12 = 600s)",
+  `Sai phân bổ tháng theo processing_started_at: tháng 11=${novUsed}s, tháng 12=${decUsed}s`,
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);

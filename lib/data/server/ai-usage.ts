@@ -9,7 +9,7 @@
  *   - ADMIN_MONTHLY_COST_WARN_USD (mặc định 3.50 USD/30 ngày)
  *   - ADMIN_DAILY_ERROR_WARN_COUNT (mặc định 10 lỗi/ngày)
  */
-import { gte } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import { aiUsageEvents, appErrors } from "@/lib/db/schema";
@@ -130,25 +130,25 @@ export async function getAdminCostAndErrorMetrics(days = 14, now = new Date()): 
   const lookbackDays = 30;
   const since = new Date(now.getTime() - lookbackDays * 24 * 60 * 60 * 1000);
 
-  const [usageRows, errorRows] = await Promise.all([
-    db
-      .select({
-        provider: aiUsageEvents.provider,
-        inputTokens: aiUsageEvents.inputTokens,
-        outputTokens: aiUsageEvents.outputTokens,
-        audioSec: aiUsageEvents.audioSec,
-        estimatedCostUsd: aiUsageEvents.estimatedCostUsd,
-        createdAt: aiUsageEvents.createdAt,
-      })
-      .from(aiUsageEvents)
-      .where(gte(aiUsageEvents.createdAt, since)),
-    db
-      .select({
-        createdAt: appErrors.createdAt,
-      })
-      .from(appErrors)
-      .where(gte(appErrors.createdAt, since)),
-  ]);
+  const sinceIso = since.toISOString();
+  const usageRows = await db
+    .select({
+      provider: aiUsageEvents.provider,
+      inputTokens: aiUsageEvents.inputTokens,
+      outputTokens: aiUsageEvents.outputTokens,
+      audioSec: aiUsageEvents.audioSec,
+      estimatedCostUsd: aiUsageEvents.estimatedCostUsd,
+      createdAt: aiUsageEvents.createdAt,
+    })
+    .from(aiUsageEvents)
+    .where(sql`${aiUsageEvents.createdAt} >= ${sinceIso}::timestamptz`);
+
+  const errorRows = await db
+    .select({
+      createdAt: appErrors.createdAt,
+    })
+    .from(appErrors)
+    .where(sql`${appErrors.createdAt} >= ${sinceIso}::timestamptz`);
 
   const byDay = new Map<
     string,
