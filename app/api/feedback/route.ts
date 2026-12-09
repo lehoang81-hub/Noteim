@@ -4,6 +4,8 @@ import { z } from "zod";
 import { authOptions } from "@/lib/auth/nextauth-options";
 import { createUserFeedback } from "@/lib/data/server/beta";
 import { isDatabaseConfigured } from "@/lib/db";
+import { hitRateLimit } from "@/lib/data/server/rate-limit";
+import { hashRequestIp } from "@/lib/data/server/share";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +32,14 @@ export async function POST(request: Request) {
   }
 
   const session = await getServerSession(authOptions).catch(() => null);
+  // Chống spam: người đăng nhập 10 góp ý/giờ; ẩn danh 3 góp ý/giờ theo IP
+  const rlKey = session?.user?.id ? `fb:u:${session.user.id}` : `fb:ip:${hashRequestIp(request)}`;
+  if (!(await hitRateLimit(rlKey, session?.user?.id ? 10 : 3, 3_600_000))) {
+    return Response.json(
+      { error: "rate_limited", message: "Bạn gửi góp ý quá nhanh. Thử lại sau." },
+      { status: 429 },
+    );
+  }
   const item = await createUserFeedback({
     userId: session?.user?.id ?? null,
     email: session?.user?.email ?? null,
