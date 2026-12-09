@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/feedback";
 import { shortDate } from "@/lib/format";
-import { data, useData } from "@/lib/data";
+import { data, useData, useIsRemoteSession } from "@/lib/data";
 
 /*
  * Gói dịch vụ (M4-03 + P0-01): gói hiện tại, hạn mức phút tháng (thanh tiến độ
@@ -15,6 +15,7 @@ import { data, useData } from "@/lib/data";
 export function PlanSection() {
   const t = useTranslations("settings");
   const locale = useLocale();
+  const isRemote = useIsRemoteSession();
   const me = useData(() => data.account.me(), []);
   const quota = useData(() => data.account.quota(), []);
 
@@ -91,7 +92,7 @@ export function PlanSection() {
         <Banner kind="quota">{t("planWarn80", { percent, date: resetDate })}</Banner>
       ) : null}
 
-      {plan === "free" ? (
+      {plan === "free" && !isRemote ? (
         <Link
           href="/upgrade"
           className="inline-flex h-11 items-center justify-center rounded-control bg-sen px-4 text-small font-semibold text-on-sen hover:bg-sen/90 sm:self-start"

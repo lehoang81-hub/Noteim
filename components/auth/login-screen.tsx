@@ -53,11 +53,14 @@ export function LoginScreen({ initialError }: { initialError?: string }) {
         {initialError ? (
           <p
             role="alert"
+            data-testid="login-error"
             className="mt-4 w-full rounded-lg bg-tag-risk/10 px-3 py-2 text-small text-tag-risk"
           >
-            {initialError === "Configuration"
-              ? t("errorConfig")
-              : t("errorGeneric")}
+            {initialError === "BetaInviteOnly"
+              ? t("errorBetaInviteOnly")
+              : initialError === "Configuration"
+                ? t("errorConfig")
+                : t("errorGeneric")}
           </p>
         ) : null}
 

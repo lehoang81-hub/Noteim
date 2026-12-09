@@ -1,9 +1,10 @@
 "use client";
 
-import { BookA, Building2, CircleHelp, ContactRound, Gem, HardDriveDownload, Languages, LayoutTemplate, Mic, Palette, ShieldCheck, UserRound, Users } from "lucide-react";
+import { BookA, Building2, CircleHelp, ContactRound, FileText, Gem, HardDriveDownload, Languages, LayoutTemplate, MessageSquarePlus, Mic, Palette, Shield, ShieldCheck, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 import { ProfileSection } from "./profile-section";
 import { TemplatesSection } from "./templates-section";
 import { GlossarySection } from "./glossary-section";
@@ -17,7 +18,9 @@ import { ReportLanguageSection } from "./report-language-section";
 import { TeamSection } from "./team-section";
 import { useTeamWorkspace } from "@/components/team/use-team";
 import { AccountEntry } from "@/components/auth/account-entry";
+import { FeedbackSheet } from "@/components/shell/feedback-sheet";
 import { cn } from "@/lib/cn";
+import { useIsRemoteSession } from "@/lib/data";
 
 /*
  * Cài đặt (docs/03-screens.md mục 12, issue M4-03).
@@ -96,8 +99,26 @@ function SectionBody({ id }: { id: SectionId }) {
 
 function SectionMenu({ active }: { active: SectionId | null }) {
   const t = useTranslations("settings");
+  const isRemote = useIsRemoteSession();
   // Mục Nhóm chỉ hiện khi đang dùng không gian Nhóm (M7-03)
   const { isTeam } = useTeamWorkspace();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    if (!isRemote) return;
+    let alive = true;
+    void fetch("/api/data/me", { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { is_admin?: boolean } | null) => {
+        if (alive && d?.is_admin) setIsAdmin(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isRemote]);
+
   return (
     <nav aria-label={t("nav")} className="flex flex-col">
       {SECTION_IDS.map((id) => {
@@ -126,6 +147,41 @@ function SectionMenu({ active }: { active: SectionId | null }) {
         <CircleHelp aria-hidden={true} className="size-5 shrink-0" strokeWidth={1.75} />
         {t("helpEntry")}
       </Link>
+      {/* Gửi góp ý trong ứng dụng (P0 Phase 0.4) */}
+      <button
+        type="button"
+        onClick={() => setFeedbackOpen(true)}
+        className="flex min-h-12 items-center gap-3 rounded-control px-3 text-left text-body text-ink-2 transition-colors ease-noteim duration-(--t-quick) hover:bg-surface-2 hover:text-ink"
+      >
+        <MessageSquarePlus aria-hidden={true} className="size-5 shrink-0" strokeWidth={1.75} />
+        {t("feedbackEntry")}
+      </button>
+      {/* Bản nháp Điều khoản & Chính sách riêng tư (P0 Phase 0.4) */}
+      <Link
+        href="/terms"
+        className="flex min-h-12 items-center gap-3 rounded-control px-3 text-left text-body text-ink-2 transition-colors ease-noteim duration-(--t-quick) hover:bg-surface-2 hover:text-ink"
+      >
+        <FileText aria-hidden={true} className="size-5 shrink-0" strokeWidth={1.75} />
+        {t("termsEntry")}
+      </Link>
+      <Link
+        href="/privacy"
+        className="flex min-h-12 items-center gap-3 rounded-control px-3 text-left text-body text-ink-2 transition-colors ease-noteim duration-(--t-quick) hover:bg-surface-2 hover:text-ink"
+      >
+        <ShieldCheck aria-hidden={true} className="size-5 shrink-0" strokeWidth={1.75} />
+        {t("privacyEntry")}
+      </Link>
+      {/* Trang quản trị beta (chỉ hiện cho ADMIN_EMAILS) */}
+      {isAdmin ? (
+        <Link
+          href="/admin"
+          className="flex min-h-12 items-center gap-3 rounded-control px-3 text-left text-body text-ink-2 transition-colors ease-noteim duration-(--t-quick) hover:bg-surface-2 hover:text-ink"
+        >
+          <Shield aria-hidden={true} className="size-5 shrink-0" strokeWidth={1.75} />
+          {t("adminEntry")}
+        </Link>
+      ) : null}
+      <FeedbackSheet open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </nav>
   );
 }

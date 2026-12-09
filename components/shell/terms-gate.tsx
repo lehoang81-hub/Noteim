@@ -74,6 +74,14 @@ export function TermsGate() {
               privacy: status.data.privacy_version,
             })}
           </p>
+          <p className="mt-1.5 flex flex-wrap gap-3 text-caption">
+            <a href="/terms" target="_blank" rel="noreferrer" className="text-dien underline underline-offset-2">
+              {t("readTerms")}
+            </a>
+            <a href="/privacy" target="_blank" rel="noreferrer" className="text-dien underline underline-offset-2">
+              {t("readPrivacy")}
+            </a>
+          </p>
 
           <label className="mt-4 flex cursor-pointer items-start gap-3 text-small text-ink">
             <input

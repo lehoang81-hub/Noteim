@@ -487,7 +487,8 @@
     "installTitle": "Install Noteim on your home screen",
     "installHint": "Open faster like an app with steadier recording.",
     "installAction": "Install",
-    "installDismiss": "Dismiss install prompt"
+    "installDismiss": "Dismiss install prompt",
+    "installIosHint": "On iPhone: tap the Share button in Safari, then choose Add to Home Screen."
   },
   "dashboard": {
     "title": "Overview",
@@ -1444,7 +1445,11 @@
     "planWarn80": "You have used {percent}% of your monthly minutes. Your quota resets on {date}.",
     "planWarn100": "You have reached your monthly minute limit. You can still record to save audio, but AI processing will wait until {date}.",
     "planLoadError": "Could not load your quota details. Please try again.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "feedbackEntry": "Send feedback",
+    "termsEntry": "Terms of Service (draft)",
+    "privacyEntry": "Privacy Policy (draft)",
+    "adminEntry": "Beta admin"
   },
   "upgrade": {
     "title": "Plans",
@@ -1501,7 +1506,9 @@
       "templates": "Shared summary templates",
       "audit": "Access log of who did what",
       "seats": "Adjust seats as needed"
-    }
+    },
+    "betaHiddenTitle": "Billing is not open yet",
+    "betaHiddenBody": "Noteim is currently in private beta. Paid plans and billing will open in a future release."
   },
   "welcome": {
     "brandLine": "Noteim",
@@ -1804,7 +1811,8 @@
     "signOutUnsentTitle": "You still have unsent recordings",
     "signOutUnsentBody": "{count, plural, one {There is # recording} other {There are # recordings}} waiting to upload on this device. Signing out now will stop automatic sync for unsent recordings. Sign out anyway?",
     "signOutUnsentStay": "Stay signed in",
-    "signOutUnsentConfirm": "Sign out anyway"
+    "signOutUnsentConfirm": "Sign out anyway",
+    "errorBetaInviteOnly": "Noteim is in private beta. Your email is not on the invite list yet."
   },
   "help": {
     "title": "Recording tips and FAQ",
@@ -1824,6 +1832,72 @@
     "versionNote": "Terms version {terms}, Privacy Policy {privacy}.",
     "checkbox": "I have read and agree to the Noteim Terms of Service and Privacy Policy.",
     "acceptButton": "I agree and continue",
-    "saveError": "Could not save your confirmation. Please try again."
+    "saveError": "Could not save your confirmation. Please try again.",
+    "readTerms": "Read Terms (draft)",
+    "readPrivacy": "Read Privacy Policy (draft)"
+  },
+  "legal": {
+    "draftBadge": "Draft pending review",
+    "draftNotice": "This document is a draft pending product owner and legal review, and is not a final legal agreement.",
+    "termsTitle": "Terms of Service",
+    "privacyTitle": "Privacy Policy",
+    "versionLine": "Draft version {version}",
+    "s1Title": "1. Scope of Service",
+    "s1Body": "Noteim provides audio recording, transcription, AI summaries, and action item tracking for personal work during the beta testing phase.",
+    "s2Title": "2. Recording Consent Responsibility",
+    "s2Body": "You are responsible for informing participants and obtaining valid consent before recording any meeting or conversation under applicable laws.",
+    "s3Title": "3. Usage Limits and Availability",
+    "s3Body": "Beta accounts include monthly recording minute limits and per-session summary or mind map limits. Features may change during beta.",
+    "s4Title": "4. Contact and Termination",
+    "s4Body": "You may stop using Noteim and delete your account at any time in Settings. Please share any feedback via the in-app Send feedback form.",
+    "p1Title": "1. Data Collected",
+    "p1Body": "Noteim stores your account details (email, display name), audio files you upload, transcripts, summaries, notes, and minimal technical logs required for operation.",
+    "p2Title": "2. AI Provider Processing",
+    "p2Body": "Audio and text are sent securely to speech recognition and language model providers (Soniox, Google Gemini) solely to generate transcripts, summaries, and diagrams you request.",
+    "p3Title": "3. Storage and Retention",
+    "p3Body": "Original audio is scoped to your account and may expire after the retention window while keeping text notes. Technical error logs are automatically pruned after 30 days.",
+    "p4Title": "4. Your Rights",
+    "p4Body": "You can view, edit, export your data, or permanently delete your account and associated sessions at any time in Privacy settings."
+  },
+  "feedback": {
+    "title": "Send feedback",
+    "subtitle": "Report an issue or suggest an improvement for the team.",
+    "categoryLabel": "Feedback type",
+    "cat": {
+      "bug": "Bug report",
+      "feature": "Feature idea",
+      "general": "General"
+    },
+    "messageLabel": "Message",
+    "placeholder": "Briefly describe what happened or what you would like...",
+    "send": "Send feedback",
+    "sent": "Thank you, your feedback has been recorded.",
+    "error": "Could not send feedback. Please try again."
+  },
+  "admin": {
+    "title": "Beta admin",
+    "gateOn": "Invite gate is enabled (BETA_INVITE_ONLY=1). Existing users are grandfathered.",
+    "gateOff": "Invite gate is off (default). Any valid email can sign in.",
+    "reload": "Refresh",
+    "tabAllowlist": "Allowlist ({count})",
+    "tabErrors": "App errors ({count})",
+    "tabFeedback": "Feedback ({count})",
+    "emailLabel": "Invited email",
+    "noteLabel": "Note (optional)",
+    "notePlaceholder": "For example: Beta cohort 1",
+    "addButton": "Add email",
+    "allowlistEmpty": "No emails on the allowlist yet.",
+    "remove": "Remove",
+    "added": "Email added to the allowlist.",
+    "removed": "Email removed from the allowlist.",
+    "actionError": "Action failed. Please try again.",
+    "errorsRetentionNote": "Error logs older than 30 days are automatically pruned by the daily cron job.",
+    "errorsEmpty": "No application errors recorded yet.",
+    "feedbackEmpty": "No user feedback submitted yet.",
+    "anonymousUser": "Anonymous user",
+    "forbiddenTitle": "Access denied",
+    "forbiddenBody": "Only admin accounts listed in ADMIN_EMAILS can view this page.",
+    "loadErrorTitle": "Could not load admin data",
+    "loadErrorBody": "Check your connection or server configuration and try again."
   }
 }

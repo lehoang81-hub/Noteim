@@ -138,24 +138,25 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 26 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P0-0.1
-// thêm terms_acceptances, P0-0.3a thêm share_rate_limits.
+// 29 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P0-0.1
+// thêm terms_acceptances, P0-0.3a thêm share_rate_limits, P0-0.4 thêm
+// beta_allowlist, feedback, app_errors.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 26,
-  `Schema noteim có đúng ${tableCount}/26 bảng`,
-  `Schema noteim có ${tableCount}/26 bảng`,
+  tableCount === 29,
+  `Schema noteim có đúng ${tableCount}/29 bảng`,
+  `Schema noteim có ${tableCount}/29 bảng`,
 );
 
 // Không bảng nào rơi vào public
 const publicTables = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name = any(string_to_array($1, ','))",
-    ["accounts,action_items,audit_log,auth_sessions,chat_messages,consent_receipts,contacts,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
+    ["accounts,action_items,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
   )
 ).rows[0].n;
 check(
@@ -778,7 +779,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 26/26 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 29/29 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -817,6 +818,50 @@ check(
   `CRUD share_rate_limits thất bại: ${JSON.stringify(rlRow)}`,
 );
 
+/* ---------- 5f. P0-0.4: beta_allowlist, feedback, app_errors dưới role noteim_app ---------- */
+
+console.log("== 5f. P0-0.4: beta_allowlist, feedback, app_errors ==");
+
+await db.query(
+  'insert into "noteim"."beta_allowlist" (email, note, added_by) values ($1, $2, $3)',
+  ["invitee@test.local", "Đợt 1", "admin@test.local"],
+);
+const alRow = (
+  await db.query('select email, note from "noteim"."beta_allowlist" where email = $1', ["invitee@test.local"])
+).rows[0];
+await db.query('update "noteim"."beta_allowlist" set note = $2 where email = $1', ["invitee@test.local", "Đợt 2"]);
+await db.query('delete from "noteim"."beta_allowlist" where email = $1', ["invitee@test.local"]);
+check(
+  alRow && alRow.email === "invitee@test.local",
+  "Role noteim_app thực hiện đủ CRUD trên noteim.beta_allowlist",
+  `CRUD beta_allowlist thất bại: ${JSON.stringify(alRow)}`,
+);
+
+const fbIns = (
+  await db.query(
+    'insert into "noteim"."feedback" (user_id, email, category, message, locale) values ($1, $2, $3, $4, $5) returning id',
+    [USER_A, "c1a@test.local", "feature", "Góp ý thử db-test", "vi"],
+  )
+).rows[0];
+await db.query('update "noteim"."feedback" set category = $2 where id = $1', [fbIns.id, "bug"]);
+await db.query('delete from "noteim"."feedback" where id = $1', [fbIns.id]);
+check(Boolean(fbIns?.id), "Role noteim_app thực hiện đủ CRUD trên noteim.feedback", "CRUD feedback thất bại");
+
+const errIns = (
+  await db.query(
+    `insert into "noteim"."app_errors" (source, code, message, route, created_at)
+     values ('client', 'OLD_ERR', 'Lỗi quá 30 ngày', '/s/1', now() - interval '35 days') returning id`,
+  )
+).rows[0];
+const pruned = (
+  await db.query(`delete from "noteim"."app_errors" where created_at < now() - interval '30 days' returning id`)
+).rows;
+check(
+  Boolean(errIns?.id) && pruned.some((r) => r.id === errIns.id),
+  "Role noteim_app thực hiện đủ CRUD và dọn bản ghi >30 ngày trên noteim.app_errors",
+  "CRUD/prune app_errors thất bại",
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -831,6 +876,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1 + P0-0.2 + P0-0.3a (share_rate_limits, quyền CRUD noteim_app trên 26/26 bảng) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1 + P0-0.2 + P0-0.3a + P0-0.4 (beta_allowlist, feedback, app_errors, quyền CRUD noteim_app trên 29/29 bảng) + tách dữ liệu A/B.",
 );
 process.exit(0);

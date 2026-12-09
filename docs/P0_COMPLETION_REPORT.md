@@ -247,3 +247,95 @@
 3. **Huy hiệu "Chưa gửi" & cảnh báo đăng xuất**:
    - Vào `?debug=1` → bật cờ **Còn bản ghi chưa gửi lên máy chủ** (hoặc ghi thử khi mất mạng) → xác nhận thấy dải huy hiệu **"Chưa gửi: còn 1 bản ghi chờ tải lên khi có mạng"**.
    - Bấm **Đăng xuất** → xác nhận hộp thoại cảnh báo hiện lên thay vì đăng xuất ngay; bấm **Ở lại** vẫn giữ phiên; bấm **Vẫn đăng xuất** mới thoát tài khoản.
+
+---
+
+## Phase 0.4 — Beta mời riêng và dọn bề mặt
+
+- **Nhánh**: `p0/04-beta-moi`
+- **PR nháp**: #105
+- **Ngày hoàn tất**: 2026-12-08
+
+### 1. Đã làm (đúng phạm vi Phase 0.4)
+- **Cổng Beta mời riêng (`BETA_INVITE_ONLY`, mặc định TẮT) & miễn người cũ (grandfather)**:
+  - Bảng mới `noteim.beta_allowlist` (`email`, `note`, `added_by`, `created_at`) kèm `GRANT SELECT, INSERT, UPDATE, DELETE` cho `noteim_app`.
+  - `lib/data/server/beta.ts` + callback `signIn` trong `lib/auth/nextauth-options.ts`:
+    - `BETA_INVITE_ONLY` mặc định **TẮT** (`!== "1"`) để áp migration không khóa người dùng nào.
+    - Khi bật `BETA_INVITE_ONLY=1`: cho phép `ADMIN_EMAILS`, **miễn hoàn toàn người dùng đã có dòng trong `noteim.users` (grandfather)**, và kiểm `noteim.beta_allowlist` cho người dùng mới; chưa được mời sẽ điều hướng về `/login?error=BetaInviteOnly` kèm thông báo rõ ràng.
+- **Màn quản trị đơn giản `/admin` (`ADMIN_EMAILS`)**:
+  - `app/api/admin/allowlist/route.ts` (`GET`/`POST`/`DELETE`) và `app/api/admin/errors/route.ts` (`GET`), kiểm quyền nghiêm ngặt theo `ADMIN_EMAILS` (người thường nhận HTTP **403**).
+  - `app/(app)/admin/page.tsx` + `components/admin/admin-screen.tsx`: 3 tab **Danh sách mời** (thêm/xóa email), **Lỗi ứng dụng**, **Góp ý người dùng**; đủ trạng thái tải/không có quyền/lỗi/rỗng/bình thường. Lối vào `/admin` chỉ hiện trong Cài đặt khi `GET /api/data/me` trả `is_admin: true`.
+- **Góp ý người dùng & Nhật ký lỗi ứng dụng**:
+  - Bảng mới `noteim.feedback` và `noteim.app_errors` (đều có `GRANT` CRUD cho `noteim_app`), API `POST /api/feedback` và `POST /api/errors` (miễn kiểm phiên trong `proxy.ts`), bảng `FeedbackSheet` gắn vào mục Cài đặt.
+  - Tự động dọn `noteim.app_errors` cũ hơn 30 ngày trong cron hằng ngày `app/api/cron/audio-expiry/route.ts`.
+- **Bản nháp Điều khoản & Chính sách riêng tư 3 ngôn ngữ (`/terms`, `/privacy`)**:
+  - `components/legal/legal-doc.tsx`, `app/terms/page.tsx`, `app/privacy/page.tsx` (vi/en/ko), có dải cảnh báo nổi bật đầu trang: **"Bản nháp chờ duyệt"** (*chờ chủ sản phẩm và luật sư rà soát phê duyệt, chưa phải văn bản pháp lý chính thức*), liên kết trực tiếp từ `TermsGate` và Cài đặt.
+- **Hướng dẫn cài app cho iPhone**:
+  - `components/shell/pwa-manager.tsx`: phát hiện iOS Safari (khi chưa ở chế độ `standalone`) và hiện banner hướng dẫn thủ công: *"Trên iPhone: bấm nút Chia sẻ ở thanh dưới Safari, rồi chọn Thêm vào Màn hình chính."* (đủ vi/en/ko, đóng được).
+- **Ẩn trang giá/nâng cấp & dọn bề mặt cho tài khoản beta remote**:
+  - `components/upgrade/upgrade-screen.tsx`: tài khoản đăng nhập remote vào `/upgrade` thấy thông báo beta chưa mở thanh toán (không hiện giá/VietQR/Thẻ).
+  - `components/settings/plan-section.tsx`: ẩn nút dẫn sang `/upgrade` với tài khoản beta remote.
+- Cập nhật `.env.example`, `README.md`, `DECISIONS.md`.
+
+### 2. Kết quả cổng (số liệu thật)
+- `pnpm lint`: **Đạt** (0 lỗi, **0 cảnh báo**; Bốn điều cấm sạch).
+- `pnpm typecheck`: **Đạt** (0 lỗi).
+- `pnpm i18n:check`: **Đạt** (vi/en/ko cùng **1707 khóa**).
+- `pnpm db:test`: **Đạt** toàn bộ (8/8 migration dưới `noteim_app`, **29/29 bảng** trong `noteim` có đủ quyền `SELECT/INSERT/UPDATE/DELETE` cho `noteim_app`, mục 5f kiểm CRUD thật trên `beta_allowlist`, `feedback`, `app_errors` và dọn lỗi >30 ngày).
+- `pnpm build`: **Đạt** (`/admin`, `/terms`, `/privacy`, `/api/admin/allowlist`, `/api/admin/errors`, `/api/feedback`, `/api/errors` biên dịch sạch).
+- Playwright e2e (PGlite wire + `BETA_INVITE_ONLY=1` + `ADMIN_EMAILS=demo-b@noteim.app` + `AUTH_FAKE=1`, cả `phone` 390px và `desktop` 1280px):
+  - Mới `tests/e2e/p0-04.spec.ts`: **6/6 đạt** (3 phone + 3 desktop — kiểm bản nháp `/terms` & `/privacy`, banner hướng dẫn cài iPhone, grandfather miễn người cũ `demo@noteim.app`, chặn người chưa mời `uninvited@noteim.app`, người thường gọi admin nhận 403, admin thêm allowlist → người mới đăng nhập được, feedback/errors lưu DB & hiện ở admin, `/upgrade` ẩn thanh toán).
+  - Hồi quy `p0-03b.spec.ts` + `smoke.spec.ts`: **14 đạt, 2 bỏ qua đúng thiết kế (cử chỉ chạm trên desktop), 0 lỗi**.
+
+### 3. Migration (CHƯA áp lên prod)
+- **File**: `drizzle/0007_chubby_greymalkin.sql` (sinh bằng `pnpm db:generate`, không chứa `CREATE SCHEMA`).
+- **Nội dung**: Tạo 3 bảng `noteim.beta_allowlist`, `noteim.feedback`, `noteim.app_errors` + index + khối `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ... TO "noteim_app"`.
+- **Hoàn tác (nếu cần)**:
+  ```sql
+  DROP TABLE IF EXISTS "noteim"."app_errors";
+  DROP TABLE IF EXISTS "noteim"."feedback";
+  DROP TABLE IF EXISTS "noteim"."beta_allowlist";
+  DELETE FROM "noteim"."__drizzle_migrations" WHERE hash = '<hash của 0007_chubby_greymalkin.sql>';
+  ```
+
+### 4. CHƯA kiểm
+- **Môi trường prod thật (Vercel + Supabase + Google OAuth thật)**: Chưa bật `BETA_INVITE_ONLY=1` với Google OAuth thật trên Vercel; mới kiểm bằng `AUTH_FAKE=1` + PGlite wire.
+- **Thiết bị iPhone thật (iOS Safari)**: Banner hướng dẫn cài iPhone được kiểm bằng giả lập User-Agent iPhone trên Playwright; cần mở bằng Safari trên iPhone thật để xác nhận hiển thị gọn đẹp.
+- **Nội dung pháp lý chính thức**: `/terms` và `/privacy` hiện là **bản nháp chờ chủ sản phẩm và luật sư duyệt**.
+
+### 5. Việc Hoang cần tự thử trên điện thoại (Phase 0.4)
+1. **Kiểm hướng dẫn cài iPhone**: Mở bản preview bằng **iPhone Safari** → xác nhận thấy banner hướng dẫn *"bấm nút Chia sẻ ở thanh dưới Safari, rồi chọn Thêm vào Màn hình chính"* → làm theo để cài app, mở từ màn hình chính xác nhận banner tự ẩn.
+2. **Kiểm góp ý & bản nháp pháp lý**: Vào **Cài đặt** → bấm **Gửi góp ý** → gửi thử 1 góp ý; bấm mở **Điều khoản sử dụng (bản nháp)** và **Chính sách riêng tư (bản nháp)** → xác nhận hiện rõ khung **"Bản nháp chờ duyệt"**.
+3. **Kiểm trang `/admin` & cổng beta**: Đặt `ADMIN_EMAILS=<email Google của Hoang>` trên Vercel → vào Cài đặt thấy mục **Quản trị beta** → mở `/admin` thấy góp ý vừa gửi, thêm 1 email bạn bè vào danh sách mời → bật `BETA_INVITE_ONLY=1` → xác nhận tài khoản cũ của Hoang vẫn vào được (grandfather) và email ngoài danh sách bị chặn.
+
+---
+
+# BẢNG TỔNG KẾT TOÀN BỘ P0 (0.1 → 0.4)
+
+| Phase | Hạng mục | PR | Trạng thái | Ghi chú / Phần CHƯA kiểm |
+|---|---|---|---|---|
+| **0.1** | Hạn mức phút tháng VN (Free 180p / Pro 1200p) + đặt chỗ `FOR UPDATE` | #101 | **Xong (code + test giả lập)** | Chưa đo trên tải đồng thời Supabase pooler thật |
+| **0.1** | Đồng ý điều khoản (`terms_acceptances`), xóa tài khoản, `audit_log` | #101 | **Xong** | Đã merge; chờ áp migration `0004` nếu chưa áp |
+| **0.1** | Font tự host (`@fontsource`), sạch cảnh báo lint, log `token_count` Gemini | #101 | **Xong** | Chưa kiểm log `token_count` trên `GEMINI_API_KEY` thật |
+| **0.2** | Bản gọn thật (`text_clean` gộp lượt tóm tắt + validator xác định) | #102 | **Xong (code + test giả lập)** | **Chưa kiểm chất lượng câu gọn trên Gemini thật** |
+| **0.2** | Sơ đồ tư duy theo yêu cầu (JSON tree → Mermaid `flowchart LR`, cache, dàn ý dự phòng) | #102 | **Xong (code + test giả lập)** | **Chưa kiểm cây JSON trên Gemini thật** & thiết bị thật |
+| **0.3a** | Chia sẻ bằng liên kết thật (crypto ID, `scrypt`, 410, rate limit DB, DTO whitelist, OG trung tính, `noindex`, Web Share) | #103 | **Xong (code + test giả lập)** | Chưa kiểm thẻ OG trên Zalo/iMessage thật & Web Share trên iOS/Android thật |
+| **0.3b** | PWA (`manifest.ts`, icon PNG, `/sw.js` có build version không cache API/cookie, offline, huy hiệu "Chưa gửi", cảnh báo đăng xuất) | #104 | **Xong (code + Playwright offline)** | **Chưa kiểm trên điện thoại thật** (cài màn hình chính, mở khi chế độ máy bay) |
+| **0.4** | Beta mời riêng (`beta_allowlist`, `BETA_INVITE_ONLY` mặc định TẮT, grandfather), `/admin`, `feedback`, `app_errors` (dọn 30 ngày), hướng dẫn cài iPhone, ẩn `/upgrade` | #105 | **Xong (PR nháp, chờ duyệt)** | Chưa áp migration `0007`, chưa bật `BETA_INVITE_ONLY=1` trên Vercel thật |
+| **0.4** | Điều khoản sử dụng & Chính sách riêng tư 3 ngôn ngữ (`/terms`, `/privacy`) | #105 | **Một phần (Bản nháp)** | Đánh dấu rõ **"Bản nháp chờ duyệt"** — cần Hoang & luật sư duyệt trước khi công bố chính thức |
+| **Ngoài agent** | Xoay toàn bộ khóa đã lộ, đặt trần chi phí API hằng tháng, áp migration prod | — | **Chưa (việc của Hoang)** | Agent không tự xoay khóa và không tự áp migration prod |
+
+## Danh sách tổng hợp việc Hoang cần tự làm trước khi mở Beta
+
+1. **Bảo mật & chi phí (bắt buộc trước khi mời người ngoài)**:
+   - Xoay toàn bộ khóa đã lộ trước đây (Vercel, GitHub, ElevenLabs, Cloudflare/R2, Google OAuth secret, Gemini, Soniox, mật khẩu DB).
+   - Đặt trần chi phí (spending cap / budget alert) hằng tháng trên Google AI (Gemini), Soniox và Cloudflare R2.
+2. **Migration trên Supabase prod**: `0004`, `0005`, `0006` đã được Claude áp sau khi Hoang duyệt (09/12). `0007_chubby_greymalkin.sql` (Phase 0.4, có sẵn `GRANT` cho `noteim_app`) áp khi merge #105.
+   - Sau khi áp: `BETA_INVITE_ONLY` mặc định tắt nên không ai bị khóa; đặt `ADMIN_EMAILS=<email của Hoang>` trên Vercel trước khi dùng `/admin`.
+3. **Tự kiểm trên điện thoại thật (iPhone Safari & Android Chrome)**:
+   - Ghi 1 buổi thật 1–2 phút → kiểm Soniox + Gemini thật (bản gọn giữ đúng số liệu/tên riêng, sơ đồ tư duy vẽ mượt).
+   - Tạo link chia sẻ → dán vào Zalo/iMessage kiểm OG trung tính → mở bằng tab ẩn danh → thu hồi (410) & nhập sai mật khẩu 5 lần (429).
+   - Cài PWA lên màn hình chính (Android banner / iPhone Chia sẻ → Thêm vào Màn hình chính) → bật chế độ máy bay mở lại app.
+   - Bật `BETA_INVITE_ONLY=1` trên Vercel → kiểm tài khoản cũ vẫn vào được (grandfather), email lạ bị chặn, thêm email vào `/admin` thì vào được.
+4. **Pháp lý**:
+   - Duyệt (và nhờ luật sư rà soát nếu cần) nội dung bản nháp ở `/terms` và `/privacy` (3 ngôn ngữ), sau đó gỡ nhãn bản nháp và tăng `CURRENT_TERMS_VERSION` / `CURRENT_PRIVACY_VERSION` trong `lib/legal/versions.ts`.
