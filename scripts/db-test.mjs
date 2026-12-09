@@ -931,6 +931,61 @@ check(
   `Sai phân bổ tháng theo processing_started_at: tháng 11=${novUsed}s, tháng 12=${decUsed}s`,
 );
 
+/* ---------- 5h. P1.1: Geo-Voice Note (users.geo_tagging_enabled + sessions.geo_*) ---------- */
+
+console.log("== 5h. P1.1: Geo-Voice Note (geo_tagging_enabled + sessions.geo_*) ==");
+
+const geoCols = (
+  await db.query(
+    `select table_name, column_name, data_type, is_nullable, column_default
+     from information_schema.columns
+     where table_schema = 'noteim'
+       and ((table_name = 'users' and column_name = 'geo_tagging_enabled')
+         or (table_name = 'sessions' and column_name in ('geo_lat', 'geo_lng', 'geo_accuracy_m', 'geo_captured_at', 'geo_label')))`,
+  )
+).rows;
+check(
+  geoCols.some((c) => c.table_name === "users" && c.column_name === "geo_tagging_enabled" && String(c.column_default) === "false") &&
+    geoCols.some((c) => c.table_name === "sessions" && c.column_name === "geo_lat" && c.data_type === "double precision" && c.is_nullable === "YES") &&
+    geoCols.some((c) => c.table_name === "sessions" && c.column_name === "geo_lng" && c.data_type === "double precision" && c.is_nullable === "YES") &&
+    geoCols.some((c) => c.table_name === "sessions" && c.column_name === "geo_accuracy_m" && c.data_type === "real" && c.is_nullable === "YES") &&
+    geoCols.some((c) => c.table_name === "sessions" && c.column_name === "geo_captured_at" && c.is_nullable === "YES") &&
+    geoCols.some((c) => c.table_name === "sessions" && c.column_name === "geo_label" && c.is_nullable === "YES"),
+  "Đủ 6 cột P1.1: users.geo_tagging_enabled (mặc định false) và 5 cột sessions.geo_* (nullable, đúng kiểu)",
+  `Thiếu hoặc sai kiểu cột P1.1: ${JSON.stringify(geoCols)}`,
+);
+
+await db.query(
+  `insert into "noteim"."sessions" (
+     id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at,
+     geo_lat, geo_lng, geo_accuracy_m, geo_captured_at, geo_label
+   ) values (
+     'p1-geo-test', $1, $1, 'Buổi thử vị trí', 'meeting', 'ready', 60, now(),
+     10.77689, 106.70098, 12.5, now(), 'Quận 1, TP.HCM'
+   )`,
+  [USER_A],
+);
+const geoRow = (
+  await db.query('select geo_lat, geo_lng, geo_accuracy_m, geo_label from "noteim"."sessions" where id = $1', ["p1-geo-test"])
+).rows[0];
+await db.query(
+  'update "noteim"."sessions" set geo_lat = null, geo_lng = null, geo_accuracy_m = null, geo_captured_at = null, geo_label = null where id = $1',
+  ["p1-geo-test"],
+);
+const geoCleared = (
+  await db.query('select geo_lat, geo_lng, geo_label from "noteim"."sessions" where id = $1', ["p1-geo-test"])
+).rows[0];
+await db.query('delete from "noteim"."sessions" where id = $1', ["p1-geo-test"]);
+check(
+  Math.abs(Number(geoRow?.geo_lat) - 10.77689) < 1e-5 &&
+    geoRow?.geo_label === "Quận 1, TP.HCM" &&
+    geoCleared?.geo_lat === null &&
+    geoCleared?.geo_lng === null &&
+    geoCleared?.geo_label === null,
+  "Role noteim_app ghi, đọc và xóa sạch 5 cột geo_* trên noteim.sessions",
+  `CRUD geo_* thất bại: ${JSON.stringify({ geoRow, geoCleared })}`,
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -945,6 +1000,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 (processing_started_at, share_links privacy, ai_usage_events, quyền CRUD noteim_app trên 30/30 bảng) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 (Geo-Voice Note, quyền CRUD noteim_app trên 30/30 bảng) + tách dữ liệu A/B.",
 );
 process.exit(0);
