@@ -49,6 +49,11 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
         trial_recording: row.trialRecording,
         created_at: row.createdAt.toISOString(),
         processing_started_at: row.processingStartedAt ? row.processingStartedAt.toISOString() : null,
+        geo_lat: row.geoLat ?? null,
+        geo_lng: row.geoLng ?? null,
+        geo_accuracy_m: row.geoAccuracyM ?? null,
+        geo_captured_at: row.geoCapturedAt ? row.geoCapturedAt.toISOString() : null,
+        geo_label: row.geoLabel ?? null,
       },
       detail: detail[0]
         ? {

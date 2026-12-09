@@ -61,6 +61,7 @@ export function toUser(row: UserRow): User {
     consent_reminder: row.consentReminder,
     consent_announcement: row.consentAnnouncement ?? undefined,
     auto_filter_silence: row.autoFilterSilence,
+    geo_tagging_enabled: row.geoTaggingEnabled,
     onboarded_at: row.onboardedAt ? row.onboardedAt.toISOString() : undefined,
     default_speech_language: (row.defaultSpeechLanguage as Lang) ?? "vi",
     auto_detect_languages: row.autoDetectLanguages,
@@ -96,6 +97,7 @@ export const UPDATABLE_USER_FIELDS = [
   "consentReminder",
   "consentAnnouncement",
   "autoFilterSilence",
+  "geoTaggingEnabled",
   "defaultSpeechLanguage",
   "autoDetectLanguages",
   "defaultReportLanguage",
@@ -116,6 +118,7 @@ export async function updateMe(ctx: ServerContext, patch: Partial<Record<(typeof
   if ("consentReminder" in patch) set.consentReminder = Boolean(patch.consentReminder);
   if ("consentAnnouncement" in patch) set.consentAnnouncement = patch.consentAnnouncement ?? null;
   if ("autoFilterSilence" in patch) set.autoFilterSilence = Boolean(patch.autoFilterSilence);
+  if ("geoTaggingEnabled" in patch) set.geoTaggingEnabled = Boolean(patch.geoTaggingEnabled);
   if ("defaultSpeechLanguage" in patch) set.defaultSpeechLanguage = patch.defaultSpeechLanguage ?? "vi";
   if ("autoDetectLanguages" in patch) set.autoDetectLanguages = Boolean(patch.autoDetectLanguages);
   if ("defaultReportLanguage" in patch) set.defaultReportLanguage = patch.defaultReportLanguage ?? "vi";
@@ -125,6 +128,16 @@ export async function updateMe(ctx: ServerContext, patch: Partial<Record<(typeof
   set.updatedAt = new Date();
   if (Object.keys(set).length === 1) return; // chỉ updatedAt: không có gì sửa
   await db.update(users).set(set).where(eq(users.id, ctx.userId));
+  if ("geoTaggingEnabled" in patch) {
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "geo_setting_changed",
+      targetType: "user",
+      targetId: ctx.userId,
+      meta: { enabled: Boolean(patch.geoTaggingEnabled) },
+    });
+  }
 }
 
 /**

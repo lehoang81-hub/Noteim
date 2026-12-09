@@ -14,7 +14,7 @@ export function LegalDoc({ kind }: { kind: "terms" | "privacy" }) {
   const t = useTranslations("legal");
   const ts = useTranslations("shell");
   const version = kind === "terms" ? CURRENT_TERMS_VERSION : CURRENT_PRIVACY_VERSION;
-  const sections = kind === "terms" ? ["s1", "s2", "s3", "s4"] : ["p1", "p2", "p3", "p4"];
+  const sections = kind === "terms" ? ["s1", "s2", "s3", "s4"] : ["p1", "p2", "p3", "p4", "p5"];
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-2xl px-5 pb-16 pt-6">

@@ -30,6 +30,7 @@ import { useMicLevel } from "@/lib/audio/use-mic-level";
 import { MeetingRecorder } from "@/lib/audio/recorder";
 import { schedulePendingUpload } from "@/lib/audio/upload-manager";
 import { moveLiveTo } from "@/lib/audio/chunk-store";
+import { captureGeoOnce, savePendingGeo, type GeoStamp } from "@/lib/geo/capture";
 import { cn } from "@/lib/cn";
 import { data, useData } from "@/lib/data";
 import { useDebugFlags } from "@/lib/debug/flags";
@@ -190,6 +191,8 @@ export function RecordScreen() {
   const lastVoiceRef = useRef(0);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const autoEnded = useRef(false);
+  /** P1-01 Geo-Voice Note: tọa độ lấy 1 lần lúc bắt đầu ghi (chỉ khi công tắc bật). */
+  const geoRef = useRef<GeoStamp | null>(null);
   /* Gap Check (GC-03): sheet kết quả rà thiếu. seq tăng mỗi lần mở để remount
    * sạch (key), fromGate nhớ nguồn mở để đóng về đúng chỗ (cổng chốt hay nút). */
   const [gapCheck, setGapCheck] = useState<{ open: boolean; input: GapCheckInput | null; fromGate: boolean; seq: number }>({
@@ -271,6 +274,13 @@ export function RecordScreen() {
       },
       folderId: folderId ?? null,
     });
+    // P1-01 Geo-Voice Note: chỉ xin vị trí 1 lần khi công tắc bật, không chặn ghi
+    geoRef.current = null;
+    if (me.data?.geo_tagging_enabled === true) {
+      void captureGeoOnce(8000).then((stamp) => {
+        if (stamp) geoRef.current = stamp;
+      });
+    }
     keepScreenAwake();
     setGate(null);
     setMomentOn(true);
@@ -477,6 +487,7 @@ export function RecordScreen() {
       return;
     }
     const title = tLib("sessionAt", { time: clockTime(snapshot.startedAtClock ?? Date.now()) });
+    const geo = geoRef.current;
     setFolding(true); // khoảnh khắc "Kết thúc ghi": dải giọng gấp thành thẻ
     try {
       const [created] = await Promise.all([
@@ -504,6 +515,15 @@ export function RecordScreen() {
             : undefined,
           pending_ai_questions: snapshot.askAiQuestions.length ? snapshot.askAiQuestions : undefined,
           folder_id: snapshot.folderId ?? undefined,
+          ...(geo
+            ? {
+                geo_lat: geo.geo_lat,
+                geo_lng: geo.geo_lng,
+                geo_accuracy_m: geo.geo_accuracy_m,
+                geo_captured_at: geo.geo_captured_at,
+                geo_label: geo.geo_label ?? null,
+              }
+            : {}),
         }),
         new Promise((r) => window.setTimeout(r, reduce ? 220 : 900)),
       ]);
@@ -512,6 +532,8 @@ export function RecordScreen() {
       // khi tải lỗi/đóng tab, chỉ xóa khi complete thành công.
       await recorderRef.current?.stop();
       await moveLiveTo(created.id);
+      if (geo) savePendingGeo(created.id, geo);
+      geoRef.current = null;
       mic.stop();
       letScreenSleep();
       if (recorderRef.current) schedulePendingUpload(created.id);

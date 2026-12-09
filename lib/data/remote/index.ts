@@ -234,7 +234,16 @@ export const remoteSource: DataSource = {
         template_id: patch.template_id,
         participant_contact_ids: patch.participant_contact_ids,
         audio_expires_at: patch.audio_expires_at,
+        geo_lat: patch.geo_lat,
+        geo_lng: patch.geo_lng,
+        geo_accuracy_m: patch.geo_accuracy_m,
+        geo_captured_at: patch.geo_captured_at,
+        geo_label: patch.geo_label,
       });
+      notifyDataChanged();
+    },
+    clearGeo: async (id) => {
+      await apiSend(`/api/data/sessions/${encodeURIComponent(id)}/geo`, "DELETE");
       notifyDataChanged();
     },
     updateBullet: async (sessionId, bulletId, text) => {

@@ -10,6 +10,7 @@ import {
 } from "./chunk-store";
 import { clearUpload, setUpload } from "./upload-store";
 import { bumpVersion } from "@/lib/data/changes";
+import { flushPendingGeo } from "@/lib/geo/capture";
 
 /*
  * Điều phối tải băng lên R2 (C1-04 yêu cầu 2b/2c): trình duyệt PUT thẳng lên
@@ -185,6 +186,7 @@ export async function uploadSessionAudio(sessionId: string): Promise<void> {
       if (completeRes.ok) {
         // Chốt xong: bỏ nhãn Bản ghi thử phía máy chủ đã xong — báo màn hình
         // đang mở tải lại để nhãn biến mất mà không cần tải lại trang.
+        await flushPendingGeo(sessionId).catch(() => undefined);
         await removeEntry(key).catch(() => undefined);
         removeFromPending(sessionId);
         setUpload({ sessionId, percent: 100, status: "complete" });

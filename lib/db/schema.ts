@@ -43,6 +43,7 @@ import {
   jsonb,
   pgSchema,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -74,6 +75,8 @@ export const users = noteimSchema.table(
     consentReminder: boolean("consent_reminder").notNull().default(true),
     consentAnnouncement: text("consent_announcement"),
     autoFilterSilence: boolean("auto_filter_silence").notNull().default(false),
+    /** P1-01 Geo-Voice Note: đóng dấu vị trí 1 lần khi bắt đầu ghi âm (mặc định TẮT). */
+    geoTaggingEnabled: boolean("geo_tagging_enabled").notNull().default(false),
     defaultSpeechLanguage: text("default_speech_language").notNull().default("vi"),
     autoDetectLanguages: boolean("auto_detect_languages").notNull().default(true),
     defaultReportLanguage: text("default_report_language").notNull().default("vi"),
@@ -378,6 +381,12 @@ export const sessions = noteimSchema.table(
     headlineTag: jsonb("headline_tag"),
     openTaskCount: integer("open_task_count").notNull().default(0),
     isSample: boolean("is_sample").notNull().default(false),
+    /** P1-01 Geo-Voice Note: tọa độ lấy 1 lần lúc bắt đầu ghi âm (nullable, chỉ chủ buổi thấy). */
+    geoLat: doublePrecision("geo_lat"),
+    geoLng: doublePrecision("geo_lng"),
+    geoAccuracyM: real("geo_accuracy_m"),
+    geoCapturedAt: timestamp("geo_captured_at", { withTimezone: true }),
+    geoLabel: text("geo_label"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     /** Xóa mềm cho Hoàn tác (spec §4 PR 03/04 dùng); null là chưa xóa */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

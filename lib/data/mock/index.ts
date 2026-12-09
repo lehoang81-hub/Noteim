@@ -561,6 +561,17 @@ export const mockSource: DataSource = {
         assertOwnSession(fx.detail);
         Object.assign(fx.detail, patch);
       }),
+    clearGeo: (id) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(id);
+        assertOwnSession(fx.detail);
+        fx.detail.geo_lat = null;
+        fx.detail.geo_lng = null;
+        fx.detail.geo_accuracy_m = null;
+        fx.detail.geo_captured_at = null;
+        fx.detail.geo_label = null;
+      }),
     updateBullet: (sessionId, bulletId, text) =>
       write(async () => {
         await sessionsReady();
@@ -878,6 +889,11 @@ export const mockSource: DataSource = {
           size_bytes: draft.duration_sec * 3000,
           created_at: now,
           audio_expires_at: null,
+          geo_lat: draft.geo_lat ?? null,
+          geo_lng: draft.geo_lng ?? null,
+          geo_accuracy_m: draft.geo_accuracy_m ?? null,
+          geo_captured_at: draft.geo_captured_at ?? null,
+          geo_label: draft.geo_label ?? null,
           // Màn ghi âm hiện tại chưa thu tiếng thật (chờ PR 04): buổi tạo ra
           // đánh dấu để nơi liệt kê/chi tiết hiện nhãn "Bản ghi thử: chưa lưu
           // âm thanh", không nhầm với buổi có file âm thanh thật.
