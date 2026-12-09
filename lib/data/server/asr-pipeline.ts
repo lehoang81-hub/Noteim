@@ -28,6 +28,7 @@ import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { actionItems, sessionDetails, sessions, summaryVersions, transcriptSegments, users } from "@/lib/db/schema";
 import { fallbackPeaks, resampleMax, PEAK_COUNT, THUMB_COUNT } from "@/lib/data/mock/generate";
+import { recordAiUsageEvent } from "./ai-usage";
 import { ApiError } from "./context";
 import { validateCleanSegment } from "./clean-validator";
 import { reserveMonthlyQuota } from "./monthly-quota";
@@ -370,6 +371,16 @@ async function stepTranscribing(row: SessionRec, detail: DetailRec): Promise<voi
     return;
   }
   await saveTranscript(row, detail, segments);
+  const draft = detail.draft as { duration_sec?: number } | null;
+  const billedSec = Math.max(row.durationSec, Math.round(draft?.duration_sec ?? 0));
+  if (billedSec > 0) {
+    await recordAiUsageEvent({
+      provider: "soniox",
+      operation: "transcribe",
+      userId: row.userId,
+      audioSec: billedSec,
+    });
+  }
   await setStage(row, "summarizing", { asrTranscriptionId: null });
 }
 

@@ -1903,6 +1903,29 @@
     "forbiddenTitle": "Không có quyền truy cập",
     "forbiddenBody": "Chỉ tài khoản quản trị trong ADMIN_EMAILS mới xem được trang này.",
     "loadErrorTitle": "Chưa tải được dữ liệu quản trị",
-    "loadErrorBody": "Kiểm tra kết nối mạng hoặc cấu hình máy chủ rồi thử lại."
+    "loadErrorBody": "Kiểm tra kết nối mạng hoặc cấu hình máy chủ rồi thử lại.",
+    "tabCosts": "Chi phí AI",
+    "metricTodayCost": "Chi phí ước tính hôm nay",
+    "metricMonthCost": "Tổng ước tính 30 ngày",
+    "metricTodayErrors": "Số lỗi hôm nay",
+    "metricThresholdUsd": "Ngưỡng cảnh báo: ${threshold}",
+    "metricThresholdCount": "Ngưỡng cảnh báo: {threshold} lỗi",
+    "costEstimateNote": "Ước tính từ số token Gemini và số phút Soniox ghi nhận trên máy chủ, theo ngày giờ Việt Nam.",
+    "colDate": "Ngày",
+    "colGeminiTokens": "Token Gemini",
+    "colSonioxMin": "Phút Soniox",
+    "colCostUsd": "Ước tính (USD)",
+    "colErrors": "Lỗi",
+    "alertDailyCost": "Chi phí AI hôm nay (${value}) đã chạm hoặc vượt ngưỡng cảnh báo (${threshold}).",
+    "alertMonthlyCost": "Chi phí AI 30 ngày (${value}) đã chạm hoặc vượt ngưỡng cảnh báo (${threshold}).",
+    "alertDailyErrors": "Số lỗi hôm nay ({value}) đã chạm hoặc vượt ngưỡng cảnh báo ({threshold})."
+  },
+  "offline": {
+    "title": "Đang ngoại tuyến",
+    "body": "Không có kết nối mạng. Các bản ghi đã lưu trên máy vẫn an toàn và sẽ gửi lên khi có mạng trở lại.",
+    "backOnlineTitle": "Đã có kết nối mạng",
+    "backOnlineBody": "Bấm thử lại để mở lại Noteim và đồng bộ dữ liệu mới nhất.",
+    "pendingUploads": "{count} bản ghi chưa gửi đang chờ trên máy",
+    "retry": "Thử lại"
   }
 }

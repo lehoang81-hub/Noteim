@@ -20,6 +20,7 @@ import { z } from "zod";
 
 import type { Template } from "@/lib/data/types";
 
+import { recordAiUsageEvent } from "./ai-usage";
 import { ApiError } from "./context";
 import type { SonioxSegment } from "./soniox";
 
@@ -141,6 +142,13 @@ async function geminiGenerate(opts: { system: string; user: string; responseSche
     output: json?.usageMetadata?.candidatesTokenCount ?? null,
     total: json?.usageMetadata?.totalTokenCount ?? null,
   };
+  await recordAiUsageEvent({
+    provider: "gemini",
+    operation: "summarize",
+    model: geminiModel(),
+    inputTokens: tokenCount.input ?? 0,
+    outputTokens: tokenCount.output ?? 0,
+  });
   console.log(
     `[asr] gemini ok ${JSON.stringify({
       model: geminiModel(),

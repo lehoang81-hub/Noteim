@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 
 /*
- * Service Worker viết tay phục vụ qua route /sw.js với số phiên bản build (P0 Phase 0.3b).
+ * Service Worker viết tay phục vụ qua route /sw.js với số phiên bản build (P0 Phase 0.3b + P1 Phase 1.0 #5).
  *
  * Luật bảo mật cứng:
  * - TUYỆT ĐỐI không cache /api/data/*, /api/public/*, /api/* (mọi đường API).
+ * - TUYỆT ĐỐI không cache /p/*, /login, /join/* (liên kết công khai, trang đăng nhập, lời mời).
  * - TUYỆT ĐỐI không cache phản hồi có Set-Cookie, Authorization, Cache-Control: private/no-store.
- * - TUYỆT ĐỐI không cache HTML trang có phiên đăng nhập (chỉ cache tài nguyên tĩnh /_next/static/, /icons/, /fonts/).
- * - Có số phiên bản build (VERCEL_GIT_COMMIT_SHA / NEXT_PUBLIC_BUILD_ID) trong tên cache để dọn cache cũ khi cập nhật.
+ * - Pre-cache trang vỏ ứng dụng /offline (credentials: "omit") vào bộ đệm noteim-shell-<BUILD_VERSION>
+ *   để mở app mượt khi mất mạng; dọn toàn bộ cache cũ khi đổi phiên bản build.
  */
 
 const BUILD_VERSION = (
@@ -19,7 +20,10 @@ const BUILD_VERSION = (
 const SW_SOURCE = `/* Noteim Service Worker — build ${BUILD_VERSION} */
 const BUILD_VERSION = ${JSON.stringify(BUILD_VERSION)};
 const CACHE_NAME = "noteim-static-" + BUILD_VERSION;
+const SHELL_CACHE = "noteim-shell-" + BUILD_VERSION;
+const ACTIVE_CACHES = new Set([CACHE_NAME, SHELL_CACHE]);
 
+const SHELL_URLS = ["/offline", "/manifest.webmanifest", "/icon.svg", "/icons/icon-192.png"];
 const STATIC_PREFIXES = ["/_next/static/", "/icons/", "/fonts/"];
 const STATIC_EXACT = new Set(["/manifest.webmanifest", "/icon.svg"]);
 
@@ -70,8 +74,25 @@ const OFFLINE_HTML = \`<!doctype html>
 </body>
 </html>\`;
 
+async function precacheShell() {
+  const cache = await caches.open(SHELL_CACHE);
+  await Promise.all(
+    SHELL_URLS.map(async (url) => {
+      try {
+        const req = new Request(url, { credentials: "omit", cache: "reload" });
+        const res = await fetch(req);
+        if (res.ok && res.type === "basic" && !hasSensitiveHeaders(req, res)) {
+          await cache.put(url, res.clone());
+        }
+      } catch {
+        // Không chặn cài SW nếu một tài nguyên vỏ tạm thời lỗi
+      }
+    }),
+  );
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -81,7 +102,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith("noteim-") && k !== CACHE_NAME)
+            .filter((k) => k.startsWith("noteim-") && !ACTIVE_CACHES.has(k))
             .map((k) => caches.delete(k)),
         ),
       )
@@ -116,16 +137,18 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Điều hướng trang: luôn ưu tiên mạng, không lưu HTML đăng nhập vào cache;
-  // chỉ trả trang ngoại tuyến gọn khi mất mạng hoàn toàn.
+  // khi mất mạng trả trang vỏ /offline đã pre-cache theo mã build (fallback OFFLINE_HTML).
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(
-        () =>
-          new Response(OFFLINE_HTML, {
-            status: 503,
-            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
-          }),
-      ),
+      fetch(request).catch(async () => {
+        const shellCache = await caches.open(SHELL_CACHE);
+        const shellResponse = await shellCache.match("/offline");
+        if (shellResponse) return shellResponse;
+        return new Response(OFFLINE_HTML, {
+          status: 503,
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        });
+      }),
     );
   }
 });

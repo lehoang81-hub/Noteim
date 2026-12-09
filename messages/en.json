@@ -1903,6 +1903,29 @@
     "forbiddenTitle": "Access denied",
     "forbiddenBody": "Only admin accounts listed in ADMIN_EMAILS can view this page.",
     "loadErrorTitle": "Could not load admin data",
-    "loadErrorBody": "Check your connection or server configuration and try again."
+    "loadErrorBody": "Check your connection or server configuration and try again.",
+    "tabCosts": "AI costs",
+    "metricTodayCost": "Estimated cost today",
+    "metricMonthCost": "30-day estimated total",
+    "metricTodayErrors": "Errors today",
+    "metricThresholdUsd": "Alert threshold: ${threshold}",
+    "metricThresholdCount": "Alert threshold: {threshold, plural, one {# error} other {# errors}}",
+    "costEstimateNote": "Estimated from server-logged Gemini tokens and Soniox minutes, grouped by Vietnam date.",
+    "colDate": "Date",
+    "colGeminiTokens": "Gemini tokens",
+    "colSonioxMin": "Soniox min",
+    "colCostUsd": "Est. (USD)",
+    "colErrors": "Errors",
+    "alertDailyCost": "Daily AI cost (${value}) has reached or exceeded the alert threshold (${threshold}).",
+    "alertMonthlyCost": "30-day AI cost (${value}) has reached or exceeded the alert threshold (${threshold}).",
+    "alertDailyErrors": "Errors today ({value}) have reached or exceeded the alert threshold ({threshold})."
+  },
+  "offline": {
+    "title": "You are offline",
+    "body": "No internet connection. Recordings saved on this device are safe and will upload once you reconnect.",
+    "backOnlineTitle": "Back online",
+    "backOnlineBody": "Tap retry to reopen Noteim and sync your latest data.",
+    "pendingUploads": "{count, plural, one {# unsent recording waiting on this device} other {# unsent recordings waiting on this device}}",
+    "retry": "Retry"
   }
 }
