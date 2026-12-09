@@ -951,6 +951,48 @@ export const sessionOutputs = noteimSchema.table(
   ],
 );
 
+/**
+ * intents — ý định có cấu trúc trích xuất từ bản chữ buổi ghi (P1 Phase 1.3:
+ * expense, poi, incident). Lưu từng thẻ riêng để người dùng sửa, xác nhận hoặc
+ * bỏ độc lập và chuẩn bị cho webhook / deep link ở P1.4–1.5.
+ * Xóa buổi hoặc xóa tài khoản tự động dọn theo (ON DELETE CASCADE).
+ */
+export const intents = noteimSchema.table(
+  "intents",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(), // "expense" | "poi" | "incident"
+    data: jsonb("data").notNull(),
+    needsConfirmation: jsonb("needs_confirmation")
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    status: text("status").notNull().default("draft"), // "draft" | "confirmed" | "discarded"
+    sourceSegmentIds: text("source_segment_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    inputHash: text("input_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("intents_session_idx").on(table.sessionId),
+    index("intents_session_hash_idx").on(table.sessionId, table.inputHash),
+    index("intents_user_idx").on(table.userId),
+  ],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -970,3 +1012,4 @@ export type FeedbackRow = typeof feedback.$inferSelect;
 export type AppErrorRow = typeof appErrors.$inferSelect;
 export type AiUsageEventRow = typeof aiUsageEvents.$inferSelect;
 export type SessionOutputRow = typeof sessionOutputs.$inferSelect;
+export type IntentRow = typeof intents.$inferSelect;

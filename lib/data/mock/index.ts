@@ -616,6 +616,70 @@ export const mockSource: DataSource = {
         const fx = await findFixture(sessionId);
         assertOwnSession(fx.detail);
       }),
+    listIntents: (sessionId) =>
+      read(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        return {
+          intents: [],
+          limit: 3,
+          used_count: 0,
+          has_session_geo: fx.detail.geo_lat != null && fx.detail.geo_lng != null,
+        };
+      }),
+    detectIntents: (sessionId) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+        const now = new Date().toISOString();
+        const hasGeo = fx.detail.geo_lat != null && fx.detail.geo_lng != null;
+        return {
+          intents: [
+            {
+              id: `int-mock-${Date.now()}`,
+              session_id: sessionId,
+              type: "poi" as const,
+              data: { name: null, note: fx.detail.title, use_session_geo: hasGeo },
+              needs_confirmation: ["name"],
+              status: "draft" as const,
+              source_segment_ids: [],
+              input_hash: "mock-intent-hash",
+              created_at: now,
+              updated_at: now,
+            },
+          ],
+          cached: false,
+          limit: 3,
+          used_count: 1,
+          has_session_geo: hasGeo,
+        };
+      }),
+    updateIntent: (sessionId, intentId, patch) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+        const now = new Date().toISOString();
+        return {
+          id: intentId,
+          session_id: sessionId,
+          type: "poi" as const,
+          data: { name: (patch.data?.name as string | null) ?? null, note: null, use_session_geo: false },
+          needs_confirmation: [],
+          status: patch.status ?? "draft",
+          source_segment_ids: [],
+          input_hash: "mock-intent-hash",
+          created_at: now,
+          updated_at: now,
+        };
+      }),
+    deleteIntent: (sessionId) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+      }),
     updateBullet: (sessionId, bulletId, text) =>
       write(async () => {
         await sessionsReady();

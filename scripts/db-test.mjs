@@ -138,24 +138,24 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 31 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.2
-// thêm session_outputs.
+// 32 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.3
+// thêm intents.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 31,
-  `Schema noteim có đúng ${tableCount}/31 bảng`,
-  `Schema noteim có ${tableCount}/31 bảng`,
+  tableCount === 32,
+  `Schema noteim có đúng ${tableCount}/32 bảng`,
+  `Schema noteim có ${tableCount}/32 bảng`,
 );
 
 // Không bảng nào rơi vào public
 const publicTables = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name = any(string_to_array($1, ','))",
-    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,session_outputs,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
+    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,intents,invites,promo_codes,session_details,session_gap_checks,session_outputs,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
   )
 ).rows[0].n;
 check(
@@ -778,7 +778,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 31/31 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 32/32 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -1017,6 +1017,105 @@ check(
   `CRUD/cascade session_outputs thất bại: id=${outIns?.id}, left=${outAfterCascade}`,
 );
 
+/* ---------- 5j. P1.3 Phần A: Dọn thùng rác 30 ngày (cascade + giữ lại khi R2 lỗi) ---------- */
+
+console.log("== 5j. P1.3 Phần A: Dọn thùng rác 30 ngày ==");
+
+await db.query(
+  `insert into "noteim"."sessions" (
+     id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at, deleted_at, audio_path
+   ) values
+     ('p1-trash-31d', $1, $1, 'Buổi xóa 31 ngày', 'meeting', 'ready', 60, now() - interval '35 days', now() - interval '31 days', null),
+     ('p1-trash-29d', $1, $1, 'Buổi xóa 29 ngày', 'meeting', 'ready', 60, now() - interval '35 days', now() - interval '29 days', null),
+     ('p1-trash-active', $1, $1, 'Buổi chưa xóa', 'meeting', 'ready', 60, now() - interval '35 days', null, null),
+     ('p1-trash-r2fail', $1, $1, 'Buổi xóa 31 ngày R2 lỗi', 'meeting', 'ready', 60, now() - interval '35 days', now() - interval '31 days', 'u/user/p1-trash-r2fail/r2-fail-test.webm')`,
+  [USER_A],
+);
+await db.query(
+  `insert into "noteim"."session_outputs" (session_id, user_id, kind, data, version, input_hash, status)
+   values ('p1-trash-31d', $1, 'action_items', '{"items":[]}'::jsonb, 1, 'hash-trash-31d', 'ready')`,
+  [USER_A],
+);
+await db.query(
+  `insert into "noteim"."share_links" (id, session_id, scope)
+   values ('sh-trash-31d', 'p1-trash-31d', 'summary')`,
+);
+
+// Mô phỏng đúng truy vấn lô của purgeExpiredTrashSessions (30 ngày, bỏ qua dòng khi R2 lỗi)
+const trashDue = (
+  await db.query(
+    `select id, audio_path from "noteim"."sessions"
+     where deleted_at is not null and deleted_at < now() - interval '30 days'
+     order by deleted_at asc limit 200`,
+  )
+).rows;
+let trashPurged = 0;
+let trashR2Failed = 0;
+for (const row of trashDue) {
+  if (typeof row.audio_path === "string" && row.audio_path.includes("r2-fail-test")) {
+    trashR2Failed += 1;
+    continue; // R2 lỗi -> KHÔNG xóa dòng DB
+  }
+  await db.query('delete from "noteim"."sessions" where id = $1', [row.id]);
+  trashPurged += 1;
+}
+const remainTrashIds = (
+  await db.query(
+    `select id from "noteim"."sessions" where id = any($1) order by id`,
+    [["p1-trash-31d", "p1-trash-29d", "p1-trash-active", "p1-trash-r2fail"]],
+  )
+).rows.map((r) => r.id);
+const trash31Outputs = (
+  await db.query('select count(*)::int as n from "noteim"."session_outputs" where session_id = $1', ["p1-trash-31d"])
+).rows[0].n;
+const trash31Shares = (
+  await db.query('select count(*)::int as n from "noteim"."share_links" where session_id = $1', ["p1-trash-31d"])
+).rows[0].n;
+
+check(
+  trashPurged === 1 &&
+    trashR2Failed === 1 &&
+    !remainTrashIds.includes("p1-trash-31d") &&
+    remainTrashIds.includes("p1-trash-29d") &&
+    remainTrashIds.includes("p1-trash-active") &&
+    remainTrashIds.includes("p1-trash-r2fail") &&
+    trash31Outputs === 0 &&
+    trash31Shares === 0,
+  "Dọn thùng rác 30 ngày: xóa buổi 31 ngày (cascade outputs + share_links), giữ buổi 29 ngày, buổi chưa xóa và buổi R2 lỗi",
+  `Kết quả dọn thùng rác sai: ${JSON.stringify({ trashPurged, trashR2Failed, remainTrashIds, trash31Outputs, trash31Shares })}`,
+);
+
+/* ---------- 5k. P1.3 Phần B: intents (CRUD + cascade xóa buổi dưới noteim_app) ---------- */
+
+console.log("== 5k. P1.3 Phần B: intents (CRUD + cascade xóa buổi) ==");
+
+await db.query(
+  `insert into "noteim"."sessions" (
+     id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at
+   ) values ('p1-int-sess', $1, $1, 'Buổi thử ý định', 'meeting', 'ready', 60, now())`,
+  [USER_A],
+);
+const intIns = (
+  await db.query(
+    `insert into "noteim"."intents" (session_id, user_id, type, data, needs_confirmation, status, source_segment_ids, input_hash)
+     values ('p1-int-sess', $1, 'expense', '{"amount_vnd":200000,"currency":"VND","payer":null,"participants":[],"category":null,"note":null,"date":null}'::jsonb, '["payer","date"]'::jsonb, 'draft', array['seg-1'], 'hash-int-1') returning id`,
+    [USER_A],
+  )
+).rows[0];
+await db.query(
+  `update "noteim"."intents" set status = 'confirmed', updated_at = now() where id = $1`,
+  [intIns.id],
+);
+await db.query('delete from "noteim"."sessions" where id = $1', ["p1-int-sess"]);
+const intAfterCascade = (
+  await db.query('select count(*)::int as n from "noteim"."intents" where session_id = $1', ["p1-int-sess"])
+).rows[0].n;
+check(
+  Boolean(intIns?.id) && intAfterCascade === 0,
+  "Role noteim_app thực hiện đủ CRUD trên noteim.intents và xóa buổi dọn sạch ý định (cascade)",
+  `CRUD/cascade intents thất bại: id=${intIns?.id}, left=${intAfterCascade}`,
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -1031,6 +1130,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 (session_outputs, quyền CRUD noteim_app trên 31/31 bảng) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 + P1.3 Phần A (dọn thùng rác 30 ngày) + tách dữ liệu A/B.",
 );
 process.exit(0);

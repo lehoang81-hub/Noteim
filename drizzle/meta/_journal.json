@@ -78,6 +78,13 @@
       "when": 1796812751334,
       "tag": "0010_burly_the_order",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796845230963,
+      "tag": "0011_petite_eternity",
+      "breakpoints": true
     }
   ]
 }

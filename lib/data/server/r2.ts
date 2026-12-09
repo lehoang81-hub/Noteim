@@ -182,6 +182,9 @@ export async function deleteObjectSafe(key: string): Promise<void> {
  */
 export async function deleteObjectStrict(key: string): Promise<void> {
   if (requireMode() === "fake") {
+    if (key.includes("r2-fail-test")) {
+      throw new Error("r2_fake_delete_failed");
+    }
     fakeStore.delete(key);
     return;
   }

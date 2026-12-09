@@ -17,6 +17,7 @@ import { getDb } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
 import { pruneOldAppErrors } from "@/lib/data/server/beta";
 import { deleteObjectSafe, isAudioObjectKey, r2Mode } from "@/lib/data/server/r2";
+import { purgeExpiredTrashSessions } from "@/lib/data/server/trash-purge";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,6 +39,16 @@ export async function GET(request: Request): Promise<Response> {
       { error: "storage_not_configured", message: "Chưa cấu hình kho R2", prunedErrors },
       { status: 503 },
     );
+  }
+
+  // Dọn vĩnh viễn buổi đã xóa mềm quá TRASH_RETENTION_DAYS (mặc định 30 ngày — P1.3 A1)
+  // Lỗi ở bước dọn thùng rác không được chặn việc xóa âm thanh hết hạn phía dưới.
+  let trash: Awaited<ReturnType<typeof purgeExpiredTrashSessions>> | { error: string };
+  try {
+    trash = await purgeExpiredTrashSessions();
+  } catch (err) {
+    console.error("[cron/audio-expiry] dọn thùng rác lỗi", err instanceof Error ? err.message : err);
+    trash = { error: "trash_purge_failed" };
   }
 
   const db = getDb();
@@ -70,5 +81,5 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  return Response.json({ swept, failed, checked: due.length, prunedErrors });
+  return Response.json({ swept, failed, checked: due.length, prunedErrors, trash });
 }
