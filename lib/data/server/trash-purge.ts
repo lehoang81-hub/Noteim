@@ -33,6 +33,7 @@ export function trashRetentionDays(): number {
 export type TrashPurgeResult = {
   purged: number;
   r2Failed: number;
+  dbFailed: number;
   checked: number;
   retentionDays: number;
 };
@@ -58,6 +59,7 @@ export async function purgeExpiredTrashSessions(opts?: {
 
   let purged = 0;
   let r2Failed = 0;
+  let dbFailed = 0;
 
   for (const row of due) {
     if (row.audioPath !== null && isAudioObjectKey(row.audioPath)) {
@@ -68,11 +70,17 @@ export async function purgeExpiredTrashSessions(opts?: {
         continue; // Không xóa dòng DB khi tệp âm thanh R2 chưa xóa được
       }
     }
-    await db.delete(sessions).where(eq(sessions.id, row.id));
-    purged += 1;
+    try {
+      await db.delete(sessions).where(eq(sessions.id, row.id));
+      purged += 1;
+    } catch (err) {
+      // Một dòng lỗi (ví dụ khóa ngoại lạ) không được chặn cả lô và phần còn lại của cron.
+      dbFailed += 1;
+      console.error("[trash-purge] xóa dòng thất bại", row.id, err instanceof Error ? err.message : err);
+    }
   }
 
-  if (purged > 0 || r2Failed > 0) {
+  if (purged > 0 || r2Failed > 0 || dbFailed > 0) {
     await recordAuditLog({
       workspaceId: null,
       actorUserId: null,
@@ -82,11 +90,12 @@ export async function purgeExpiredTrashSessions(opts?: {
       meta: {
         purged,
         r2_failed: r2Failed,
+        db_failed: dbFailed,
         checked: due.length,
         retention_days: retentionDays,
       },
     });
   }
 
-  return { purged, r2Failed, checked: due.length, retentionDays };
+  return { purged, r2Failed, dbFailed, checked: due.length, retentionDays };
 }

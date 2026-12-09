@@ -42,7 +42,14 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   // Dọn vĩnh viễn buổi đã xóa mềm quá TRASH_RETENTION_DAYS (mặc định 30 ngày — P1.3 A1)
-  const trash = await purgeExpiredTrashSessions();
+  // Lỗi ở bước dọn thùng rác không được chặn việc xóa âm thanh hết hạn phía dưới.
+  let trash: Awaited<ReturnType<typeof purgeExpiredTrashSessions>> | { error: string };
+  try {
+    trash = await purgeExpiredTrashSessions();
+  } catch (err) {
+    console.error("[cron/audio-expiry] dọn thùng rác lỗi", err instanceof Error ? err.message : err);
+    trash = { error: "trash_purge_failed" };
+  }
 
   const db = getDb();
   const due = await db
