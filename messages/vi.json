@@ -940,7 +940,11 @@
     "resummarizeButton": "Tóm tắt lại",
     "resummarizeQuota": "Buổi này đã dùng hết 3 lượt tóm tắt lại của gói Free. Nâng gói Pro để không giới hạn.",
     "resummarizeError": "Chưa tóm tắt lại được, thử lại sau.",
-    "asrErrorMonthlyQuota": "Bạn đã dùng hết hạn mức phút tháng này. Bản ghi đã được lưu an toàn và có thể xử lý lại khi sang tháng mới."
+    "asrErrorMonthlyQuota": "Bạn đã dùng hết hạn mức phút tháng này. Bản ghi đã được lưu an toàn và có thể xử lý lại khi sang tháng mới.",
+    "geoOpenMap": "Mở bản đồ",
+    "geoRemove": "Xóa vị trí",
+    "geoRemoved": "Đã xóa vị trí khỏi buổi ghi âm",
+    "geoRemoveError": "Chưa xóa được vị trí, vui lòng thử lại"
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",
@@ -1454,7 +1458,9 @@
     "feedbackEntry": "Gửi góp ý",
     "termsEntry": "Điều khoản sử dụng (bản nháp)",
     "privacyEntry": "Chính sách riêng tư (bản nháp)",
-    "adminEntry": "Quản trị beta"
+    "adminEntry": "Quản trị beta",
+    "recordGeoTag": "Đóng dấu vị trí khi ghi âm",
+    "recordGeoTagHint": "Vị trí chỉ lấy một lần lúc bắt đầu ghi, không theo dõi liên tục. Mặc định tắt, không chia sẻ công khai và không gửi cho AI."
   },
   "upgrade": {
     "title": "Gói dịch vụ",
@@ -1862,7 +1868,9 @@
     "p3Title": "3. Lưu trữ và thời hạn",
     "p3Body": "Tệp âm thanh gốc được lưu riêng theo tài khoản và có thể tự động dọn sau thời hạn lưu trữ trong khi vẫn giữ bản chữ. Nhật ký lỗi kỹ thuật tự động xóa sau 30 ngày.",
     "p4Title": "4. Quyền của người dùng",
-    "p4Body": "Bạn có quyền xem, sửa, xuất dữ liệu hoặc xóa hoàn toàn tài khoản và toàn bộ buổi ghi liên quan ngay trong phần Cài đặt quyền riêng tư."
+    "p4Body": "Bạn có quyền xem, sửa, xuất dữ liệu hoặc xóa hoàn toàn tài khoản và toàn bộ buổi ghi liên quan ngay trong phần Cài đặt quyền riêng tư.",
+    "p5Title": "5. Dữ liệu vị trí (tùy chọn, mặc định tắt)",
+    "p5Body": "Vị trí địa lý là dữ liệu nhạy cảm. Tính năng đóng dấu vị trí khi ghi âm mặc định tắt và chỉ hoạt động khi bạn chủ động bật trong Cài đặt. Khi bật, ứng dụng chỉ lấy tọa độ một lần lúc bắt đầu ghi, không theo dõi liên tục. Tọa độ chỉ hiển thị cho chính bạn, không xuất hiện trên trang chia sẻ công khai, không gửi tới Gemini hay Soniox, và bạn có thể xóa khỏi từng buổi bất cứ lúc nào."
   },
   "feedback": {
     "title": "Gửi góp ý",

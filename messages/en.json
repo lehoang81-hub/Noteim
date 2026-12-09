@@ -847,7 +847,11 @@
     "resummarizeButton": "Summarize again",
     "resummarizeQuota": "This session used all 3 re-summaries of the Free plan. Upgrade to Pro for unlimited use.",
     "resummarizeError": "Could not summarize again, try again later.",
-    "asrErrorMonthlyQuota": "Monthly minute limit reached. Your recording is saved safely and can be processed next month."
+    "asrErrorMonthlyQuota": "Monthly minute limit reached. Your recording is saved safely and can be processed next month.",
+    "geoOpenMap": "Open map",
+    "geoRemove": "Remove location",
+    "geoRemoved": "Location removed from this session",
+    "geoRemoveError": "Could not remove location, please try again"
   },
   "transcript": {
     "searchLabel": "Search in transcript",
@@ -1454,7 +1458,9 @@
     "feedbackEntry": "Send feedback",
     "termsEntry": "Terms of Service (draft)",
     "privacyEntry": "Privacy Policy (draft)",
-    "adminEntry": "Beta admin"
+    "adminEntry": "Beta admin",
+    "recordGeoTag": "Tag location when recording",
+    "recordGeoTagHint": "Location is captured once when recording starts, never tracked continuously. Off by default, never shared publicly, and never sent to AI."
   },
   "upgrade": {
     "title": "Plans",
@@ -1862,7 +1868,9 @@
     "p3Title": "3. Storage and Retention",
     "p3Body": "Original audio is scoped to your account and may expire after the retention window while keeping text notes. Technical error logs are automatically pruned after 30 days.",
     "p4Title": "4. Your Rights",
-    "p4Body": "You can view, edit, export your data, or permanently delete your account and associated sessions at any time in Privacy settings."
+    "p4Body": "You can view, edit, export your data, or permanently delete your account and associated sessions at any time in Privacy settings.",
+    "p5Title": "5. Location data (optional, off by default)",
+    "p5Body": "Location is sensitive personal data. Location tagging is off by default and only runs if you explicitly turn it on in Settings. When enabled, the app captures coordinates once when recording starts and never tracks you continuously. Coordinates are visible only to you, never included in public share links, never sent to Gemini or Soniox, and can be deleted from any session at any time."
   },
   "feedback": {
     "title": "Send feedback",

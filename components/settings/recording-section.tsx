@@ -25,6 +25,7 @@ export function RecordingSection() {
   const [reminder, setReminder] = useState(true);
   const [announcement, setAnnouncement] = useState("");
   const [filterSilence, setFilterSilence] = useState(false);
+  const [geoTagging, setGeoTagging] = useState(false);
   const [speechLang, setSpeechLang] = useState<Lang>("vi");
   const [autoDetect, setAutoDetect] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -34,6 +35,7 @@ export function RecordingSection() {
     setReminder(me.data.consent_reminder);
     setAnnouncement(me.data.consent_announcement ?? "");
     setFilterSilence(me.data.auto_filter_silence ?? false);
+    setGeoTagging(me.data.geo_tagging_enabled ?? false);
     setSpeechLang(me.data.default_speech_language);
     setAutoDetect(me.data.auto_detect_languages);
   }
@@ -116,7 +118,32 @@ export function RecordingSection() {
         description={t("recordSilenceHint")}
       />
 
-      <Button variant="secondary" loading={saving} className="self-start" onClick={() => void patch({ consent_announcement: announcement, consent_reminder: reminder, auto_filter_silence: filterSilence }, t("savedProfile"))}>
+      <Switch
+        checked={geoTagging}
+        onCheckedChange={(v) => {
+          setGeoTagging(v);
+          void patch({ geo_tagging_enabled: v });
+        }}
+        label={t("recordGeoTag")}
+        description={t("recordGeoTagHint")}
+      />
+
+      <Button
+        variant="secondary"
+        loading={saving}
+        className="self-start"
+        onClick={() =>
+          void patch(
+            {
+              consent_announcement: announcement,
+              consent_reminder: reminder,
+              auto_filter_silence: filterSilence,
+              geo_tagging_enabled: geoTagging,
+            },
+            t("savedProfile"),
+          )
+        }
+      >
         {t("save")}
       </Button>
     </div>

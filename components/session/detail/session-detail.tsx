@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, Check, Ellipsis, FolderOpen, Pencil, Share2, ShieldCheck, Trash2, UserRoundPen, X } from "lucide-react";
+import { Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, Pencil, Share2, ShieldCheck, Trash2, UserRoundPen, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -17,6 +17,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { data, dataNow, DataError, useData, useIsRemoteSession, type ListeningPrefs, type ActionItem, type Lang, type SessionDetail, type SummaryVersion } from "@/lib/data";
 import { durationParts, intlLocale, shortDate } from "@/lib/format";
+import { externalMapUrl, formatGeoCoords } from "@/lib/geo/capture";
 import { cleanDurationOf, skipsFromMap } from "@/lib/listening/skips";
 import { templateName as localizedTemplateName, speakerLabel, asrErrorKey } from "@/lib/data/localize";
 import { useAudioUpload } from "@/lib/audio/upload-store";
@@ -468,6 +469,47 @@ function Loaded({
           {t("meta", { date: shortDate(detail.created_at, locale), duration: durationLabel, template: templateName })}
           {lastSent ? `, ${t("sentAt", { date: shortDate(lastSent.sent_at, locale) })}` : ""}
         </p>
+        {detail.geo_lat != null && detail.geo_lng != null ? (
+          <div
+            data-testid="session-geo-row"
+            className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-2"
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+              <MapPin aria-hidden={true} className="size-3.5 shrink-0 text-sen" strokeWidth={1.75} />
+              <span data-testid="session-geo-coords" className="tabular-nums">
+                {detail.geo_label || formatGeoCoords(detail.geo_lat, detail.geo_lng)}
+              </span>
+            </span>
+            <a
+              data-testid="session-geo-map-link"
+              href={externalMapUrl(detail.geo_lat, detail.geo_lng)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-8 items-center gap-1 font-medium text-sen underline-offset-2 hover:underline"
+            >
+              <span>{t("geoOpenMap")}</span>
+              <ExternalLink aria-hidden={true} className="size-3" strokeWidth={1.75} />
+            </a>
+            {!detail.is_sample ? (
+              <button
+                type="button"
+                data-testid="session-geo-delete"
+                onClick={async () => {
+                  try {
+                    await data.sessions.clearGeo(detail.id);
+                    toast.show({ tone: "success", message: t("geoRemoved") });
+                  } catch {
+                    toast.show({ tone: "error", message: t("geoRemoveError") });
+                  }
+                }}
+                className="inline-flex min-h-8 items-center gap-1 text-ink-3 underline-offset-2 hover:text-ink hover:underline"
+              >
+                <Trash2 aria-hidden={true} className="size-3" strokeWidth={1.75} />
+                <span>{t("geoRemove")}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {/* Huy hiệu "Mẫu" và dòng thiếu âm thanh (sau PR #87, hết nhầm buổi mẫu/
             buổi thử với buổi thật): đặt ngay dưới dòng meta của buổi. */}
         {detail.is_sample ? (
