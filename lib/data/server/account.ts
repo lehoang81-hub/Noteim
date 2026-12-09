@@ -9,7 +9,7 @@
 import { and, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { termsAcceptances, users } from "@/lib/db/schema";
+import { sessions, termsAcceptances, users } from "@/lib/db/schema";
 import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 import type { Lang, ListeningPrefs, Profession, Quota, User } from "../types";
 
@@ -22,6 +22,7 @@ import {
   roundMinutes,
   vnMonthWindow,
 } from "./monthly-quota";
+import { deleteObjectSafe, isAudioObjectKey } from "./r2";
 import { templatesOfProfession, ALL_TEMPLATES } from "./templates";
 
 type UserRow = typeof users.$inferSelect;
@@ -216,17 +217,53 @@ export async function acceptTerms(
   return getTermsStatus(ctx);
 }
 
-/** Xóa tài khoản và toàn bộ dữ liệu liên quan; ghi `audit_log` (`account_deleted`) trước khi xóa. */
-export async function deleteAccount(ctx: ServerContext): Promise<void> {
+/**
+ * Xóa tài khoản và toàn bộ dữ liệu liên quan (P1.0 M1):
+ * 1. Xóa toàn bộ tệp âm thanh trên R2 (`u/<userId>/...`) của mọi buổi thuộc người dùng.
+ * 2. Ghi `audit_log` (`account_deleted`) kèm số buổi & số tệp R2 đã xóa (giữ lại sau cascade với actor_user_id = null).
+ * 3. Xóa dòng `noteim.users` → Postgres CASCADE dọn toàn bộ bảng liên quan.
+ */
+export async function deleteAccount(ctx: ServerContext): Promise<{
+  deleted_sessions: number;
+  deleted_audio_objects: number;
+}> {
   const db = getDb();
   const me = await getMe(ctx);
+
+  const userSessions = await db
+    .select({ id: sessions.id, audioPath: sessions.audioPath })
+    .from(sessions)
+    .where(eq(sessions.userId, ctx.userId));
+
+  let deletedAudio = 0;
+  for (const row of userSessions) {
+    if (row.audioPath && isAudioObjectKey(row.audioPath)) {
+      try {
+        await deleteObjectSafe(row.audioPath);
+        deletedAudio += 1;
+      } catch {
+        // Không chặn xóa tài khoản nếu R2 đã mất đối tượng; vẫn tiếp tục dọn DB
+      }
+    }
+  }
+
   await recordAuditLog({
     workspaceId: ctx.workspaceId,
     actorUserId: ctx.userId,
     action: "account_deleted",
     targetType: "user",
     targetId: ctx.userId,
-    meta: { plan: me.plan },
+    meta: {
+      plan: me.plan,
+      deleted_sessions: userSessions.length,
+      deleted_audio_objects: deletedAudio,
+    },
   });
+
   await db.delete(users).where(eq(users.id, ctx.userId));
+
+  return {
+    deleted_sessions: userSessions.length,
+    deleted_audio_objects: deletedAudio,
+  };
 }

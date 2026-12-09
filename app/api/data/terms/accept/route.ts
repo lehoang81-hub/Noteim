@@ -29,7 +29,7 @@ function hashClientIp(request: Request): string | null {
 }
 
 export const POST = routeHandler(async (request: Request) => {
-  const ctx = await requireContext();
+  const ctx = await requireContext({ skipTermsCheck: true });
   let body: z.infer<typeof bodySchema>;
   try {
     const raw = await request.json().catch(() => ({}));

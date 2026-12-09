@@ -8,5 +8,10 @@ export const dynamic = "force-dynamic";
 export const GET = routeHandler(async () => {
   const ctx = await requireContext();
   const data = await exportAll(ctx);
-  return Response.json(data);
+  return Response.json(data, {
+    headers: {
+      "Content-Disposition": 'attachment; filename="noteim-export.json"',
+      "Cache-Control": "no-store",
+    },
+  });
 });

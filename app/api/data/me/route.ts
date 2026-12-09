@@ -52,7 +52,7 @@ const FIELD_MAP: Record<string, string> = {
 };
 
 export const GET = routeHandler(async () => {
-  const ctx = await requireContext();
+  const ctx = await requireContext({ skipTermsCheck: true });
   const [user, quota, terms] = await Promise.all([getMe(ctx), getQuota(ctx), getTermsStatus(ctx)]);
   return Response.json({ user, quota, terms, is_admin: isAdminEmail(ctx.email) });
 });
@@ -76,7 +76,7 @@ export const PATCH = routeHandler(async (request: Request) => {
 });
 
 export const DELETE = routeHandler(async () => {
-  const ctx = await requireContext();
-  await deleteAccount(ctx);
-  return Response.json({ ok: true });
+  const ctx = await requireContext({ skipTermsCheck: true });
+  const result = await deleteAccount(ctx);
+  return Response.json({ ok: true, ...result });
 });

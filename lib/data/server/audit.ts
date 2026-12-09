@@ -11,6 +11,7 @@ import { auditLog } from "@/lib/db/schema";
 
 export type AuditAction =
   | "terms_accepted"
+  | "account_exported"
   | "account_deleted"
   | "quota_exceeded"
   | "share_created"
