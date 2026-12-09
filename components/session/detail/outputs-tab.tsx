@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { data, DataError, useData, type SessionDetail } from "@/lib/data";
 import { shortDate } from "@/lib/format";
 import type { ActionItemsOutputData, OutputKind, SessionOutputRecord } from "@/lib/outputs/types";
+import { IntentsSection } from "./intents-section";
 
 function formatActionItemsAsText(
   items: ActionItemsOutputData["items"],
@@ -322,6 +323,8 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
           ))}
         </div>
       )}
+
+      <IntentsSection detail={detail} />
     </div>
   );
 }
