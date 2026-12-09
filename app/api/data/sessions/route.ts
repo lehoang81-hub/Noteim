@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
-import { geoFieldsShape } from "@/lib/data/server/geo-schema";
+import { geoFieldsShape, hasValidGeoPair } from "@/lib/data/server/geo-schema";
 import { createSession, listSessions } from "@/lib/data/server/sessions";
 import { Lang } from "@/lib/data/types";
 
@@ -40,22 +40,24 @@ const gapCheckSchema = z.object({
   }),
 });
 
-const draftSchema = z.object({
-  title: z.string().max(300).optional(),
-  template_id: z.string().min(1),
-  primary_language: Lang,
-  auto_detect_languages: z.boolean().optional(),
-  duration_sec: z.number().min(0).max(24 * 3600),
-  notes: z.array(z.object({ timestamp_sec: z.number(), text: z.string().max(2000) })).max(500),
-  bookmarks: z.array(z.object({ timestamp_sec: z.number(), tag: z.string().nullable(), note: z.string().max(2000).optional() })).max(500),
-  photos: z.array(z.object({ id: z.string(), timestamp_sec: z.number(), url: z.string().default("") })).max(50),
-  levels: z.array(z.number()).max(24 * 3600),
-  consent: z.object({ confirmed: z.boolean(), announced: z.boolean(), receipts: consentSchema.shape.receipts }).optional(),
-  folder_id: z.string().optional(),
-  gap_check: gapCheckSchema.nullable().optional(),
-  pending_ai_questions: z.array(z.string().max(1000)).max(50).optional(),
-  ...geoFieldsShape,
-});
+const draftSchema = z
+  .object({
+    title: z.string().max(300).optional(),
+    template_id: z.string().min(1),
+    primary_language: Lang,
+    auto_detect_languages: z.boolean().optional(),
+    duration_sec: z.number().min(0).max(24 * 3600),
+    notes: z.array(z.object({ timestamp_sec: z.number(), text: z.string().max(2000) })).max(500),
+    bookmarks: z.array(z.object({ timestamp_sec: z.number(), tag: z.string().nullable(), note: z.string().max(2000).optional() })).max(500),
+    photos: z.array(z.object({ id: z.string(), timestamp_sec: z.number(), url: z.string().default("") })).max(50),
+    levels: z.array(z.number()).max(24 * 3600),
+    consent: z.object({ confirmed: z.boolean(), announced: z.boolean(), receipts: consentSchema.shape.receipts }).optional(),
+    folder_id: z.string().optional(),
+    gap_check: gapCheckSchema.nullable().optional(),
+    pending_ai_questions: z.array(z.string().max(1000)).max(50).optional(),
+    ...geoFieldsShape,
+  })
+  .refine(hasValidGeoPair, { message: "geo_lat_lng_pair_required" });
 
 const postSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("recording"), draft: draftSchema }),

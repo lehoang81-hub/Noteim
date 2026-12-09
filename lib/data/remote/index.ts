@@ -246,6 +246,26 @@ export const remoteSource: DataSource = {
       await apiSend(`/api/data/sessions/${encodeURIComponent(id)}/geo`, "DELETE");
       notifyDataChanged();
     },
+    listOutputs: async (sessionId) =>
+      apiGet<import("@/lib/outputs/types").SessionOutputsListResult>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs`,
+      ),
+    createOutput: async (sessionId, kind) => {
+      const r = await apiSend<import("@/lib/outputs/types").CreateSessionOutputResult>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs`,
+        "POST",
+        { kind },
+      );
+      notifyDataChanged();
+      return r;
+    },
+    deleteOutput: async (sessionId, outputId) => {
+      await apiSend(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs/${encodeURIComponent(outputId)}`,
+        "DELETE",
+      );
+      notifyDataChanged();
+    },
     updateBullet: async (sessionId, bulletId, text) => {
       await postAction(sessionId, { type: "updateBullet", bulletId, text });
     },

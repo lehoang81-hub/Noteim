@@ -572,6 +572,50 @@ export const mockSource: DataSource = {
         fx.detail.geo_captured_at = null;
         fx.detail.geo_label = null;
       }),
+    listOutputs: (sessionId) =>
+      read(async () => {
+        await sessionsReady();
+        await findFixture(sessionId);
+        return { outputs: [], limit: 3, used_count: 0 };
+      }),
+    createOutput: (sessionId, kind) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+        const now = new Date().toISOString();
+        return {
+          output: {
+            id: `out-mock-${Date.now()}`,
+            session_id: sessionId,
+            kind,
+            data: {
+              items: fx.detail.action_items.slice(0, 3).map((a) => ({
+                task: a.task,
+                owner: null,
+                due_date: a.due_date ?? null,
+                source_segment_ids: [],
+                needs_confirmation: a.due_date ? (["owner"] as const) : (["owner", "due_date"] as const),
+              })).map((it) => ({ ...it, needs_confirmation: [...it.needs_confirmation] })),
+            },
+            version: 1,
+            input_hash: "mock-hash",
+            status: "ready" as const,
+            error_code: null,
+            created_at: now,
+            updated_at: now,
+          },
+          cached: false,
+          limit: 3,
+          used_count: 1,
+        };
+      }),
+    deleteOutput: (sessionId) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+      }),
     updateBullet: (sessionId, bulletId, text) =>
       write(async () => {
         await sessionsReady();

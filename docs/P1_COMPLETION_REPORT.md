@@ -182,3 +182,93 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
 4. Cấp quyền vị trí cho trình duyệt, ghi 1 buổi mới → mở chi tiết buổi xác nhận hiện tọa độ làm tròn 5 chữ số; bấm **"Mở bản đồ"** mở đúng điểm trên ứng dụng bản đồ; tạo link chia sẻ công khai và mở ẩn danh xác nhận **không lộ tọa độ**; quay lại chi tiết buổi bấm **"Xóa vị trí"** → dòng vị trí biến mất.
 5. Mở `/privacy` kiểm mục **5. Dữ liệu vị trí** trong cả 3 ngôn ngữ (vi/en/ko).
 
+
+---
+
+## Phase 1.2 — Vá nợ review P1.1 & Khung đầu ra có cấu trúc (`session_outputs` + `action_items`)
+
+- **Nhánh**: `p1/02-session-outputs`
+- **PR nháp**: #109 (`https://github.com/lehoang81-hub/Noteim/pull/109`)
+- **Ngày hoàn tất kiểm thử cục bộ**: 2026-12-09
+
+### 1. Làm được gì
+
+#### Phần A — Vá nợ từ review P1.1
+1. **A1 — Validate đủ cặp tọa độ (`geo_lat` & `geo_lng`)**: Thêm kiểm tra `.refine` (`hasValidGeoPair`) trong `lib/data/server/geo-schema.ts` và áp dụng cho cả `POST /api/data/sessions`, `PATCH /api/data/sessions/[id]`, và `PATCH /api/data/sessions/[id]/geo`: nếu gửi một trong hai giá trị mà thiếu giá trị còn lại thì trả `400`.
+2. **A2 — Xóa vị trí chờ gửi khi đăng xuất**: Thêm `clearAllPendingGeo()` trong `lib/geo/capture.ts` và gọi khi đăng xuất (`components/auth/sign-out-button.tsx`), xóa khóa `localStorage` `"noteim-geo-pending"`.
+3. **A3 — Xóa sạch 5 cột `geo_*` khi xóa mềm buổi**: Cập nhật `removeSession` (`lib/data/server/sessions.ts`) để đặt `geoLat/geoLng/geoAccuracyM/geoCapturedAt/geoLabel = null` ngay lúc xóa mềm buổi. Đã rà soát toàn bộ `app/api/cron/` và xác nhận hiện chưa có job xóa hẳn buổi đã xóa mềm (không tự ý thêm retention mới, ghi rõ ở mục **Quyết định cần Hoang** bên dưới).
+4. **A4 — Test hồi quy A1–A3**: Bổ sung kịch bản kiểm tra A1–A3 vào `tests/e2e/p1-01.spec.ts`.
+
+#### Phần B — Khung đầu ra có cấu trúc (`session_outputs`)
+1. **B1 — Bảng `noteim.session_outputs` & migration `0010_burly_the_order.sql`**:
+   - Cột: `id` (`uuid`, PK), `session_id` (FK `noteim.sessions.id` `ON DELETE CASCADE`), `user_id` (FK `noteim.users.id` `ON DELETE CASCADE`), `kind` (`text`), `data` (`jsonb`), `version` (`integer`), `input_hash` (`text`), `status` (`text`: `pending|ready|failed`), `error_code` (`text`, nullable), `created_at`, `updated_at`.
+   - Index `(session_id, kind)`.
+   - Có `GRANT SELECT, INSERT, UPDATE, DELETE` cho role `noteim_app` (bọc kiểm tra tồn tại role tương thích PGlite & Supabase). Kiểm tra CRUD + cascade xóa buổi trong `scripts/db-test.mjs` mục `5i` (31/31 bảng đủ quyền).
+2. **B2 — API chỉ dành cho chủ buổi (`401`/`403`/`404` có test)**:
+   - `GET /api/data/sessions/[id]/outputs`: liệt kê đầu ra của buổi kèm `used_count` và `limit` theo gói.
+   - `POST /api/data/sessions/[id]/outputs` (body `{ kind }`): tạo theo yêu cầu, cache theo `input_hash = sha256(bản chữ hiện tại + kind + version)`: nếu đã có bản `ready` cùng hash thì trả lại ngay (`cached: true`), không gọi Gemini và không trừ lượt. Hạn mức đọc từ `PLAN_LIMITS.outputsPerSession` trong `lib/data/server/monthly-quota.ts` (Free: `3` lượt/buổi, Pro: không giới hạn); vượt hạn mức trả `429 OUTPUT_QUOTA_EXCEEDED`.
+   - `DELETE /api/data/sessions/[id]/outputs/[outputId]`: xóa đầu ra thuộc chính chủ, kiểm tra UUID hợp lệ (`404` khi không tồn tại).
+3. **B3 — Kind đầu tiên `"action_items"` & registry mở rộng**:
+   - Schema Zod trong `lib/outputs/types.ts`: `{ items: [{ task, owner|null, due_date|null (YYYY-MM-DD), source_segment_ids[], needs_confirmation[] }] }`.
+   - Registry `OUTPUT_REGISTRY` trong `lib/data/server/outputs-ai.ts` ánh xạ `kind -> { version, schema, responseSchema, systemPrompt, generate }` giúp thêm kind mới ở các phase sau dễ dàng.
+4. **B4 — AI Gemini JSON mode + Validator xác định**:
+   - Dùng lại `geminiJsonCall` trong `lib/data/server/gemini.ts` (`temperature: 0.1`, JSON mode, tự ghi `ai_usage_events`).
+   - Chỉ gửi các đoạn bản chữ (`[id] speaker_id: text`) — KHÔNG gửi vị trí, tiêu đề buổi hay thông tin cá nhân khác cho Gemini.
+   - Thử lại tối đa 1 lần khi Gemini lỗi hoặc JSON/Zod hỏng; nếu vẫn lỗi thì lưu `status = "failed"` kèm `error_code`, không làm hỏng buổi và không trừ lượt thành công.
+   - Validator xác định (`validateActionItemsOutput`): kiểm tra `owner` và số liệu có xuất hiện trong bản chữ gốc hay không, kiểm tra `due_date` đúng `YYYY-MM-DD`, lọc `source_segment_ids` chỉ giữ ID có thật; mọi trường thiếu hoặc không có căn cứ đều đặt `null` và đưa vào `needs_confirmation`.
+5. **B5 — Giao diện tab "Đầu ra" (`vi`/`en`/`ko`)**:
+   - Thêm tab **"Đầu ra"** (`components/session/detail/outputs-tab.tsx`) vào `session-detail.tsx`.
+   - Có nút **"Tạo danh sách việc cần làm"**, hiển thị số lượt đã dùng theo gói, trạng thái đang tạo / rỗng / lỗi / thử lại, nút **Sao chép** và **Xóa**, hiển thị nhãn **"Cần xác nhận"** cho trường `null` và cảnh báo khi số liệu cần xác nhận. Ẩn hoàn toàn các kind chưa làm (không có nút chết). Đủ chuỗi `vi`/`en`/`ko` (có ICU plural tiếng Anh).
+6. **B6 — Quyền riêng tư & audit**:
+   - Trang chia sẻ công khai (`/api/public/share/[shareId]`) KHÔNG trả `outputs` (DTO danh sách trắng giữ nguyên).
+   - Export JSON chính chủ (`GET /api/data/export`) CÓ danh sách `outputs` của từng buổi.
+   - Xóa buổi hoặc xóa tài khoản tự động xóa `session_outputs` theo `ON DELETE CASCADE`.
+   - Ghi `audit_log` cho `output_created` và `output_deleted`.
+
+### 2. Quyết định khác kế hoạch
+
+- Không có sai lệch về phạm vi hay dữ liệu. Riêng hạn mức gói Free đặt tại `PLAN_LIMITS.outputsPerSession = 3` lượt tạo mới mỗi buổi (Pro = không giới hạn), tương đồng với `mindmapPerSession = 3` từ P0.2, tập trung tại một chỗ trong `lib/data/server/monthly-quota.ts` để dễ điều chỉnh sau này.
+
+### 3. Kết quả cổng kiểm thử (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| `pnpm lint` | **Đạt** | `eslint` 0 lỗi 0 cảnh báo; `scripts/check-rules.mjs` ("Bốn điều cấm: sạch") |
+| `pnpm typecheck` | **Đạt** | `tsc --noEmit` 0 lỗi |
+| `pnpm i18n:check` | **Đạt** | Đủ 3 ngôn ngữ `vi`/`en`/`ko`, khớp khóa 100% |
+| `pnpm db:test` | **Đạt** | 11/11 migration sạch dưới role `noteim_app` (kể cả `0010_burly_the_order.sql`), 31/31 bảng đủ quyền CRUD, mục `5i` (`session_outputs` CRUD + cascade xóa buổi) đạt |
+| `pnpm build` | **Đạt** | `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote next build` thành công, có đủ route `/api/data/sessions/[id]/outputs` và `/api/data/sessions/[id]/outputs/[outputId]` |
+| Playwright E2E (`phone` 390px + `desktop` 1280px, `GEMINI_FAKE=1`) | **32 đạt / 2 bỏ qua / 0 lỗi** | Chạy `p1-02.spec.ts` (**4/4 đạt**), `p1-01.spec.ts` (**8/8 đạt**, gồm vá nợ A1–A3), `p1-00.spec.ts` (**8/8 đạt**), `p0-03a.spec.ts` (**4/4 đạt**), `smoke.spec.ts` (**8 đạt / 2 bỏ qua cử chỉ điện thoại trên desktop**) |
+
+### 4. Migration (CHƯA áp lên prod)
+
+- **File**: `drizzle/0010_burly_the_order.sql` (sinh bằng `drizzle-kit generate`, có `GRANT SELECT, INSERT, UPDATE, DELETE` cho `"noteim_app"`).
+- **Tóm tắt**: Tạo bảng `noteim.session_outputs` (`id`, `session_id`, `user_id`, `kind`, `data`, `version`, `input_hash`, `status`, `error_code`, `created_at`, `updated_at`), 2 khóa ngoại `ON DELETE CASCADE` tới `noteim.sessions` và `noteim.users`, index `session_outputs_session_kind_idx` trên `(session_id, kind)`, và cấp quyền CRUD cho `noteim_app`.
+- **Rủi ro**: Thấp — hoàn toàn cộng thêm (additive), không chạm bảng/cột cũ.
+- **SQL hoàn tác (Rollback)**:
+  ```sql
+  DROP INDEX IF EXISTS "noteim"."session_outputs_session_kind_idx";
+  DROP TABLE IF EXISTS "noteim"."session_outputs";
+  ```
+
+### 5. CHƯA kiểm
+
+- **Gemini API thật**: Toàn bộ kiểm thử E2E chạy với `GEMINI_FAKE=1`; chưa gọi Gemini API thật trên môi trường thật.
+- **Chất lượng trích việc trên bản chữ tiếng Việt/Anh/Hàn thật**: Chưa đo độ chính xác thực tế của prompt `action_items` trên bản ghi hội thoại dài, nhiều người nói, nói lấp lửng ngày hẹn hoặc nhiều con số.
+- **Vercel & Supabase prod thật**: Chưa áp migration `0010_burly_the_order.sql` lên Supabase prod.
+
+### 6. Quyết định cần Hoang
+
+- **Thời hạn dọn hẳn buổi đã xóa mềm (`deleted_at IS NOT NULL`)**: Qua rà soát `app/api/cron/` ở phần A3, hiện tại **chưa có cron job nào xóa hẳn** các buổi đã xóa mềm. Khi người dùng xóa buổi, hệ thống đã xóa file âm thanh trên R2 và (từ P1.2) xóa sạch 5 cột `geo_*`, nhưng **tiêu đề, bản chữ (`transcript_segments`), tóm tắt (`session_details`) và đầu ra (`session_outputs`) vẫn được giữ vô thời hạn** trong DB với `deleted_at IS NOT NULL`.
+  - **Đề xuất**: Chốt thời hạn lưu giữ thùng rác (ví dụ **30 ngày** sau `deleted_at`) rồi bổ sung cron dọn hẳn (`DELETE FROM noteim.sessions WHERE deleted_at < now() - interval '30 days'`, cascade dọn toàn bộ dữ liệu con) ở phase tiếp theo sau khi Hoang xác nhận thời hạn mong muốn (7 / 30 / 90 ngày).
+
+### 7. Danh sách việc Hoang cần tự thử trên điện thoại (sau khi merge & áp migration)
+
+1. Mở một buổi ghi âm thật của bạn có bản chữ, chuyển sang tab **"Đầu ra"**.
+2. Bấm **"Tạo danh sách việc cần làm"** → kiểm tra danh sách việc trích ra bằng Gemini thật:
+   - Việc nào không nói rõ người phụ trách hoặc ngày cụ thể có hiện đúng nhãn **"Cần xác nhận"** thay vì tự đoán hay không.
+   - Kiểm tra bố cục trên màn hình điện thoại (không bị tràn ngang, dễ đọc).
+3. Bấm **"Tạo danh sách việc cần làm"** thêm một lần nữa ngay lập tức (không sửa bản chữ) → xác nhận trả lại kết quả cũ ngay (toast báo dùng lại kết quả đã lưu) và **không tăng** số lượt đã dùng.
+4. Bấm **"Sao chép"** và dán thử vào Zalo/Notes xem định dạng gọn gàng chưa.
+5. Tạo link chia sẻ công khai của buổi đó và mở ở trình duyệt ẩn danh → xác nhận **không lộ** tab/nội dung Đầu ra.
+6. Quay lại chi tiết buổi, bấm biểu tượng thùng rác để xóa đầu ra → xác nhận xóa sạch và hiện lại trạng thái rỗng.

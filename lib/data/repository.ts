@@ -120,6 +120,13 @@ export interface SessionRepository {
   ): Promise<void>;
   /** P1-01: xóa sạch cả 5 cột vị trí của buổi (chỉ chủ buổi). */
   clearGeo(id: string): Promise<void>;
+  /** P1-02: khung đầu ra có cấu trúc (session_outputs). */
+  listOutputs(sessionId: string): Promise<import("@/lib/outputs/types").SessionOutputsListResult>;
+  createOutput(
+    sessionId: string,
+    kind: import("@/lib/outputs/types").OutputKind,
+  ): Promise<import("@/lib/outputs/types").CreateSessionOutputResult>;
+  deleteOutput(sessionId: string, outputId: string): Promise<void>;
   updateBullet(sessionId: string, bulletId: string, text: string): Promise<void>;
   /** Sửa lời một đoạn bản ghi: lưu và đánh dấu edited (M3-01). M8-01 thêm
    * field: "text" là câu Nguyên văn (bản dịch của đoạn lỗi thời), "text_clean"
@@ -135,7 +142,7 @@ export interface SessionRepository {
   reassignSegments(sessionId: string, segmentIds: string[], speakerId: string): Promise<void>;
   /** C1-09 mục 4: tóm tắt lại trên bản lời hiện tại (đã sửa, đúng người nói),
    * theo luồng asr_stage sẵn có. Free tối đa 3 lần mỗi buổi, chặn TRƯỚC khi
-   * gọi AI, lỗi không trừ lượt: vượt hạn mức ném DataError quota_exceeded. */
+   * gọi AI; mỗi lần gọi AI (kể cả lỗi) đều tính lượt: vượt hạn mức ném DataError quota_exceeded. */
   resummarize(id: string): Promise<void>;
   /** Chép một dòng vào ghi chú nhanh của buổi đã lưu (GC-04, đặc tả v1.1
    * §4.5): ghi chú gắn vào ý có mốc gần nhất để hiện trong Tóm tắt. */

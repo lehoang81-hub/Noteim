@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { countPendingUploads } from "@/lib/audio/upload-manager";
 import { getFlags } from "@/lib/debug/flags";
+import { clearAllPendingGeo } from "@/lib/geo/capture";
 
 /*
- * Nút Đăng xuất kèm cảnh báo nếu còn bản ghi chưa gửi lên máy chủ (P0 Phase 0.3b).
- * - Khi không có bản ghi chờ tải lên: gọi onSignOut ngay như bình thường.
+ * Nút Đăng xuất kèm cảnh báo nếu còn bản ghi chưa gửi lên máy chủ (P0 Phase 0.3b + P1.2 A2).
+ * - Khi không có bản ghi chờ tải lên: dọn sạch dấu vị trí chờ gửi rồi gọi onSignOut ngay.
  * - Khi còn bản ghi chưa gửi (IndexedDB hoặc hàng đợi chờ tải): mở hộp thoại
  *   cảnh báo rõ số lượng và cho phép người dùng ở lại hoặc vẫn đăng xuất.
  */
@@ -34,6 +35,7 @@ export function SignOutButton({
       setConfirmOpen(true);
       return;
     }
+    clearAllPendingGeo();
     void onSignOut();
   }
 
@@ -51,6 +53,7 @@ export function SignOutButton({
         confirmLabel={t("signOutUnsentConfirm")}
         onConfirm={() => {
           setConfirmOpen(false);
+          clearAllPendingGeo();
           void onSignOut();
         }}
       >

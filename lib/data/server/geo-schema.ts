@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 /**
- * Zod validation cho 5 cột vị trí buổi ghi âm (P1 Phase 1.1 — Geo-Voice Note):
+ * Zod validation cho 5 cột vị trí buổi ghi âm (P1 Phase 1.1 + vá nợ A1):
  * - geo_lat: -90..90
  * - geo_lng: -180..180
+ * - Nếu gửi geo_lat hoặc geo_lng (giá trị số) thì BẮT BUỘC phải có cả hai.
  * - geo_accuracy_m: >= 0
- * - geo_captured_at: chuỗi ISO 8601 hợp lệ (có múi giờ / Z)
+ * - geo_captured_at: chuỗi ISO 8601 hợp lệ
  * - geo_label: tối đa 120 ký tự
  */
 export const geoFieldsShape = {
@@ -20,5 +21,15 @@ export const geoFieldsShape = {
   geo_label: z.string().max(120).nullable().optional(),
 };
 
-export const geoPatchSchema = z.object(geoFieldsShape).strict();
+export function hasValidGeoPair(v: { geo_lat?: number | null; geo_lng?: number | null }): boolean {
+  const hasLat = typeof v.geo_lat === "number";
+  const hasLng = typeof v.geo_lng === "number";
+  return hasLat === hasLng;
+}
+
+export const geoPatchSchema = z
+  .object(geoFieldsShape)
+  .strict()
+  .refine(hasValidGeoPair, { message: "geo_lat_lng_pair_required" });
+
 export type GeoPatch = z.infer<typeof geoPatchSchema>;

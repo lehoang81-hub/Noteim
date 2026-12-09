@@ -675,10 +675,20 @@ export async function removeSession(ctx: ServerContext, id: string): Promise<voi
   if (isAudioObjectKey(row.audioPath)) {
     await deleteObjectSafe(row.audioPath as string);
   }
-  // Xóa mềm: còn "Hoàn tác" (M4-01)
+  // Xóa mềm: còn "Hoàn tác" (M4-01), nhưng xóa ngay 5 cột vị trí nhạy cảm (P1.2 A3)
   await db
     .update(sessions)
-    .set({ deletedAt: new Date(), audioPath: null, audioExpiresAt: null, sizeBytes: 0 })
+    .set({
+      deletedAt: new Date(),
+      audioPath: null,
+      audioExpiresAt: null,
+      sizeBytes: 0,
+      geoLat: null,
+      geoLng: null,
+      geoAccuracyM: null,
+      geoCapturedAt: null,
+      geoLabel: null,
+    })
     .where(and(eq(sessions.id, id), eq(sessions.userId, ctx.userId)));
 }
 

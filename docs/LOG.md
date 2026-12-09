@@ -703,3 +703,15 @@ Chỉ sửa tài liệu: thêm 4 mục vào "Backlog mở rộng" của `docs/06
 - **Không merge, chưa áp migration prod, không tự làm Phase 1.2** — dừng chờ duyệt.
 
 
+
+## 2026-12-09, Antigravity, P1 Phase 1.2 — Vá nợ P1.1 & Khung đầu ra có cấu trúc (PR #109, nhánh p1/02-session-outputs)
+
+- **Phần A (vá nợ review P1.1)**: Bắt buộc đủ cặp `geo_lat`/`geo_lng` (`.refine` trong `lib/data/server/geo-schema.ts`, áp dụng ở POST/PATCH sessions & PATCH `/geo`); đăng xuất gọi `clearAllPendingGeo()` xóa `localStorage["noteim-geo-pending"]`; xóa mềm buổi (`removeSession`) xóa sạch 5 cột `geo_*`; bổ sung test hồi quy A1–A3 vào `tests/e2e/p1-01.spec.ts`. Đã kiểm `app/api/cron/` xác nhận chưa có job xóa hẳn buổi xóa mềm và ghi rõ đề xuất thời hạn 30 ngày trong `docs/P1_COMPLETION_REPORT.md` mục "Quyết định cần Hoang".
+- **Phần B (session_outputs + action_items)**:
+  - Migration `drizzle/0010_burly_the_order.sql` (CHƯA áp prod): bảng `noteim.session_outputs` (`id`, `session_id` FK cascade, `user_id` FK cascade, `kind`, `data` jsonb, `version`, `input_hash`, `status`, `error_code`, `created_at`, `updated_at`), index `(session_id, kind)` và `GRANT SELECT, INSERT, UPDATE, DELETE` cho `noteim_app`. Kiểm qua `scripts/db-test.mjs` mục `5i` (31/31 bảng).
+  - API chủ buổi (`401`/`403`/`404`): `GET/POST /api/data/sessions/[id]/outputs`, `DELETE /api/data/sessions/[id]/outputs/[outputId]`. Cache theo `input_hash = sha256(bản chữ + kind + version)`; hạn mức theo gói từ `PLAN_LIMITS.outputsPerSession` (Free: `3`/buổi, Pro: không giới hạn, vượt trả `429 OUTPUT_QUOTA_EXCEEDED`); ghi `audit_log` (`output_created`, `output_deleted`).
+  - AI & Validator (`lib/data/server/outputs-ai.ts`): registry mở rộng theo `kind`; gọi Gemini JSON mode (`geminiJsonCall`, `temperature: 0.1`, ghi `ai_usage_events`, chỉ gửi bản chữ, không gửi vị trí/tiêu đề), thử lại 1 lần khi lỗi/JSON hỏng rồi lưu `status = "failed"` + `error_code` (không làm hỏng buổi); validator xác định kiểm tra `owner`, `due_date` (`YYYY-MM-DD`), số liệu và `source_segment_ids`, thiếu/sai đặt `null` và đưa vào `needs_confirmation`.
+  - UI & Quyền riêng tư: Tab **"Đầu ra"** (`components/session/detail/outputs-tab.tsx`) trong `session-detail.tsx` đủ `vi`/`en`/`ko`, nút Tạo/Sao chép/Xóa/Thử lại, nhãn **"Cần xác nhận"**, ẩn kind chưa làm; đầu ra không lộ ở `/api/public/share/[shareId]`, có trong `GET /api/data/export` chính chủ, xóa cascade khi xóa buổi/tài khoản.
+- **Kết quả cổng**: `pnpm lint` 0 lỗi 0 cảnh báo, `pnpm typecheck` sạch, `pnpm i18n:check` sạch (`vi`/`en`/`ko`), `pnpm db:test` đạt (11/11 migration, 31/31 bảng đủ quyền `noteim_app`, mục `5i` đạt), `pnpm build` đạt. Playwright E2E (`phone` + `desktop`, `GEMINI_FAKE=1`): `p1-02` (**4/4**) + `p1-01` (**8/8**) + `p1-00` (**8/8**) + `p0-03a` (**4/4**) + `smoke` (**8 đạt / 2 bỏ qua**) = **32 đạt / 2 bỏ qua / 0 lỗi**.
+- **CHƯA kiểm**: Gemini API thật, chất lượng trích việc trên bản chữ thật, và Supabase prod thật (chi tiết ở `docs/P1_COMPLETION_REPORT.md`).
+- **Không merge, chưa áp migration prod, không tự làm Phase 1.3** — dừng chờ duyệt.

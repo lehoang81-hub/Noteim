@@ -6,7 +6,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { actionItems, contacts, folders, glossaryTerms, sessionDetails, sessions, shareLinks, transcriptSegments } from "@/lib/db/schema";
+import { actionItems, contacts, folders, glossaryTerms, sessionDetails, sessionOutputs, sessions, shareLinks, transcriptSegments } from "@/lib/db/schema";
 
 import { getMe, getQuota } from "./account";
 import { recordAuditLog } from "./audit";
@@ -32,10 +32,11 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
 
   const sessionsOut = [];
   for (const row of sessionRows) {
-    const [detail, tasks, segments] = await Promise.all([
+    const [detail, tasks, segments, outputs] = await Promise.all([
       db.select().from(sessionDetails).where(eq(sessionDetails.sessionId, row.id)).limit(1),
       db.select().from(actionItems).where(eq(actionItems.sessionId, row.id)),
       db.select().from(transcriptSegments).where(eq(transcriptSegments.sessionId, row.id)),
+      db.select().from(sessionOutputs).where(eq(sessionOutputs.sessionId, row.id)),
     ]);
     sessionsOut.push({
       session: {
@@ -77,6 +78,16 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
         lang: s.lang,
       })),
       action_items: tasks.map((t) => ({ id: t.id, task: t.task, done: t.done, due_date: t.dueDate, priority: t.priority })),
+      outputs: outputs.map((o) => ({
+        id: o.id,
+        kind: o.kind,
+        version: o.version,
+        status: o.status,
+        data: o.data,
+        error_code: o.errorCode,
+        created_at: o.createdAt.toISOString(),
+        updated_at: o.updatedAt.toISOString(),
+      })),
     });
   }
 

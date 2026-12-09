@@ -16,7 +16,9 @@ export type AuditAction =
   | "quota_exceeded"
   | "share_created"
   | "share_revoked"
-  | "geo_setting_changed";
+  | "geo_setting_changed"
+  | "output_created"
+  | "output_deleted";
 
 export type AuditEntry = {
   workspaceId?: string | null;

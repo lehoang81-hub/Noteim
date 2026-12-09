@@ -138,24 +138,24 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 30 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.0
-// thêm ai_usage_events.
+// 31 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.2
+// thêm session_outputs.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 30,
-  `Schema noteim có đúng ${tableCount}/30 bảng`,
-  `Schema noteim có ${tableCount}/30 bảng`,
+  tableCount === 31,
+  `Schema noteim có đúng ${tableCount}/31 bảng`,
+  `Schema noteim có ${tableCount}/31 bảng`,
 );
 
 // Không bảng nào rơi vào public
 const publicTables = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name = any(string_to_array($1, ','))",
-    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
+    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,invites,promo_codes,session_details,session_gap_checks,session_outputs,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
   )
 ).rows[0].n;
 check(
@@ -778,7 +778,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 30/30 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 31/31 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -986,6 +986,37 @@ check(
   `CRUD geo_* thất bại: ${JSON.stringify({ geoRow, geoCleared })}`,
 );
 
+/* ---------- 5i. P1.2: session_outputs (CRUD + cascade xóa buổi dưới noteim_app) ---------- */
+
+console.log("== 5i. P1.2: session_outputs (CRUD + cascade xóa buổi) ==");
+
+await db.query(
+  `insert into "noteim"."sessions" (
+     id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at
+   ) values ('p1-out-sess', $1, $1, 'Buổi thử đầu ra', 'meeting', 'ready', 60, now())`,
+  [USER_A],
+);
+const outIns = (
+  await db.query(
+    `insert into "noteim"."session_outputs" (session_id, user_id, kind, data, version, input_hash, status)
+     values ('p1-out-sess', $1, 'action_items', '{"items":[]}'::jsonb, 1, 'hash-test-1', 'ready') returning id`,
+    [USER_A],
+  )
+).rows[0];
+await db.query(
+  `update "noteim"."session_outputs" set status = 'failed', error_code = 'test_err' where id = $1`,
+  [outIns.id],
+);
+await db.query('delete from "noteim"."sessions" where id = $1', ["p1-out-sess"]);
+const outAfterCascade = (
+  await db.query('select count(*)::int as n from "noteim"."session_outputs" where session_id = $1', ["p1-out-sess"])
+).rows[0].n;
+check(
+  Boolean(outIns?.id) && outAfterCascade === 0,
+  "Role noteim_app thực hiện đủ CRUD trên noteim.session_outputs và xóa buổi dọn sạch đầu ra (cascade)",
+  `CRUD/cascade session_outputs thất bại: id=${outIns?.id}, left=${outAfterCascade}`,
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -1000,6 +1031,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 (Geo-Voice Note, quyền CRUD noteim_app trên 30/30 bảng) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 (session_outputs, quyền CRUD noteim_app trên 31/31 bảng) + tách dữ liệu A/B.",
 );
 process.exit(0);
