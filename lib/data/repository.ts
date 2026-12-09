@@ -80,6 +80,12 @@ export type RecordingDraft = {
   /** Câu hỏi bấm "Hỏi AI trên thư mục" từ sheet rà thiếu khi đang ghi (GC-04):
    * sau khi lưu buổi nằm chờ trong tab Hỏi AI để người dùng bấm gửi. */
   pending_ai_questions?: string[];
+  /** P1-01 Geo-Voice Note: tọa độ lấy 1 lần lúc bắt đầu ghi (tùy chọn). */
+  geo_lat?: number | null;
+  geo_lng?: number | null;
+  geo_accuracy_m?: number | null;
+  geo_captured_at?: string | null;
+  geo_label?: string | null;
 };
 
 export interface SessionRepository {
@@ -97,8 +103,23 @@ export interface SessionRepository {
   }>;
   update(
     id: string,
-    patch: Partial<Pick<Session, "title" | "template_id" | "participant_contact_ids" | "audio_expires_at">>,
+    patch: Partial<
+      Pick<
+        Session,
+        | "title"
+        | "template_id"
+        | "participant_contact_ids"
+        | "audio_expires_at"
+        | "geo_lat"
+        | "geo_lng"
+        | "geo_accuracy_m"
+        | "geo_captured_at"
+        | "geo_label"
+      >
+    >,
   ): Promise<void>;
+  /** P1-01: xóa sạch cả 5 cột vị trí của buổi (chỉ chủ buổi). */
+  clearGeo(id: string): Promise<void>;
   updateBullet(sessionId: string, bulletId: string, text: string): Promise<void>;
   /** Sửa lời một đoạn bản ghi: lưu và đánh dấu edited (M3-01). M8-01 thêm
    * field: "text" là câu Nguyên văn (bản dịch của đoạn lỗi thời), "text_clean"

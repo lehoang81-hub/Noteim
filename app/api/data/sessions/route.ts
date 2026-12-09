@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
+import { geoFieldsShape } from "@/lib/data/server/geo-schema";
 import { createSession, listSessions } from "@/lib/data/server/sessions";
 import { Lang } from "@/lib/data/types";
 
@@ -53,6 +54,7 @@ const draftSchema = z.object({
   folder_id: z.string().optional(),
   gap_check: gapCheckSchema.nullable().optional(),
   pending_ai_questions: z.array(z.string().max(1000)).max(50).optional(),
+  ...geoFieldsShape,
 });
 
 const postSchema = z.discriminatedUnion("kind", [

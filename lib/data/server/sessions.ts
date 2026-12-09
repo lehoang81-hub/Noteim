@@ -109,6 +109,11 @@ export function toSession(row: SessionRow): Session {
     trial_recording: row.trialRecording || undefined,
     created_at: row.createdAt.toISOString(),
     audio_expires_at: iso(row.audioExpiresAt),
+    geo_lat: row.geoLat ?? null,
+    geo_lng: row.geoLng ?? null,
+    geo_accuracy_m: row.geoAccuracyM ?? null,
+    geo_captured_at: iso(row.geoCapturedAt),
+    geo_label: row.geoLabel ?? null,
     consent: {
       confirmed: Boolean(consent.confirmed),
       announced: Boolean(consent.announced),
@@ -461,6 +466,11 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
     consent: detail.consent,
     peaksThumb: detail.peaks_thumb,
     speakerColorsThumb: detail.speaker_colors_thumb,
+    geoLat: draft.geo_lat ?? null,
+    geoLng: draft.geo_lng ?? null,
+    geoAccuracyM: draft.geo_accuracy_m ?? null,
+    geoCapturedAt: draft.geo_captured_at ? new Date(draft.geo_captured_at) : null,
+    geoLabel: draft.geo_label ?? null,
     createdAt: now,
   });
   await db.insert(sessionDetails).values({
@@ -705,7 +715,20 @@ export async function purgeRaw(ctx: ServerContext, ids: string[]): Promise<{ fre
 export async function updateSession(
   ctx: ServerContext,
   id: string,
-  patch: Partial<Pick<Session, "title" | "template_id" | "participant_contact_ids" | "audio_expires_at">>,
+  patch: Partial<
+    Pick<
+      Session,
+      | "title"
+      | "template_id"
+      | "participant_contact_ids"
+      | "audio_expires_at"
+      | "geo_lat"
+      | "geo_lng"
+      | "geo_accuracy_m"
+      | "geo_captured_at"
+      | "geo_label"
+    >
+  >,
 ): Promise<void> {
   const db = getDb();
   await getOwnedSessionRow(ctx, id);
@@ -714,8 +737,29 @@ export async function updateSession(
   if (patch.template_id !== undefined) set.templateId = patch.template_id;
   if (patch.participant_contact_ids !== undefined) set.participantContactIds = patch.participant_contact_ids;
   if (patch.audio_expires_at !== undefined) set.audioExpiresAt = patch.audio_expires_at ? new Date(patch.audio_expires_at) : null;
+  if (patch.geo_lat !== undefined) set.geoLat = patch.geo_lat ?? null;
+  if (patch.geo_lng !== undefined) set.geoLng = patch.geo_lng ?? null;
+  if (patch.geo_accuracy_m !== undefined) set.geoAccuracyM = patch.geo_accuracy_m ?? null;
+  if (patch.geo_captured_at !== undefined) set.geoCapturedAt = patch.geo_captured_at ? new Date(patch.geo_captured_at) : null;
+  if (patch.geo_label !== undefined) set.geoLabel = patch.geo_label ?? null;
   if (Object.keys(set).length === 0) return;
   await db.update(sessions).set(set).where(and(eq(sessions.id, id), eq(sessions.userId, ctx.userId)));
+}
+
+/** P1 Phase 1.1: xóa sạch cả 5 cột vị trí của buổi (chỉ chủ buổi). */
+export async function clearSessionGeo(ctx: ServerContext, id: string): Promise<void> {
+  const db = getDb();
+  await getOwnedSessionRow(ctx, id);
+  await db
+    .update(sessions)
+    .set({
+      geoLat: null,
+      geoLng: null,
+      geoAccuracyM: null,
+      geoCapturedAt: null,
+      geoLabel: null,
+    })
+    .where(and(eq(sessions.id, id), eq(sessions.userId, ctx.userId)));
 }
 
 /* ---------- Các thao tác nhỏ trên buổi (điểm gom một route) ---------- */

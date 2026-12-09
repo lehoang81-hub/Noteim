@@ -65,6 +65,8 @@ export const User = z.object({
   consent_announcement: z.string().optional().catch(undefined),
   /** Tự lọc khoảng lặng khi ghi (M4-03) */
   auto_filter_silence: z.boolean().optional().catch(undefined),
+  /** P1-01 Geo-Voice Note: đóng dấu vị trí 1 lần khi bắt đầu ghi âm (mặc định tắt) */
+  geo_tagging_enabled: z.boolean().optional().catch(false),
   /** Đã làm quen xong (M4-04); null/undefined là chưa, /welcome hiện lại */
   onboarded_at: z.string().nullable().optional().catch(undefined),
   /** Ngôn ngữ nói chính mặc định khi bắt đầu ghi (M6-01) */
@@ -199,6 +201,12 @@ export const Session = z.object({
   trial_recording: z.boolean().optional().catch(undefined),
   created_at: z.string(),
   audio_expires_at: z.string().nullable(),
+  /** P1-01 Geo-Voice Note: tọa độ lấy 1 lần lúc bắt đầu ghi (chỉ chủ buổi thấy, không lộ khi chia sẻ). */
+  geo_lat: z.number().nullable().optional().catch(null),
+  geo_lng: z.number().nullable().optional().catch(null),
+  geo_accuracy_m: z.number().nullable().optional().catch(null),
+  geo_captured_at: z.string().nullable().optional().catch(null),
+  geo_label: z.string().nullable().optional().catch(null),
   consent: z.object({
     confirmed: z.boolean(),
     announced: z.boolean(),
