@@ -10,6 +10,8 @@ import { OutputKindSchema } from "@/lib/outputs/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** Gemini có thể chậm; không để Vercel cắt giữa chừng và bỏ lại dòng `pending`. */
+export const maxDuration = 60;
 
 const postSchema = z
   .object({

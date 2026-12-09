@@ -291,7 +291,7 @@ test.describe("Remote P1-1.2: Structured Session Outputs (session_outputs + acti
       const page = await ctx.newPage();
       await signInProvider(page, "demo");
 
-      // 1. Gemini lỗi -> status = failed + error_code, không làm hỏng buổi, không trừ lượt -> thử lại thành công
+      // 1. Gemini lỗi -> status = failed + error_code, không làm hỏng buổi; lượt lỗi VẪN bị tính (đã gọi AI) -> thử lại thành công
       const sidFail = await createProcessedSession(page.request, "P1-1.2 Buổi thử lỗi và thử lại");
       const segId = await getFirstSegmentId(page.request, sidFail);
       await editSegmentText(page.request, sidFail, segId, "Nội dung gây lỗi AI [output-fail]");
@@ -306,7 +306,7 @@ test.describe("Remote P1-1.2: Structured Session Outputs (session_outputs + acti
       };
       expect(failBody.output.status).toBe("failed");
       expect(failBody.output.error_code).toBe("gemini_fake_failed");
-      expect(failBody.used_count).toBe(0);
+      expect(failBody.used_count).toBe(1);
 
       // Buổi vẫn nguyên trạng thái ready
       const sessRes = await page.request.get(`/api/data/sessions/${sidFail}`);
@@ -325,7 +325,7 @@ test.describe("Remote P1-1.2: Structured Session Outputs (session_outputs + acti
         used_count: number;
       };
       expect(retryBody.output.status).toBe("ready");
-      expect(retryBody.used_count).toBe(1);
+      expect(retryBody.used_count).toBe(2);
 
       // 2. Luồng UI trên /s/[id] (390px phone + 1280px desktop)
       const sidUi = await createProcessedSession(page.request, "P1-1.2 Buổi kiểm giao diện Đầu ra");
@@ -347,6 +347,70 @@ test.describe("Remote P1-1.2: Structured Session Outputs (session_outputs + acti
       // Bấm Xóa đầu ra -> thẻ biến mất và quay về trạng thái rỗng
       await page.getByTestId("output-delete-btn").first().click();
       await expect(page.getByTestId("outputs-empty")).toBeVisible({ timeout: 10_000 });
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test("Hạn mức không lách được: xóa rồi tạo lại không trả lượt, lượt lỗi bị tính, gửi song song không vượt trần", async ({
+    browser,
+  }) => {
+    test.skip(!mode.databaseConfigured || !mode.authFake || mode.dataSource !== "remote", "cần DB + AUTH_FAKE + remote");
+    const ctx = await browser.newContext();
+    try {
+      const page = await ctx.newPage();
+      await signInProvider(page, "demo");
+
+      // a) Xóa rồi tạo lại: lượt đã dùng không được trả lại
+      const sidA = await createProcessedSession(page.request, "P1-1.2 Fix: xóa không trả lượt");
+      const segA = await getFirstSegmentId(page.request, sidA);
+      let lastStatus = 0;
+      for (let i = 0; i < 5; i++) {
+        await editSegmentText(page.request, sidA, segA, `Vòng ${i}: gửi báo giá cho khách`);
+        const r = await page.request.post(`/api/data/sessions/${sidA}/outputs`, { data: { kind: "action_items" } });
+        lastStatus = r.status();
+        if (r.status() !== 200) break;
+        const b = (await r.json()) as { output: { id: string } };
+        expect((await page.request.delete(`/api/data/sessions/${sidA}/outputs/${b.output.id}`)).status()).toBe(200);
+      }
+      expect(lastStatus).toBe(429);
+      const listA = (await (await page.request.get(`/api/data/sessions/${sidA}/outputs`)).json()) as {
+        used_count: number;
+        limit: number | null;
+      };
+      expect(listA.used_count).toBe(listA.limit);
+
+      // b) Lượt lỗi bị tính: 3 lần lỗi liên tiếp hết hạn mức
+      const sidB = await createProcessedSession(page.request, "P1-1.2 Fix: lỗi vẫn tính lượt");
+      const segB = await getFirstSegmentId(page.request, sidB);
+      const statusesB: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        await editSegmentText(page.request, sidB, segB, `Lỗi lần ${i} [output-fail]`);
+        statusesB.push((await page.request.post(`/api/data/sessions/${sidB}/outputs`, { data: { kind: "action_items" } })).status());
+      }
+      expect(statusesB).toEqual([200, 200, 200, 429]);
+
+      // c) Song song: 5 request cùng lúc trên một buổi mới, bản chữ khác nhau -> tối đa 3 lần gọi AI
+      const sidC = await createProcessedSession(page.request, "P1-1.2 Fix: song song");
+      const segC = await getFirstSegmentId(page.request, sidC);
+      await editSegmentText(page.request, sidC, segC, "Song song: gửi báo giá [output-fail]");
+      const parallel = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          page.request.post(`/api/data/sessions/${sidC}/outputs`, { data: { kind: "action_items" } }),
+        ),
+      );
+      const ok = parallel.filter((r) => r.status() === 200).length;
+      const blocked = parallel.filter((r) => r.status() === 429).length;
+      expect(ok).toBeLessThanOrEqual(3);
+      expect(ok + blocked).toBe(5);
+
+      // d) Mã lỗi trả về client là mã cố định, không phải thông điệp nội bộ
+      const listC = (await (await page.request.get(`/api/data/sessions/${sidC}/outputs`)).json()) as {
+        outputs: Array<{ error_code: string | null }>;
+      };
+      for (const o of listC.outputs) {
+        if (o.error_code) expect(o.error_code).toMatch(/^[a-z_]+$/);
+      }
     } finally {
       await ctx.close();
     }

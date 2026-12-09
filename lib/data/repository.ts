@@ -142,7 +142,7 @@ export interface SessionRepository {
   reassignSegments(sessionId: string, segmentIds: string[], speakerId: string): Promise<void>;
   /** C1-09 mục 4: tóm tắt lại trên bản lời hiện tại (đã sửa, đúng người nói),
    * theo luồng asr_stage sẵn có. Free tối đa 3 lần mỗi buổi, chặn TRƯỚC khi
-   * gọi AI, lỗi không trừ lượt: vượt hạn mức ném DataError quota_exceeded. */
+   * gọi AI; mỗi lần gọi AI (kể cả lỗi) đều tính lượt: vượt hạn mức ném DataError quota_exceeded. */
   resummarize(id: string): Promise<void>;
   /** Chép một dòng vào ghi chú nhanh của buổi đã lưu (GC-04, đặc tả v1.1
    * §4.5): ghi chú gắn vào ý có mốc gần nhất để hiện trong Tóm tắt. */

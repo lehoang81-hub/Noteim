@@ -6,16 +6,17 @@
  * - Tạo theo YÊU CẦU (không sinh sẵn).
  * - Cache theo `input_hash` = sha256(bản chữ hiện tại + kind + version schema):
  *   nếu đã có bản `ready` cùng hash thì trả lại ngay, không gọi Gemini và không trừ lượt.
- * - Hạn mức số lần tạo mới mỗi buổi đọc từ `PLAN_LIMITS` (`outputsPerSession`), không hard-code rải rác.
+ * - Hạn mức đếm SỐ LẦN GỌI AI (thành công lẫn thất bại) mỗi buổi, theo `PLAN_LIMITS.outputsPerSession`;
+ *   xóa đầu ra không trả lại lượt; thêm trần 40 lần/giờ mỗi người dùng cho mọi gói.
  * - Lỗi Gemini/JSON hỏng lưu bản ghi `status = "failed"` kèm `error_code`, KHÔNG làm hỏng buổi
- *   và không trừ lượt thành công để người dùng bấm thử lại được.
+ *   (lượt thất bại VẪN bị tính, vì đã tốn một lần gọi AI).
  * - Ghi `audit_log` (`output_created`, `output_deleted`).
  */
 import { createHash } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { sessionOutputs, transcriptSegments, users, type SessionOutputRow } from "@/lib/db/schema";
+import { sessionOutputs, shareRateLimits, transcriptSegments, users, type SessionOutputRow } from "@/lib/db/schema";
 import {
   ActionItemsOutputDataSchema,
   type CreateSessionOutputResult,
@@ -27,6 +28,7 @@ import {
 import { recordAuditLog } from "./audit";
 import { ApiError, type ServerContext } from "./context";
 import { planLimitsFor } from "./monthly-quota";
+import { hitRateLimit } from "./rate-limit";
 import { getOutputSpec, type OutputTranscriptSegment } from "./outputs-ai";
 import { getOwnedSessionRow } from "./sessions";
 
@@ -43,7 +45,56 @@ export function computeOutputInputHash(
   return createHash("sha256").update(payload).digest("hex").slice(0, 32);
 }
 
+/**
+ * Hạn mức đếm theo SỐ LẦN GỌI AI THẬT (cả thành công lẫn thất bại), lưu trong bộ đếm nguyên tử
+ * `share_rate_limits`. Xóa đầu ra KHÔNG trả lại lượt; request song song không vượt được trần.
+ */
+const OUTPUT_ATTEMPT_WINDOW_MS = 100 * 365 * 24 * 60 * 60 * 1000; // coi như vĩnh viễn cho mỗi buổi
+const OUTPUT_USER_HOURLY_MAX = 40;
+const OUTPUT_USER_WINDOW_MS = 60 * 60 * 1000;
+/** Dòng `pending` quá thời gian này coi như đã hỏng (hàm bị Vercel cắt giữa chừng). */
+const PENDING_STALE_MS = 3 * 60 * 1000;
+
+/** Mã lỗi cố định được phép trả về client; mọi lỗi khác quy về `ai_failed`. */
+const ALLOWED_ERROR_CODES = new Set([
+  "ai_failed",
+  "ai_timeout",
+  "gemini_call_failed",
+  "gemini_invalid_json",
+  "gemini_schema_invalid",
+  "gemini_fake_failed",
+]);
+
+function safeErrorCode(err: unknown): string {
+  if (err instanceof ApiError) return ALLOWED_ERROR_CODES.has(err.code) ? err.code : "ai_failed";
+  if (err instanceof Error && ALLOWED_ERROR_CODES.has(err.message)) return err.message;
+  return "ai_failed";
+}
+
+function sessionAttemptKey(userId: string, sessionId: string): string {
+  return `out:s:${userId}:${sessionId}`;
+}
+
+async function readSessionAttempts(userId: string, sessionId: string): Promise<number> {
+  const db = getDb();
+  const row = (
+    await db
+      .select({ attempts: shareRateLimits.attempts })
+      .from(shareRateLimits)
+      .where(eq(shareRateLimits.key, sessionAttemptKey(userId, sessionId)))
+      .limit(1)
+  )[0];
+  return row?.attempts ?? 0;
+}
+
 function toRecord(row: SessionOutputRow): SessionOutputRecord {
+  if (row.status === "pending" && Date.now() - row.updatedAt.getTime() > PENDING_STALE_MS) {
+    return { ...toRecordRaw(row), status: "failed", error_code: "ai_timeout" };
+  }
+  return toRecordRaw(row);
+}
+
+function toRecordRaw(row: SessionOutputRow): SessionOutputRecord {
   const parsed = row.data ? ActionItemsOutputDataSchema.safeParse(row.data) : null;
   return {
     id: row.id,
@@ -77,7 +128,8 @@ export async function listSessionOutputs(
     .where(and(eq(sessionOutputs.sessionId, sessionId), eq(sessionOutputs.userId, ctx.userId)))
     .orderBy(desc(sessionOutputs.createdAt));
   const limit = await getUserOutputLimit(ctx.userId);
-  const usedCount = rows.filter((r) => r.status === "ready").length;
+  const attempts = await readSessionAttempts(ctx.userId, sessionId);
+  const usedCount = limit === null ? attempts : Math.min(attempts, limit);
   return {
     outputs: rows.map(toRecord),
     limit,
@@ -125,7 +177,8 @@ export async function createSessionOutput(
     .where(and(eq(sessionOutputs.sessionId, sessionId), eq(sessionOutputs.userId, ctx.userId)))
     .orderBy(desc(sessionOutputs.createdAt));
 
-  const readyCount = existingRows.filter((r) => r.status === "ready").length;
+  const attemptsSoFar = await readSessionAttempts(ctx.userId, sessionId);
+  const shownUsed = (n: number) => (limit === null ? n : Math.min(n, limit));
 
   // 1. Cache hit theo (kind, inputHash, version) với status = "ready"
   const cachedRow = existingRows.find(
@@ -140,19 +193,30 @@ export async function createSessionOutput(
       output: toRecord(cachedRow),
       cached: true,
       limit,
-      used_count: readyCount,
+      used_count: shownUsed(attemptsSoFar),
     };
   }
 
-  // 2. Kiểm hạn mức gói (chỉ tính các lượt tạo mới khi cache miss)
-  if (limit !== null && readyCount >= limit) {
-    throw new ApiError(
-      429,
-      "OUTPUT_QUOTA_EXCEEDED",
-      "Bạn đã dùng hết số lượt tạo đầu ra có cấu trúc cho buổi này theo gói hiện tại.",
-      { used: readyCount, limit },
-    );
+  // 2. Hạn mức: chống dồn dập theo người dùng (mọi gói), rồi trần số lần gọi AI mỗi buổi (gói có trần).
+  //    Cả hai bộ đếm tăng NGUYÊN TỬ trước khi gọi AI, nên gửi song song không vượt được.
+  if (limit !== null) {
+    const allowed = await hitRateLimit(sessionAttemptKey(ctx.userId, sessionId), limit, OUTPUT_ATTEMPT_WINDOW_MS);
+    if (!allowed) {
+      throw new ApiError(
+        429,
+        "OUTPUT_QUOTA_EXCEEDED",
+        "Bạn đã dùng hết số lượt tạo đầu ra có cấu trúc cho buổi này theo gói hiện tại.",
+        { used: limit, limit },
+      );
+    }
+  } else {
+    await hitRateLimit(sessionAttemptKey(ctx.userId, sessionId), Number.MAX_SAFE_INTEGER, OUTPUT_ATTEMPT_WINDOW_MS);
   }
+  // Trần theo giờ đặt SAU trần buổi để lượt bị chặn ở buổi không ăn vào trần giờ.
+  if (!(await hitRateLimit(`out:u:${ctx.userId}`, OUTPUT_USER_HOURLY_MAX, OUTPUT_USER_WINDOW_MS))) {
+    throw new ApiError(429, "rate_limited", "Bạn tạo đầu ra quá nhanh. Vui lòng thử lại sau ít phút.");
+  }
+  const usedAfter = attemptsSoFar + 1;
 
   // 3. Tạo dòng pending trước, rồi gọi AI
   const now = new Date();
@@ -199,15 +263,10 @@ export async function createSessionOutput(
       output: toRecord(updated),
       cached: false,
       limit,
-      used_count: readyCount + 1,
+      used_count: shownUsed(usedAfter),
     };
   } catch (err) {
-    const errorCode =
-      err instanceof ApiError
-        ? err.code
-        : err instanceof Error && err.message
-          ? err.message.slice(0, 64)
-          : "ai_failed";
+    const errorCode = safeErrorCode(err);
     const [failed] = await db
       .update(sessionOutputs)
       .set({
@@ -222,7 +281,7 @@ export async function createSessionOutput(
       output: toRecord(failed),
       cached: false,
       limit,
-      used_count: readyCount,
+      used_count: shownUsed(usedAfter),
     };
   }
 }

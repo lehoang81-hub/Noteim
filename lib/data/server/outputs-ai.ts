@@ -289,8 +289,9 @@ async function generateActionItems(
 
       return validateActionItemsOutput(parsed.data, segments);
     } catch (err) {
-      lastErrorCode =
-        err instanceof Error && err.message ? err.message.slice(0, 64) : "gemini_call_failed";
+      // Không lưu thông điệp lỗi nội bộ của Gemini (có thể lộ chi tiết hệ thống ra client).
+      void err;
+      lastErrorCode = "gemini_call_failed";
     }
   }
 
