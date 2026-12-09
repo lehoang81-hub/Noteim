@@ -119,6 +119,16 @@ export function clearPendingGeo(sessionId: string): void {
   writePendingMap(map);
 }
 
+/** Xóa sạch mọi dấu vị trí chờ gửi còn lại trong localStorage (gọi khi đăng xuất — A2). */
+export function clearAllPendingGeo(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(PENDING_GEO_KEY);
+  } catch {
+    // Bỏ qua nếu bộ nhớ trình duyệt bị chặn
+  }
+}
+
 /** Khi bản ghi chờ tải lên hoàn tất (có mạng lại), đồng bộ dấu vị trí nếu còn lưu tạm. */
 export async function flushPendingGeo(sessionId: string): Promise<void> {
   const map = readPendingMap();

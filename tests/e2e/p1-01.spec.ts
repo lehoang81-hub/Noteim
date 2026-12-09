@@ -351,4 +351,104 @@ test.describe("Remote P1-1.1: Geo-Voice Note end-to-end (geolocation mock, priva
       await deniedCtx.close();
     }
   });
+
+  test("Vá nợ P1.1 (A1–A3): bắt buộc đủ cặp geo_lat/geo_lng, đăng xuất xóa noteim-geo-pending, xóa mềm buổi xóa luôn 5 cột geo_*", async ({
+    browser,
+  }) => {
+    test.skip(
+      !mode.databaseConfigured || !mode.authFake || mode.dataSource !== "remote",
+      "Chạy ở chế độ remote + AUTH_FAKE + DB",
+    );
+
+    const ctx = await browser.newContext();
+    try {
+      const page = await ctx.newPage();
+      await signInProvider(page, "demo");
+
+      // A1: gửi thiếu 1 trong 2 geo_lat / geo_lng phải bị 400 ở POST sessions, PATCH sessions/[id], và PATCH /geo
+      const badPostLatOnly = await page.request.post("/api/data/sessions", {
+        data: {
+          kind: "recording",
+          draft: {
+            title: "Thiếu lng",
+            duration_sec: 30,
+            template_id: "tpl-realestate",
+            primary_language: "vi",
+            notes: [],
+            bookmarks: [],
+            photos: [],
+            levels: [0.2],
+            geo_lat: 10.77,
+          },
+        },
+      });
+      expect(badPostLatOnly.status()).toBe(400);
+
+      const badPostLngOnly = await page.request.post("/api/data/sessions", {
+        data: {
+          kind: "recording",
+          draft: {
+            title: "Thiếu lat",
+            duration_sec: 30,
+            template_id: "tpl-realestate",
+            primary_language: "vi",
+            notes: [],
+            bookmarks: [],
+            photos: [],
+            levels: [0.2],
+            geo_lng: 106.7,
+          },
+        },
+      });
+      expect(badPostLngOnly.status()).toBe(400);
+
+      // Tạo buổi hợp lệ có đủ 5 cột geo_*
+      const sid = await createGeoSession(page.request, "Buổi kiểm A1-A3", {
+        geo_lat: 10.77689,
+        geo_lng: 106.70098,
+        geo_accuracy_m: 12,
+        geo_captured_at: new Date().toISOString(),
+        geo_label: "Điểm kiểm A3",
+      });
+
+      // A1: PATCH sessions/[id] & PATCH /geo thiếu cặp → 400
+      expect((await page.request.patch(`/api/data/sessions/${sid}`, { data: { geo_lat: 10.77 } })).status()).toBe(400);
+      expect((await page.request.patch(`/api/data/sessions/${sid}`, { data: { geo_lng: 106.7 } })).status()).toBe(400);
+      expect((await page.request.patch(`/api/data/sessions/${sid}/geo`, { data: { geo_lat: 10.77 } })).status()).toBe(400);
+      expect((await page.request.patch(`/api/data/sessions/${sid}/geo`, { data: { geo_lng: 106.7 } })).status()).toBe(400);
+
+      // A3: xóa mềm (DELETE /api/data/sessions/[id]) phải xóa luôn cả 5 cột geo_*
+      const delRes = await page.request.delete(`/api/data/sessions/${sid}`);
+      expect(delRes.status()).toBe(200);
+      const afterSoftDelete = (await (await page.request.get(`/api/data/sessions/${sid}`)).json()) as {
+        detail: {
+          geo_lat: number | null;
+          geo_lng: number | null;
+          geo_accuracy_m: number | null;
+          geo_captured_at: string | null;
+          geo_label: string | null;
+        };
+      };
+      expect(afterSoftDelete.detail.geo_lat).toBeNull();
+      expect(afterSoftDelete.detail.geo_lng).toBeNull();
+      expect(afterSoftDelete.detail.geo_accuracy_m).toBeNull();
+      expect(afterSoftDelete.detail.geo_captured_at).toBeNull();
+      expect(afterSoftDelete.detail.geo_label).toBeNull();
+
+      // A2: đặt noteim-geo-pending trong localStorage → bấm Đăng xuất trên /login phải xóa sạch khóa này
+      await page.goto("/login");
+      await page.evaluate(() => {
+        localStorage.setItem(
+          "noteim-geo-pending",
+          JSON.stringify({ "s-pending": { geo_lat: 10.77, geo_lng: 106.7, geo_accuracy_m: 10, geo_captured_at: new Date().toISOString() } }),
+        );
+      });
+      await page.getByRole("button", { name: /^(Đăng xuất|Sign out|로그아웃)$/i }).click();
+      await expect
+        .poll(async () => page.evaluate(() => localStorage.getItem("noteim-geo-pending")), { timeout: 10_000 })
+        .toBeNull();
+    } finally {
+      await ctx.close();
+    }
+  });
 });

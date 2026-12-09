@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
-import { geoFieldsShape } from "@/lib/data/server/geo-schema";
+import { geoFieldsShape, hasValidGeoPair } from "@/lib/data/server/geo-schema";
 import { getSessionDetail, removeSession, updateSession } from "@/lib/data/server/sessions";
 
 export const runtime = "nodejs";
@@ -20,7 +20,8 @@ const patchSchema = z
     audio_expires_at: z.string().nullable().optional(),
     ...geoFieldsShape,
   })
-  .strict();
+  .strict()
+  .refine(hasValidGeoPair, { message: "geo_lat_lng_pair_required" });
 
 type Params = { params: Promise<{ id: string }> };
 
