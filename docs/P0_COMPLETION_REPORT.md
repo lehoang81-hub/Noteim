@@ -330,12 +330,8 @@
 1. **Bảo mật & chi phí (bắt buộc trước khi mời người ngoài)**:
    - Xoay toàn bộ khóa đã lộ trước đây (Vercel, GitHub, ElevenLabs, Cloudflare/R2, Google OAuth secret, Gemini, Soniox, mật khẩu DB).
    - Đặt trần chi phí (spending cap / budget alert) hằng tháng trên Google AI (Gemini), Soniox và Cloudflare R2.
-2. **Áp migration lên Supabase prod (theo đúng thứ tự, dùng kết nối có quyền tạo bảng trong schema `noteim`)**:
-   - `drizzle/0004_clever_satana.sql` (Phase 0.1)
-   - `drizzle/0005_free_the_call.sql` (Phase 0.2)
-   - `drizzle/0006_silky_red_skull.sql` (Phase 0.3a — có sẵn `GRANT` cho `noteim_app`)
-   - `drizzle/0007_chubby_greymalkin.sql` (Phase 0.4 — có sẵn `GRANT` cho `noteim_app`)
-   - Xác nhận sau khi áp: `BETA_INVITE_ONLY` mặc định là `0` nên không ai bị khóa; đặt `ADMIN_EMAILS=<email của Hoang>` trên Vercel.
+2. **Migration trên Supabase prod**: `0004`, `0005`, `0006` đã được Claude áp sau khi Hoang duyệt (09/12). `0007_chubby_greymalkin.sql` (Phase 0.4, có sẵn `GRANT` cho `noteim_app`) áp khi merge #105.
+   - Sau khi áp: `BETA_INVITE_ONLY` mặc định tắt nên không ai bị khóa; đặt `ADMIN_EMAILS=<email của Hoang>` trên Vercel trước khi dùng `/admin`.
 3. **Tự kiểm trên điện thoại thật (iPhone Safari & Android Chrome)**:
    - Ghi 1 buổi thật 1–2 phút → kiểm Soniox + Gemini thật (bản gọn giữ đúng số liệu/tên riêng, sơ đồ tư duy vẽ mượt).
    - Tạo link chia sẻ → dán vào Zalo/iMessage kiểm OG trung tính → mở bằng tab ẩn danh → thu hồi (410) & nhập sai mật khẩu 5 lần (429).
