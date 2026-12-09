@@ -2016,7 +2016,16 @@
     "loadError": "Could not load transferable items.",
     "detectFailed": "Could not scan right now. Please try again.",
     "quotaExceeded": "You have reached the scan limit for this session on your current plan.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "deepLinkBack": "Back",
+    "deepLinkSignIn": "Sign in",
+    "deepLinkUnauth": "Please sign in to view this item.",
+    "deepLinkForbidden": "You do not have permission to view this item.",
+    "deepLinkNotFound": "Item not found or its recording was deleted.",
+    "deepLinkCopyJson": "Copy JSON",
+    "deepLinkCopiedBtn": "Copied",
+    "deepLinkCopied": "Copied intent JSON",
+    "deepLinkOpenSession": "Open original session"
   },
   "trash": {
     "heading": "Trash",

@@ -2016,7 +2016,16 @@
     "loadError": "전달할 항목 목록을 불러오지 못했습니다.",
     "detectFailed": "지금은 분석할 수 없습니다. 다시 시도해 주세요.",
     "quotaExceeded": "현재 플랜에서 이 세션의 분석 한도에 도달했습니다.",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "deepLinkBack": "뒤로",
+    "deepLinkSignIn": "로그인",
+    "deepLinkUnauth": "이 항목을 보려면 로그인해 주세요.",
+    "deepLinkForbidden": "이 항목을 볼 권한이 없습니다.",
+    "deepLinkNotFound": "항목을 찾을 수 없거나 원본 녹음이 삭제되었습니다.",
+    "deepLinkCopyJson": "JSON 복사",
+    "deepLinkCopiedBtn": "복사됨",
+    "deepLinkCopied": "항목 JSON을 복사했습니다",
+    "deepLinkOpenSession": "원본 세션 열기"
   },
   "trash": {
     "heading": "휴지통",

@@ -2016,7 +2016,16 @@
     "loadError": "Không tải được danh sách việc cần chuyển đi.",
     "detectFailed": "Không phân tích được lúc này. Hãy thử lại.",
     "quotaExceeded": "Bạn đã dùng hết số lượt tìm cho buổi này theo gói hiện tại.",
-    "retry": "Thử lại"
+    "retry": "Thử lại",
+    "deepLinkBack": "Quay lại",
+    "deepLinkSignIn": "Đăng nhập",
+    "deepLinkUnauth": "Vui lòng đăng nhập để xem mục này.",
+    "deepLinkForbidden": "Bạn không có quyền xem mục này.",
+    "deepLinkNotFound": "Không tìm thấy mục này hoặc buổi ghi âm đã bị xóa.",
+    "deepLinkCopyJson": "Sao chép JSON",
+    "deepLinkCopiedBtn": "Đã sao chép",
+    "deepLinkCopied": "Đã sao chép JSON của ý định",
+    "deepLinkOpenSession": "Mở buổi ghi âm gốc"
   },
   "trash": {
     "heading": "Thùng rác",
