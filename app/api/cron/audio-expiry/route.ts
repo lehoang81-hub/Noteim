@@ -19,8 +19,10 @@ import { pruneOldAppErrors } from "@/lib/data/server/beta";
 import { deleteObjectSafe, isAudioObjectKey, r2Mode } from "@/lib/data/server/r2";
 import { purgeExpiredTrashSessions } from "@/lib/data/server/trash-purge";
 import { retryDueWebhookDeliveries } from "@/lib/data/server/webhook-delivery";
+import { runDailyBackup } from "@/lib/data/server/backup";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request): Promise<Response> {
@@ -44,9 +46,18 @@ export async function GET(request: Request): Promise<Response> {
     webhooks = { error: "webhook_retry_failed" };
   }
 
+  // Sao lưu logic hằng ngày mã hóa AES-256-GCM (P1 Phase 1.8 M8 — bọc try/catch riêng)
+  let backup: Awaited<ReturnType<typeof runDailyBackup>> | { error: string };
+  try {
+    backup = await runDailyBackup();
+  } catch (err) {
+    console.error("[cron/audio-expiry] sao lưu hằng ngày lỗi", err instanceof Error ? err.message : err);
+    backup = { error: "backup_failed" };
+  }
+
   if (r2Mode() === null) {
     return Response.json(
-      { error: "storage_not_configured", message: "Chưa cấu hình kho R2", prunedErrors, webhooks },
+      { error: "storage_not_configured", message: "Chưa cấu hình kho R2", prunedErrors, webhooks, backup },
       { status: 503 },
     );
   }
@@ -91,5 +102,5 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  return Response.json({ swept, failed, checked: due.length, prunedErrors, trash, webhooks });
+  return Response.json({ swept, failed, checked: due.length, prunedErrors, trash, webhooks, backup });
 }

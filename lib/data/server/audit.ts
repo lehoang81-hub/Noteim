@@ -28,7 +28,9 @@ export type AuditAction =
   | "integration_created"
   | "integration_deleted"
   | "webhook_delivered"
-  | "webhook_failed";
+  | "webhook_failed"
+  | "backup_completed"
+  | "backup_partial";
 
 export type AuditEntry = {
   workspaceId?: string | null;
