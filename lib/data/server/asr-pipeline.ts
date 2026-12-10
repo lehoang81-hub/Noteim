@@ -53,7 +53,7 @@ import {
   type SummarizeSegment,
   type SummaryPlan,
 } from "./summarize";
-import { templateById } from "./templates";
+import { resolveTemplateForUser } from "./user-templates";
 import type { SemanticTag, Speaker, Topic } from "../types";
 
 export type AsrStage = "queued" | "transcribing" | "summarizing" | "done" | "failed";
@@ -433,7 +433,7 @@ async function stepSummarizing(row: SessionRec): Promise<void> {
     text: s.text,
   }));
   const durationSec = Math.max(1, row.durationSec);
-  const template = templateById(row.templateId);
+  const template = await resolveTemplateForUser(row.userId, row.templateId);
   const reportLang = row.originalReportLanguage ?? "vi";
 
   let plan: SummaryPlan;

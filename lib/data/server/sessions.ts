@@ -55,7 +55,8 @@ import { buildSessionContent, THUMB_COUNT } from "@/lib/data/mock/generate";
 
 import { loadSampleFixture } from "./sample-fixtures";
 import { foldVi } from "./fold";
-import { templateById, templatesOfProfession } from "./templates";
+import { templatesOfProfession } from "./templates";
+import { resolveTemplateForUser } from "./user-templates";
 import { ApiError, type ServerContext } from "./context";
 import { deleteObjectSafe, isAudioObjectKey } from "./r2";
 import { retryPipeline, stateOf } from "./asr-pipeline";
@@ -514,7 +515,7 @@ async function finalizeProcessing(row: SessionRow): Promise<void> {
   const planRow = (await db.select().from(users).where(eq(users.id, row.userId)).limit(1))[0];
 
   if (draft) {
-    const template = templateById(draft.template_id);
+    const template = await resolveTemplateForUser(row.userId, draft.template_id);
     const content = await buildSessionContent({ sessionId: row.id, draft, template, createdAt: row.createdAt.toISOString() });
     await db.delete(actionItems).where(eq(actionItems.sessionId, row.id));
     if (content.action_items.length) {
@@ -648,7 +649,7 @@ export async function retryProcessing(ctx: ServerContext, id: string): Promise<v
 export async function reprocessSession(ctx: ServerContext, id: string, templateId: string): Promise<void> {
   const db = getDb();
   await getOwnedSessionRow(ctx, id);
-  const template = templateById(templateId);
+  const template = await resolveTemplateForUser(ctx.userId, templateId);
   if (template) {
     const detail = await getDetailRow(id);
     const topics = ((detail.topics as Topic[]) ?? []).map((t) => ({ ...t }));

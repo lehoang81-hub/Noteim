@@ -6,7 +6,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { actionItems, contacts, folders, glossaryTerms, integrations, intents, sessionDetails, sessionOutputs, sessions, shareLinks, transcriptSegments } from "@/lib/db/schema";
+import { actionItems, contacts, folders, glossaryTerms, integrations, intents, sessionDetails, sessionOutputs, sessions, shareLinks, transcriptSegments, userTemplates } from "@/lib/db/schema";
 
 import { getMe, getQuota } from "./account";
 import { recordAuditLog } from "./audit";
@@ -14,13 +14,14 @@ import type { ServerContext } from "./context";
 
 export async function exportAll(ctx: ServerContext): Promise<Record<string, unknown>> {
   const db = getDb();
-  const [user, quota, contactRows, termRows, folderRows, integrationRows] = await Promise.all([
+  const [user, quota, contactRows, termRows, folderRows, integrationRows, userTemplateRows] = await Promise.all([
     getMe(ctx),
     getQuota(ctx),
     db.select().from(contacts).where(eq(contacts.userId, ctx.userId)),
     db.select().from(glossaryTerms).where(eq(glossaryTerms.userId, ctx.userId)),
     db.select().from(folders).where(eq(folders.ownerUserId, ctx.userId)),
     db.select().from(integrations).where(eq(integrations.userId, ctx.userId)),
+    db.select().from(userTemplates).where(eq(userTemplates.userId, ctx.userId)),
   ]);
   const sessionRows = await db
     .select()
@@ -128,6 +129,14 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
       enabled: ig.enabled,
       created_at: ig.createdAt.toISOString(),
       last_used_at: ig.lastUsedAt ? ig.lastUsedAt.toISOString() : null,
+    })),
+    user_templates: userTemplateRows.map((ut) => ({
+      id: ut.id,
+      base_template_id: ut.baseTemplateId,
+      name: ut.name,
+      sections: ut.sections,
+      created_at: ut.createdAt.toISOString(),
+      updated_at: ut.updatedAt.toISOString(),
     })),
     share_links: shareRows.map((l) => ({
       id: l.id,

@@ -92,6 +92,13 @@
       "when": 1796853903071,
       "tag": "0012_soft_dagger",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796894501956,
+      "tag": "0013_confused_titania",
+      "breakpoints": true
     }
   ]
 }

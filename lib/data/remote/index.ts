@@ -106,7 +106,28 @@ export const remoteSource: DataSource = {
       await apiSend("/api/data/me", "DELETE");
       notifyDataChanged();
     },
-    templates: () => import("../mock").then((m) => m.mockSource.account.templates()),
+    templates: async () => {
+      const builtIn = await import("../mock").then((m) => m.mockSource.account.templates());
+      try {
+        const res = await fetch("/api/data/user-templates", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (!res.ok) return builtIn;
+        const json = (await res.json()) as {
+          templates?: import("@/lib/templates/user-templates").UserTemplateRecord[];
+        };
+        if (!Array.isArray(json.templates) || json.templates.length === 0) return builtIn;
+        const { userTemplateToRuntime } = await import("@/lib/templates/user-templates");
+        const byId = new Map(builtIn.map((t) => [t.id, t]));
+        const custom = json.templates.map((ut) =>
+          userTemplateToRuntime(ut, byId.get(ut.base_template_id)),
+        );
+        return [...custom, ...builtIn];
+      } catch {
+        return builtIn;
+      }
+    },
     contacts: () => apiGet<{ contacts: Contact[] }>("/api/data/contacts").then((r) => r.contacts),
     glossary: () => apiGet<{ terms: GlossaryTerm[] }>("/api/data/glossary").then((r) => r.terms),
     addGlossaryTerm: async (term) => {
