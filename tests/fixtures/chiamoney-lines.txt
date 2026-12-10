@@ -11,3 +11,8 @@
 {"date":"2026-08-14","note":"Sim du lịch","category":null,"amount_vnd":25,"currency":"USD","payer":"Huy","participants":[]} => 14/08 Sim du lịch 25 USD Huy trả
 {"date":"2026-09-02","note":"Chuyển cọc gọi 0912345678","category":null,"amount_vnd":500000,"currency":"VND","payer":"Thảo","participants":[]} => 02/09 Chuyển cọc gọi *** 500.000 Thảo trả
 {"date":"2026-10-10","note":"Gửi xe | tầng hầm\ncổng B","category":null,"amount_vnd":30000,"currency":"VND","payer":"Đức","participants":[]} => 10/10 Gửi xe tầng hầm cổng B 30.000 Đức trả
+# Ghi chú có sẵn số tiền: phải bỏ khỏi nội dung, nếu không ChiaMoney cộng hai số (850k + 850.000 = 850.850). Claude đã chạy bộ tách thật của ChiaMoney để xác nhận.
+{"date":"2026-12-09","note":"ăn lẩu 850k","category":null,"amount_vnd":850000,"currency":"VND","payer":"Nam","participants":[]} => 09/12 ăn lẩu 850.000 Nam trả
+{"date":"2026-12-09","note":"vé 1tr2 cáp treo","category":null,"amount_vnd":1200000,"currency":"VND","payer":"Lan","participants":[]} => 09/12 vé cáp treo 1.200.000 Lan trả
+{"date":"2026-12-09","note":"850.000 tiền phòng 12/12","category":null,"amount_vnd":850000,"currency":"VND","payer":null,"participants":[]} => 09/12 tiền phòng 850.000
+{"date":"2026-12-09","note":"homestay 2 đêm, cafe 120 nghìn","category":null,"amount_vnd":2400000,"currency":"VND","payer":"Minh","participants":[]} => 09/12 homestay 2 đêm, cafe 2.400.000 Minh trả

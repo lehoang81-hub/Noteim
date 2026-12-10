@@ -55,6 +55,28 @@ export function maskSensitiveNumbers(input: string): string {
   });
 }
 
+/**
+ * Bỏ các cụm giống SỐ TIỀN khỏi phần nội dung (ví dụ "850k", "1tr2", "850.000", "120 nghìn", "25 USD").
+ * Lý do: bộ tách dòng của ChiaMoney cộng mọi số tiền trên một dòng, nên ghi chú "ăn lẩu 850k"
+ * cộng số tiền "850.000" bị đọc thành 850.850. Giữ số lượng nhỏ ("2 tô", "x3") và ngày đã tách riêng.
+ */
+export function stripMoneyLikeTokens(input: string): string {
+  return input
+    // Số + đơn vị tiền: 850k, 850 k, 1tr2, 1,5tr, 120 nghìn, 2 triệu, 3 củ, 50đ, 25 usd
+    .replace(
+      /(?<![\p{L}\d])\d+(?:[.,]\d+)*\s*(?:k|nghìn|nghin|ngàn|ngan|tr(?:iệu|ieu)?\d*|củ|cu|đồng|dong|đ|vnd|usd|eur|\$)(?![\p{L}])/giu,
+      " ",
+    )
+    // Số có dấu chấm/phẩy nghìn: 850.000, 1,200,000
+    .replace(/(?<![\p{L}\d])\d{1,3}(?:[.,]\d{3})+(?![\p{L}\d])/gu, " ")
+    // Số trơn từ 4 chữ số trở lên (dễ bị đọc thành tiền)
+    .replace(/(?<![\p{L}\d/])\d{4,}(?![\p{L}\d/])/gu, " ")
+    // Ngày dd/mm trong ghi chú (ngày đã đặt đầu dòng)
+    .replace(/(?<![\d])\d{1,2}\/\d{1,2}(?:\/\d{2,4})?(?![\d])/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function sanitizeInlineText(raw: string): string {
   const cleaned = raw
     .replace(/[\r\n\t|]+/g, " ")
@@ -142,7 +164,9 @@ export function formatChiaMoneyLine(
       : data.category && data.category.trim().length > 0
         ? data.category
         : "";
-  const sanitizedDesc = sanitizeInlineText(rawDesc).slice(0, CHIAMONEY_NOTE_MAX_LEN).trim();
+  const sanitizedDesc = stripMoneyLikeTokens(sanitizeInlineText(rawDesc))
+    .slice(0, CHIAMONEY_NOTE_MAX_LEN)
+    .trim();
   if (sanitizedDesc) parts.push(sanitizedDesc);
 
   // 3. Số tiền

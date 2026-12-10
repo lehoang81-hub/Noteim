@@ -176,14 +176,14 @@ test("15. Gửi nhiều vượt 4000 ký tự -> báo lỗi too_many_chars, khô
   }
 });
 
-test("16. Đối chiếu 10 ca mẫu trong tests/fixtures/chiamoney-lines.txt", () => {
+test("16. Đối chiếu các ca mẫu trong tests/fixtures/chiamoney-lines.txt (đã chạy qua bộ tách thật của ChiaMoney)", () => {
   const fixturePath = path.join(process.cwd(), "tests/fixtures/chiamoney-lines.txt");
   const lines = fs
     .readFileSync(fixturePath, "utf8")
     .split("\n")
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !l.startsWith("#"));
-  assert.equal(lines.length, 10);
+  assert.ok(lines.length >= 14, `cần ít nhất 14 ca, có ${lines.length}`);
 
   for (const row of lines) {
     const [jsonPart, expected] = row.split(" => ");
@@ -224,4 +224,23 @@ test("18. formatIncidentPlainText và getChiaMoneyShareUrl (không query/hash)",
   );
   assert.equal(getChiaMoneyShareUrl(undefined), null);
   assert.equal(getChiaMoneyShareUrl("javascript:alert(1)"), null);
+});
+
+test("19. Ghi chú có số tiền không làm ChiaMoney cộng sai (850k + 850.000 = 850.850)", () => {
+  const base = { date: "2026-12-09", category: null, currency: "VND", payer: "Nam", participants: [] };
+  const cases = [
+    ["ăn lẩu 850k", "09/12 ăn lẩu 850.000 Nam trả"],
+    ["hải sản 1,5tr", "09/12 hải sản 850.000 Nam trả"],
+    ["cafe 120 nghìn", "09/12 cafe 850.000 Nam trả"],
+    ["850.000 tiền phòng", "09/12 tiền phòng 850.000 Nam trả"],
+    ["phòng 0912345678", "09/12 phòng *** 850.000 Nam trả"],
+    // Giữ số lượng nhỏ và hệ số nhân
+    ["2 tô phở", "09/12 2 tô phở 850.000 Nam trả"],
+    ["bia x3", "09/12 bia x3 850.000 Nam trả"],
+    ["phòng 101", "09/12 phòng 101 850.000 Nam trả"],
+  ];
+  for (const [note, expected] of cases) {
+    const actual = formatChiaMoneyLine({ ...base, note, amount_vnd: 850000 }, { tz: "Asia/Ho_Chi_Minh" }).line;
+    assert.equal(actual, expected, `note=${note}`);
+  }
 });
