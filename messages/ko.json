@@ -945,7 +945,14 @@
     "geoOpenMap": "지도 열기",
     "geoRemove": "위치 삭제",
     "geoRemoved": "세션에서 위치 정보를 삭제했습니다",
-    "geoRemoveError": "위치를 삭제하지 못했습니다. 다시 시도해 주세요"
+    "geoRemoveError": "위치를 삭제하지 못했습니다. 다시 시도해 주세요",
+    "sendViaZalo": "Zalo로 보내기",
+    "speakerUncertainTitle": "화자 구분이 불확실할 수 있습니다",
+    "speakerUncertainMinor": "매우 짧게 등장한 화자가 있습니다 (세션의 5% 미만 및 20초 미만).",
+    "speakerUncertainRapid": "짧은 구간에서 화자가 빠르게 전환되었습니다.",
+    "speakerUncertainMany": "화자가 {count}명 감지되었습니다.",
+    "speakerSuggestMerge": "{a}와(과) {b} 병합 고려",
+    "speakerSuggestOverlap": "이 구간에 2명이 있을 수 있습니다"
   },
   "transcript": {
     "searchLabel": "녹취록에서 검색",
@@ -1288,7 +1295,11 @@
     "showTitleHint": "공유 페이지에서 개인 정보가 드러나지 않도록 기본 숨김",
     "showSpeakersLabel": "화자 이름 표시",
     "showSpeakersHint": "기본적으로 실명을 숨기고 화자 A, B로 표시합니다",
-    "passwordTooShort": "비밀번호는 8자 이상이어야 합니다"
+    "passwordTooShort": "비밀번호는 8자 이상이어야 합니다",
+    "sendViaZalo": "Zalo로 보내기",
+    "zaloTextNeutral": "Noteim 요약 링크 보기",
+    "zaloTextWithTitle": "요약: {title}",
+    "zaloCopiedGuide": "복사되었습니다. Zalo에 붙여 넣으세요"
   },
   "public": {
     "expired": "이 링크는 만료되었습니다.",
@@ -1347,7 +1358,7 @@
     "title": "설정",
     "nav": "설정 항목",
     "backToList": "전체 설정 항목",
-    "save": "변경 사항 저장",
+    "save": "저장",
     "saveError": "저장하지 못했습니다. 다시 시도해 주세요.",
     "savedProfile": "저장되었습니다",
     "sections": {
@@ -1463,7 +1474,29 @@
     "privacyEntry": "개인정보 처리방침 (초안)",
     "adminEntry": "베타 관리",
     "recordGeoTag": "녹음 시 위치 기록",
-    "recordGeoTagHint": "녹음 시작 시 한 번만 위치를 기록하며 지속적으로 추적하지 않습니다. 기본 꺼짐 상태이며 공개 공유나 AI 전송에 포함되지 않습니다."
+    "recordGeoTagHint": "녹음 시작 시 한 번만 위치를 기록하며 지속적으로 추적하지 않습니다. 기본 꺼짐 상태이며 공개 공유나 AI 전송에 포함되지 않습니다.",
+    "customTemplatesHeading": "내 맞춤 템플릿",
+    "customTemplatesEmpty": "아직 맞춤 템플릿이 없습니다. 아래 템플릿을 복제해 나만의 템플릿을 만들어 보세요.",
+    "customTemplateCloneBtn": "복제",
+    "customTemplateCreateTitle": "맞춤 템플릿 만들기",
+    "customTemplateEditTitle": "맞춤 템플릿 수정",
+    "customTemplateNameLabel": "템플릿 이름 (최대 60자)",
+    "customSectionTitleLabel": "항목 제목",
+    "customSectionAddHeading": "사용자 지정 항목 추가 ({count}/{max})",
+    "customSectionTitlePlaceholder": "새 항목 제목 (최대 60자)",
+    "customSectionHintPlaceholder": "요약할 내용 힌트 (선택 사항, 최대 200자)",
+    "customSectionAddBtn": "항목 추가",
+    "customTemplateCreated": "맞춤 템플릿을 만들었습니다",
+    "customTemplateUpdated": "맞춤 템플릿을 업데이트했습니다",
+    "customTemplateDeleted": "맞춤 템플릿을 삭제했습니다",
+    "customTemplateDefaultSet": "기본 템플릿으로 설정했습니다",
+    "customTemplateDefaultBadge": "기본",
+    "customTemplateSetDefault": "기본으로 설정",
+    "customTemplateLimitReached": "맞춤 템플릿은 최대 10개까지 만들 수 있습니다.",
+    "customTemplateDeleteTitle": "이 맞춤 템플릿을 삭제할까요?",
+    "customTemplateDeleteBody": "\"{name}\" 템플릿이 삭제됩니다. 이 템플릿을 사용한 기존 세션은 정상적으로 열리며 기본 템플릿으로 대체됩니다.",
+    "edit": "수정",
+    "delete": "삭제"
   },
   "upgrade": {
     "title": "플랜",
@@ -1970,7 +2003,13 @@
     "failedDetail": "이번 생성이 실패했습니다. 다시 시도를 눌러 현재 녹취록으로 재시도하세요.",
     "quotaExceeded": "현재 플랜에서 이 세션의 결과물 생성 한도에 도달했습니다.",
     "emptyTranscript": "결과물을 생성할 녹취록이 아직 없습니다.",
-    "sampleUnavailable": "구조화된 결과물은 직접 녹음한 세션에서만 사용할 수 있습니다."
+    "sampleUnavailable": "구조화된 결과물은 직접 녹음한 세션에서만 사용할 수 있습니다.",
+    "addToCalendar": "캘린더에 추가",
+    "downloadIcs": "캘린더 파일 다운로드 (.ics)",
+    "openGoogleCalendar": "Google Calendar 열기",
+    "googleCalendarPrivacyNote": "열면 할 일 내용이 Google로 전송됩니다",
+    "calendarIcsDownloaded": "캘린더 파일(.ics)을 다운로드했습니다",
+    "calendarExportError": "지금은 캘린더 파일을 만들 수 없습니다"
   },
   "intents": {
     "heading": "전달할 항목",

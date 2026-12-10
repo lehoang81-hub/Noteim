@@ -945,7 +945,14 @@
     "geoOpenMap": "Mở bản đồ",
     "geoRemove": "Xóa vị trí",
     "geoRemoved": "Đã xóa vị trí khỏi buổi ghi âm",
-    "geoRemoveError": "Chưa xóa được vị trí, vui lòng thử lại"
+    "geoRemoveError": "Chưa xóa được vị trí, vui lòng thử lại",
+    "sendViaZalo": "Gửi qua Zalo",
+    "speakerUncertainTitle": "Nhận dạng người nói chưa chắc",
+    "speakerUncertainMinor": "Có người nói xuất hiện rất ngắn (dưới 5% buổi và dưới 20 giây).",
+    "speakerUncertainRapid": "Có đoạn đổi người nói liên tục trong thời gian ngắn.",
+    "speakerUncertainMany": "Hệ thống nhận thấy nhiều người nói ({count} người).",
+    "speakerSuggestMerge": "Có thể gộp {a} với {b}",
+    "speakerSuggestOverlap": "Đoạn này có thể có 2 người"
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",
@@ -1288,7 +1295,11 @@
     "showTitleHint": "Mặc định ẩn để tránh lộ thông tin riêng tư trên trang chia sẻ",
     "showSpeakersLabel": "Hiện tên người nói",
     "showSpeakersHint": "Mặc định ẩn tên thật, chỉ hiện nhãn Người nói A, B",
-    "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự"
+    "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự",
+    "sendViaZalo": "Gửi qua Zalo",
+    "zaloTextNeutral": "Xem tóm tắt buổi ghi qua Noteim",
+    "zaloTextWithTitle": "Tóm tắt: {title}",
+    "zaloCopiedGuide": "Đã sao chép, dán vào Zalo"
   },
   "public": {
     "expired": "Link này đã hết hạn.",
@@ -1347,7 +1358,7 @@
     "title": "Cài đặt",
     "nav": "Các mục cài đặt",
     "backToList": "Tất cả mục cài đặt",
-    "save": "Lưu thay đổi",
+    "save": "Lưu",
     "saveError": "Chưa lưu được. Thử lại.",
     "savedProfile": "Đã lưu",
     "sections": {
@@ -1463,7 +1474,29 @@
     "privacyEntry": "Chính sách riêng tư (bản nháp)",
     "adminEntry": "Quản trị beta",
     "recordGeoTag": "Đóng dấu vị trí khi ghi âm",
-    "recordGeoTagHint": "Vị trí chỉ lấy một lần lúc bắt đầu ghi, không theo dõi liên tục. Mặc định tắt, không chia sẻ công khai và không gửi cho AI."
+    "recordGeoTagHint": "Vị trí chỉ lấy một lần lúc bắt đầu ghi, không theo dõi liên tục. Mặc định tắt, không chia sẻ công khai và không gửi cho AI.",
+    "customTemplatesHeading": "Mẫu tùy chỉnh của bạn",
+    "customTemplatesEmpty": "Chưa có mẫu tùy chỉnh nào. Bấm Nhân bản ở một mẫu bên dưới để tạo mẫu riêng.",
+    "customTemplateCloneBtn": "Nhân bản",
+    "customTemplateCreateTitle": "Tạo mẫu tùy chỉnh",
+    "customTemplateEditTitle": "Sửa mẫu tùy chỉnh",
+    "customTemplateNameLabel": "Tên mẫu (tối đa 60 ký tự)",
+    "customSectionTitleLabel": "Tiêu đề mục",
+    "customSectionAddHeading": "Thêm mục tự đặt ({count}/{max})",
+    "customSectionTitlePlaceholder": "Tiêu đề mục mới (tối đa 60 ký tự)",
+    "customSectionHintPlaceholder": "Gợi ý nội dung cần tóm tắt (tùy chọn, tối đa 200 ký tự)",
+    "customSectionAddBtn": "Thêm mục",
+    "customTemplateCreated": "Đã tạo mẫu tùy chỉnh",
+    "customTemplateUpdated": "Đã cập nhật mẫu tùy chỉnh",
+    "customTemplateDeleted": "Đã xóa mẫu tùy chỉnh",
+    "customTemplateDefaultSet": "Đã đặt làm mẫu mặc định",
+    "customTemplateDefaultBadge": "Mặc định",
+    "customTemplateSetDefault": "Đặt mặc định",
+    "customTemplateLimitReached": "Bạn đã đạt giới hạn tối đa 10 mẫu tùy chỉnh.",
+    "customTemplateDeleteTitle": "Xóa mẫu tùy chỉnh này?",
+    "customTemplateDeleteBody": "Mẫu \"{name}\" sẽ bị xóa. Các buổi cũ dùng mẫu này vẫn mở bình thường và quay về mẫu gốc.",
+    "edit": "Sửa",
+    "delete": "Xóa"
   },
   "upgrade": {
     "title": "Gói dịch vụ",
@@ -1970,7 +2003,13 @@
     "failedDetail": "Lần tạo này bị lỗi. Bấm Thử lại để tạo lại từ bản chữ hiện tại.",
     "quotaExceeded": "Bạn đã dùng hết số lượt tạo đầu ra cho buổi này theo gói hiện tại.",
     "emptyTranscript": "Buổi ghi âm chưa có bản chữ để tạo đầu ra.",
-    "sampleUnavailable": "Đầu ra có cấu trúc chỉ hỗ trợ cho các buổi ghi âm của chính bạn."
+    "sampleUnavailable": "Đầu ra có cấu trúc chỉ hỗ trợ cho các buổi ghi âm của chính bạn.",
+    "addToCalendar": "Thêm vào lịch",
+    "downloadIcs": "Tải file lịch (.ics)",
+    "openGoogleCalendar": "Mở Google Calendar",
+    "googleCalendarPrivacyNote": "Nội dung việc sẽ được gửi tới Google khi mở",
+    "calendarIcsDownloaded": "Đã tải file lịch (.ics)",
+    "calendarExportError": "Không tạo được file lịch lúc này"
   },
   "intents": {
     "heading": "Việc cần chuyển đi",

@@ -1050,6 +1050,31 @@ export const webhookDeliveries = noteimSchema.table(
   ],
 );
 
+/**
+ * user_templates — mẫu nghề tùy chỉnh của người dùng (P1 Phase 1.6 — C1).
+ * Nhân bản từ một mẫu có sẵn (base_template_id), cho phép đổi tên, ẩn/sắp xếp lại
+ * mục có sẵn và thêm tối đa 5 mục tự đặt. Tối đa 10 mẫu/người; xóa user xóa theo.
+ */
+export const userTemplates = noteimSchema.table(
+  "user_templates",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    baseTemplateId: text("base_template_id").notNull(),
+    name: text("name").notNull(),
+    sections: jsonb("sections").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("user_templates_user_idx").on(table.userId)],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -1072,3 +1097,4 @@ export type SessionOutputRow = typeof sessionOutputs.$inferSelect;
 export type IntentRow = typeof intents.$inferSelect;
 export type IntegrationRow = typeof integrations.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
+export type UserTemplateRow = typeof userTemplates.$inferSelect;

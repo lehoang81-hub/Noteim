@@ -8,6 +8,7 @@ import {
   FileText,
   Link2,
   Lock,
+  MessageCircle,
   Quote,
   Scissors,
   Share2,
@@ -48,6 +49,7 @@ import type { Speaker } from "@/lib/data/types";
 type Option = "menu" | "link" | "card" | "highlights" | "export";
 
 export type ShareIntent =
+  | { kind: "link"; viaZalo?: boolean }
   | { kind: "card"; quote: QuoteContent }
   | { kind: "highlights"; bulletId: string }
   | { kind: "export" }
@@ -110,7 +112,9 @@ export function ShareSheet({
   if (open !== prevState.open || intent !== prevState.intent) {
     setPrevState({ open, intent });
     if (open) {
-      if (intent?.kind === "card") {
+      if (intent?.kind === "link") {
+        setOption("link");
+      } else if (intent?.kind === "card") {
         setQuote(intent.quote);
         setOption("card");
       } else if (intent?.kind === "highlights") {
@@ -253,6 +257,7 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
   const [shareLangs, setShareLangs] = useState<Lang[]>(detail.report_languages.length ? detail.report_languages : [detail.original_report_language]);
   const [busy, setBusy] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [zaloCopied, setZaloCopied] = useState(false);
 
   const trimmedPassword = password.trim();
   const passwordTooShort = trimmedPassword.length > 0 && trimmedPassword.length < 8;
@@ -262,6 +267,32 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
 
   function absoluteUrl(shareId: string) {
     return `${window.location.origin}/p/${shareId}`;
+  }
+
+  function neutralShareText(showTitleFlag: boolean | undefined): string {
+    // Chỉ kèm tiêu đề buổi khi chủ buổi đã bật "Hiện tiêu đề" trên chính link này (P1.6 A2)
+    return showTitleFlag ? t("zaloTextWithTitle", { title: detail.title }) : t("zaloTextNeutral");
+  }
+
+  async function sendViaZalo(shareId: string, showTitleFlag: boolean | undefined) {
+    const url = absoluteUrl(shareId);
+    const text = neutralShareText(showTitleFlag);
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ url, text });
+        setZaloCopied(false);
+        return;
+      } catch {
+        // Hủy hoặc không hỗ trợ -> dự phòng sao chép link + hướng dẫn dán vào Zalo
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setZaloCopied(true);
+      toast.show({ tone: "success", message: t("zaloCopiedGuide") });
+    } catch {
+      toast.show({ tone: "error", message: t("linkError") });
+    }
   }
 
   async function create() {
@@ -291,6 +322,7 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
     if (!existing) return;
     try {
       await data.share.revoke(existing.id);
+      setZaloCopied(false);
       toast.show({ tone: "success", message: t("linkRevoked") });
       link.reload();
     } catch {
@@ -330,9 +362,25 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
             ) : null}
           </div>
         </div>
+        {zaloCopied ? (
+          <p
+            data-testid="zalo-copy-guide"
+            className="mt-3 rounded-control border border-sen bg-surface-2 px-3 py-2 text-small text-ink"
+          >
+            {t("zaloCopiedGuide")}
+          </p>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
           <Button
             variant="primary"
+            icon={MessageCircle}
+            data-testid="zalo-send-btn"
+            onClick={() => void sendViaZalo(existing.id, existing.show_title)}
+          >
+            {t("sendViaZalo")}
+          </Button>
+          <Button
+            variant="secondary"
             icon={ClipboardCopy}
             onClick={async () => {
               try {
@@ -352,7 +400,7 @@ function LinkPanel({ detail, onBack }: { detail: SessionDetail; onBack: () => vo
               onClick={async () => {
                 try {
                   await navigator.share({
-                    title: detail.title,
+                    text: neutralShareText(existing.show_title),
                     url: absoluteUrl(existing.id),
                   });
                 } catch (err) {

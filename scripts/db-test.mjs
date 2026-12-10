@@ -138,17 +138,17 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 34 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.4
-// thêm integrations và webhook_deliveries.
+// 35 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.6
+// thêm user_templates.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 34,
-  `Schema noteim có đúng ${tableCount}/34 bảng`,
-  `Schema noteim có ${tableCount}/34 bảng`,
+  tableCount === 35,
+  `Schema noteim có đúng ${tableCount}/35 bảng`,
+  `Schema noteim có ${tableCount}/35 bảng`,
 );
 
 // Không bảng nào rơi vào public
@@ -778,7 +778,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 34/34 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 35/35 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -1160,6 +1160,32 @@ check(
   Boolean(whInteg?.id) && Boolean(whDeliv?.id) && delivAfterCascade === 0,
   "Role noteim_app thực hiện đủ CRUD trên noteim.integrations & noteim.webhook_deliveries và cascade khi xóa tích hợp",
   `CRUD/cascade webhook thất bại: integ=${whInteg?.id}, deliv=${whDeliv?.id}, left=${delivAfterCascade}`,
+);
+
+console.log("== 5m. P1.6: user_templates (CRUD + cascade xóa tài khoản) ==");
+const utRow = (
+  await db.query(
+    `insert into "noteim"."user_templates" (user_id, base_template_id, name, sections)
+     values ($1, 'tpl-realestate', 'Mẫu BĐS riêng', '[{"id":"sec-1","title":"Nhu cầu","enabled":true,"custom":false}]'::jsonb)
+     returning id`,
+    [USER_A],
+  )
+).rows[0];
+await db.query(
+  `update "noteim"."user_templates" set name = 'Mẫu BĐS sửa', updated_at = now() where id = $1`,
+  [utRow.id],
+);
+const utRead = (
+  await db.query(`select name from "noteim"."user_templates" where id = $1`, [utRow.id])
+).rows[0];
+await db.query(`delete from "noteim"."user_templates" where id = $1`, [utRow.id]);
+const utAfterDelete = (
+  await db.query(`select count(*)::int as n from "noteim"."user_templates" where id = $1`, [utRow.id])
+).rows[0].n;
+check(
+  Boolean(utRow?.id) && utRead?.name === "Mẫu BĐS sửa" && utAfterDelete === 0,
+  "Role noteim_app thực hiện đủ CRUD trên noteim.user_templates",
+  `CRUD user_templates thất bại: id=${utRow?.id}, name=${utRead?.name}, left=${utAfterDelete}`,
 );
 
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này

@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, Pencil, Share2, ShieldCheck, Trash2, UserRoundPen, X } from "lucide-react";
+import { AlertTriangle, Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Trash2, UserRoundPen, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -20,6 +20,7 @@ import { durationParts, intlLocale, shortDate } from "@/lib/format";
 import { externalMapUrl, formatGeoCoords } from "@/lib/geo/capture";
 import { cleanDurationOf, skipsFromMap } from "@/lib/listening/skips";
 import { templateName as localizedTemplateName, speakerLabel, asrErrorKey } from "@/lib/data/localize";
+import { analyzeSpeakerConfidence } from "@/lib/transcript/speaker-confidence";
 import { useAudioUpload } from "@/lib/audio/upload-store";
 import { pendingUploadKeys, uploadSessionAudio } from "@/lib/audio/upload-manager";
 import { sessionKey } from "@/lib/audio/chunk-store";
@@ -463,6 +464,14 @@ function Loaded({
         <div className="flex min-h-14 items-center gap-1">
           {back}
           <span className="flex-1" />
+          <Button
+            variant="ghost"
+            icon={MessageCircle}
+            data-testid="session-zalo-btn"
+            onClick={() => openShare({ kind: "link", viaZalo: true })}
+          >
+            {t("sendViaZalo")}
+          </Button>
           <Button variant="ghost" icon={Share2} iconOnly aria-label={t("share")} onClick={() => openShare(null)} />
           <Button variant="ghost" icon={Ellipsis} iconOnly aria-label={t("more")} onClick={() => setMoreOpen(true)} />
         </div>
@@ -571,6 +580,13 @@ function Loaded({
               </button>
             ))}
           </div>
+        ) : null}
+        {detail.status === "ready" ? (
+          <SpeakerUncertaintyNotice
+            detail={detail}
+            onOpenSpeakerSheet={() => setNaming(true)}
+            onOpenTranscript={() => setTab("transcript")}
+          />
         ) : null}
       </div>
 
@@ -997,6 +1013,84 @@ function StatusBlock({ detail }: { detail: SessionDetail }) {
           ) : undefined
         }
       />
+    </div>
+  );
+}
+
+function SpeakerUncertaintyNotice({
+  detail,
+  onOpenSpeakerSheet,
+  onOpenTranscript,
+}: {
+  detail: SessionDetail;
+  onOpenSpeakerSheet: () => void;
+  onOpenTranscript: () => void;
+}) {
+  const t = useTranslations("session");
+  const tr = useTranslations();
+  const transcript = useData(() => data.sessions.getTranscript(detail.id), [detail.id]);
+  const report = useMemo(
+    () => analyzeSpeakerConfidence(transcript.data ?? []),
+    [transcript.data],
+  );
+
+  if (!report.uncertain) return null;
+
+  const labelForId = (spkId: string) => {
+    const sp = detail.speakers.find((s) => s.id === spkId);
+    return sp ? speakerLabel(sp, detail.speakers, tr) : spkId;
+  };
+
+  const reasonTexts: string[] = [];
+  if (report.reasons.includes("minor_speaker")) {
+    reasonTexts.push(t("speakerUncertainMinor"));
+  }
+  if (report.reasons.includes("rapid_switches")) {
+    reasonTexts.push(t("speakerUncertainRapid"));
+  }
+  if (report.reasons.includes("too_many_speakers")) {
+    reasonTexts.push(t("speakerUncertainMany", { count: report.speakerCount }));
+  }
+
+  return (
+    <div
+      data-testid="speaker-uncertain-badge"
+      data-reasons={report.reasons.join(",")}
+      className="mt-2.5 rounded-control border border-line bg-surface-2 px-3 py-2 text-caption text-ink-2"
+    >
+      <div className="flex items-start gap-2">
+        <AlertTriangle aria-hidden={true} className="mt-0.5 size-4 shrink-0 text-sen" strokeWidth={1.75} />
+        <div className="min-w-0 space-y-1">
+          <p className="font-medium text-ink">{t("speakerUncertainTitle")}</p>
+          <p className="text-ink-2">{reasonTexts.join(" ")}</p>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {report.mergeSuggestions.slice(0, 2).map((sug) => (
+              <button
+                key={`${sug.fromSpeakerId}-${sug.toSpeakerId}`}
+                type="button"
+                data-testid="speaker-merge-suggestion"
+                onClick={onOpenSpeakerSheet}
+                className="inline-flex min-h-8 items-center rounded-control border border-line bg-surface px-2.5 font-medium text-sen hover:bg-bg"
+              >
+                {t("speakerSuggestMerge", {
+                  a: labelForId(sug.fromSpeakerId),
+                  b: labelForId(sug.toSpeakerId),
+                })}
+              </button>
+            ))}
+            {report.rapidSwitchSegmentIds.length > 0 ? (
+              <button
+                type="button"
+                data-testid="speaker-overlap-suggestion"
+                onClick={onOpenTranscript}
+                className="inline-flex min-h-8 items-center rounded-control border border-line bg-surface px-2.5 font-medium text-ink hover:bg-bg"
+              >
+                {t("speakerSuggestOverlap")}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

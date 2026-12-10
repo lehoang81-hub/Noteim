@@ -24,6 +24,7 @@ export type AuditAction =
   | "intent_confirmed"
   | "intent_discarded"
   | "intent_handoff"
+  | "calendar_export"
   | "integration_created"
   | "integration_deleted"
   | "webhook_delivered"
