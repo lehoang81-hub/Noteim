@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Compass, ExternalLink, Receipt, Send, X } from "lucide-react";
+import { AlertTriangle, Check, Compass, Copy, ExternalLink, Receipt, Send, Share2, X } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -10,6 +10,15 @@ import { Banner, SkeletonParagraph } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { data, DataError, useData, type SessionDetail } from "@/lib/data";
 import type { IntegrationRecord } from "@/lib/integrations/types";
+import {
+  canSendToChiaMoney,
+  formatChiaMoneyBatch,
+  formatChiaMoneyLine,
+  formatIncidentPlainText,
+  formatPoiPlainText,
+  getChiaMoneyShareUrl,
+  type ChiaMoneyWarningCode,
+} from "@/lib/intents/handoff";
 import type {
   ExpenseIntentData,
   IncidentIntentData,
@@ -18,17 +27,43 @@ import type {
   SessionIntentRecord,
 } from "@/lib/intents/types";
 
+const CHIAMONEY_SHARE_URL = getChiaMoneyShareUrl(process.env.NEXT_PUBLIC_CHIAMONEY_URL);
+
+function recordHandoffAudit(
+  sessionId: string,
+  payload: { target: "chiamoney" | "plain_text"; count: number; method: "share" | "copy" },
+) {
+  void fetch(`/api/data/sessions/${encodeURIComponent(sessionId)}/intents/handoff`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).catch(() => undefined);
+}
+
 function IntentCard({
   sessionId,
   item,
   hasSessionGeo,
+  sessionGeo,
   enabledIntegrations,
+  chiaMoneyShareUrl,
+  showBatchCheckbox,
+  selectedForBatch,
+  onToggleBatch,
+  onSendChiaMoneySingle,
   onChanged,
 }: {
   sessionId: string;
   item: SessionIntentRecord;
   hasSessionGeo: boolean;
+  sessionGeo: { lat: number; lng: number } | null;
   enabledIntegrations: IntegrationRecord[];
+  chiaMoneyShareUrl: string | null;
+  showBatchCheckbox: boolean;
+  selectedForBatch: boolean;
+  onToggleBatch: () => void;
+  onSendChiaMoneySingle: (expData: ExpenseIntentData) => Promise<void>;
   onChanged: () => void;
 }) {
   const t = useTranslations("intents");
@@ -165,6 +200,32 @@ function IntentCard({
     }
   }
 
+  async function handleCopyPlainText() {
+    if (!isConfirmed) return;
+    const text =
+      item.type === "poi" && poi
+        ? formatPoiPlainText(poi, sessionGeo, t("plainTextPoiPrefix"))
+        : item.type === "incident" && inc
+          ? formatIncidentPlainText(inc, {
+              prefix: t("plainTextIncidentPrefix"),
+              severity: {
+                low: t("severityLow"),
+                medium: t("severityMedium"),
+                high: t("severityHigh"),
+              },
+            })
+          : "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      recordHandoffAudit(sessionId, { target: "plain_text", count: 1, method: "copy" });
+      toast.show({ tone: "success", message: t("plainTextCopiedToast") });
+    } catch {
+      toast.show({ tone: "error", message: t("plainTextCopyFailed") });
+    }
+  }
+
+  const canSendChiaMoney = item.type === "expense" && exp !== null && canSendToChiaMoney(exp);
   const needsSet = new Set(item.needs_confirmation);
   const inputCls =
     "w-full rounded-control border border-line bg-bg px-3 py-2 text-small text-ink placeholder:text-ink-3 focus:border-sen focus:outline-none disabled:opacity-60";
@@ -181,6 +242,17 @@ function IntentCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
         <div className="flex items-center gap-2">
+          {showBatchCheckbox && isConfirmed && item.type === "expense" && chiaMoneyShareUrl ? (
+            <input
+              type="checkbox"
+              checked={selectedForBatch}
+              disabled={!canSendChiaMoney}
+              aria-label={t("selectForBatch")}
+              data-testid="intent-select-chiamoney"
+              onChange={onToggleBatch}
+              className="size-4 accent-sen"
+            />
+          ) : null}
           <TypeIcon aria-hidden={true} className="size-4 text-sen" strokeWidth={1.75} />
           <h3 className="text-small font-semibold text-ink">
             {item.type === "expense"
@@ -472,49 +544,82 @@ function IntentCard({
       )}
 
       {isConfirmed ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-          <Link
-            href={`/r?intent=${encodeURIComponent(item.id)}`}
-            data-testid="intent-deep-link"
-            className="inline-flex min-h-11 items-center gap-1.5 text-caption font-medium text-sen hover:underline"
-          >
-            <ExternalLink aria-hidden={true} className="size-3.5" strokeWidth={1.75} />
-            {t("openDeepLink")}
-          </Link>
+        <div className="mt-4 space-y-2 border-t border-line pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link
+              href={`/r?intent=${encodeURIComponent(item.id)}`}
+              data-testid="intent-deep-link"
+              className="inline-flex min-h-11 items-center gap-1.5 text-caption font-medium text-sen hover:underline"
+            >
+              <ExternalLink aria-hidden={true} className="size-3.5" strokeWidth={1.75} />
+              {t("openDeepLink")}
+            </Link>
 
-          {enabledIntegrations.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
-              {enabledIntegrations.length > 1 ? (
-                <select
-                  aria-label={t("sendTo")}
-                  value={effectiveIntegrationId}
-                  disabled={sendingWebhook}
-                  data-testid="intent-integration-select"
-                  onChange={(e) => setSelectedIntegrationId(e.target.value)}
-                  className="min-h-11 rounded-control border border-line bg-bg px-2.5 text-caption text-ink focus:border-sen focus:outline-none"
+              {item.type === "expense" && exp && chiaMoneyShareUrl ? (
+                <Button
+                  variant="primary"
+                  disabled={!canSendChiaMoney}
+                  data-testid="intent-chiamoney-btn"
+                  onClick={() => void onSendChiaMoneySingle(exp)}
                 >
-                  {enabledIntegrations.map((ig) => (
-                    <option key={ig.id} value={ig.id}>
-                      {ig.name}
-                    </option>
-                  ))}
-                </select>
+                  <Share2 aria-hidden={true} className="size-4" strokeWidth={1.75} />
+                  {t("sendToChiaMoney")}
+                </Button>
               ) : null}
-              <Button
-                variant="secondary"
-                disabled={sendingWebhook}
-                aria-busy={sendingWebhook}
-                data-testid="intent-send-btn"
-                onClick={() => void handleSendWebhook()}
-              >
-                <Send aria-hidden={true} className="size-4" strokeWidth={1.75} />
-                {sendingWebhook
-                  ? t("sending")
-                  : enabledIntegrations.length === 1
-                    ? t("sendToSingle", { name: enabledIntegrations[0].name })
-                    : t("sendTo")}
-              </Button>
+
+              {item.type === "poi" || item.type === "incident" ? (
+                <Button
+                  variant="secondary"
+                  data-testid="intent-copy-text-btn"
+                  onClick={() => void handleCopyPlainText()}
+                >
+                  <Copy aria-hidden={true} className="size-4" strokeWidth={1.75} />
+                  {t("copyPlainText")}
+                </Button>
+              ) : null}
+
+              {enabledIntegrations.length > 0 ? (
+                <>
+                  {enabledIntegrations.length > 1 ? (
+                    <select
+                      aria-label={t("sendTo")}
+                      value={effectiveIntegrationId}
+                      disabled={sendingWebhook}
+                      data-testid="intent-integration-select"
+                      onChange={(e) => setSelectedIntegrationId(e.target.value)}
+                      className="min-h-11 rounded-control border border-line bg-bg px-2.5 text-caption text-ink focus:border-sen focus:outline-none"
+                    >
+                      {enabledIntegrations.map((ig) => (
+                        <option key={ig.id} value={ig.id}>
+                          {ig.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <Button
+                    variant="secondary"
+                    disabled={sendingWebhook}
+                    aria-busy={sendingWebhook}
+                    data-testid="intent-send-btn"
+                    onClick={() => void handleSendWebhook()}
+                  >
+                    <Send aria-hidden={true} className="size-4" strokeWidth={1.75} />
+                    {sendingWebhook
+                      ? t("sending")
+                      : enabledIntegrations.length === 1
+                        ? t("sendToSingle", { name: enabledIntegrations[0].name })
+                        : t("sendTo")}
+                  </Button>
+                </>
+              ) : null}
             </div>
+          </div>
+
+          {item.type === "expense" && chiaMoneyShareUrl && !canSendChiaMoney ? (
+            <p className="text-caption text-ink-3" data-testid="intent-chiamoney-missing-amount">
+              {t("chiaMoneyMissingAmount")}
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -538,6 +643,10 @@ export function IntentsSection({ detail }: { detail: SessionDetail }) {
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState<{ kind: "quota" | "generic"; message: string } | null>(null);
   const [enabledIntegrations, setEnabledIntegrations] = useState<IntegrationRecord[]>([]);
+  const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
+  const [chiaMoneyFallback, setChiaMoneyFallback] = useState<{
+    warningCodes: ChiaMoneyWarningCode[];
+  } | null>(null);
 
   useEffect(() => {
     if (isSample) return;
@@ -555,6 +664,65 @@ export function IntentsSection({ detail }: { detail: SessionDetail }) {
   }, [isSample]);
 
   if (isSample) return null;
+
+  const sessionGeo =
+    detail.geo_lat != null && detail.geo_lng != null
+      ? { lat: detail.geo_lat, lng: detail.geo_lng }
+      : null;
+
+  function formatWarningMessages(codes: ChiaMoneyWarningCode[]): string[] {
+    const out: string[] = [];
+    if (codes.includes("non_vnd_currency")) out.push(t("chiaMoneyWarnCurrency"));
+    if (codes.includes("select_participants")) out.push(t("chiaMoneyWarnParticipants"));
+    return out;
+  }
+
+  async function dispatchChiaMoneyText(
+    text: string,
+    count: number,
+    warningCodes: ChiaMoneyWarningCode[],
+  ) {
+    if (!CHIAMONEY_SHARE_URL) return;
+    const canWebShare =
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      typeof navigator.canShare === "function" &&
+      navigator.canShare({ text });
+
+    if (canWebShare) {
+      try {
+        await navigator.share({ text });
+        setChiaMoneyFallback(null);
+        recordHandoffAudit(detail.id, { target: "chiamoney", count, method: "share" });
+        const warns = formatWarningMessages(warningCodes);
+        toast.show({
+          tone: "success",
+          message: warns.length > 0 ? `${t("chiaMoneySharedToast")} ${warns.join(" ")}` : t("chiaMoneySharedToast"),
+        });
+        return;
+      } catch {
+        // Người dùng hủy hoặc bảng chia sẻ thất bại -> chuyển sang dự phòng sao chép
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      recordHandoffAudit(detail.id, { target: "chiamoney", count, method: "copy" });
+      setChiaMoneyFallback({ warningCodes });
+      toast.show({ tone: "success", message: t("chiaMoneyCopiedToast") });
+    } catch {
+      toast.show({ tone: "error", message: t("plainTextCopyFailed") });
+    }
+  }
+
+  async function handleSendChiaMoneySingle(expData: ExpenseIntentData) {
+    const formatted = formatChiaMoneyLine(expData, { tz: "Asia/Ho_Chi_Minh" });
+    if (!formatted.line || formatted.warningCodes.includes("missing_amount")) {
+      toast.show({ tone: "error", message: t("chiaMoneyMissingAmount") });
+      return;
+    }
+    await dispatchChiaMoneyText(formatted.line, 1, formatted.warningCodes);
+  }
 
   async function handleDetect() {
     if (detecting) return;
@@ -610,6 +778,39 @@ export function IntentsSection({ detail }: { detail: SessionDetail }) {
   const usedCount = list.data?.used_count ?? 0;
   const hasSessionGeo = list.data?.has_session_geo ?? false;
 
+  const sendableExpenses = items.filter(
+    (it) =>
+      it.status === "confirmed" &&
+      it.type === "expense" &&
+      canSendToChiaMoney(it.data as ExpenseIntentData),
+  );
+  const showBatchSelection = Boolean(CHIAMONEY_SHARE_URL && sendableExpenses.length >= 2);
+  const effectiveSelectedIds = selectedBatchIds.filter((id) =>
+    sendableExpenses.some((it) => it.id === id),
+  );
+
+  function toggleBatchItem(id: string) {
+    setSelectedBatchIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  async function handleSendBatch() {
+    const selectedItems = sendableExpenses
+      .filter((it) => effectiveSelectedIds.includes(it.id))
+      .map((it) => it.data as ExpenseIntentData);
+    const batch = formatChiaMoneyBatch(selectedItems, { tz: "Asia/Ho_Chi_Minh" });
+    if (!batch.ok) {
+      if (batch.error === "too_many_lines" || batch.error === "too_many_chars") {
+        toast.show({ tone: "error", message: t("chiaMoneyBatchLimitError") });
+      } else if (batch.error === "missing_amount") {
+        toast.show({ tone: "error", message: t("chiaMoneyMissingAmount") });
+      }
+      return;
+    }
+    await dispatchChiaMoneyText(batch.text, batch.lineCount, batch.warningCodes);
+  }
+
   return (
     <section className="space-y-4 border-t border-line pt-6" data-testid="intents-section">
       <div className="rounded-card border border-line bg-surface p-4">
@@ -652,6 +853,78 @@ export function IntentsSection({ detail }: { detail: SessionDetail }) {
         </Banner>
       ) : null}
 
+      {chiaMoneyFallback && CHIAMONEY_SHARE_URL ? (
+        <div
+          data-testid="chiamoney-fallback-panel"
+          className="space-y-2 rounded-card border border-sen bg-surface-2 p-4"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-1">
+              <p className="text-small font-medium text-ink">{t("chiaMoneyFallbackGuide")}</p>
+              {formatWarningMessages(chiaMoneyFallback.warningCodes).map((msg) => (
+                <p key={msg} className="text-caption text-ink-2">
+                  {msg}
+                </p>
+              ))}
+            </div>
+            <Button
+              variant="ghost"
+              aria-label={t("dismiss")}
+              onClick={() => setChiaMoneyFallback(null)}
+            >
+              <X aria-hidden={true} className="size-4" strokeWidth={1.75} />
+            </Button>
+          </div>
+          <a
+            href={CHIAMONEY_SHARE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="chiamoney-open-link"
+            className="inline-flex min-h-11 items-center gap-2 rounded-control bg-sen px-4 text-small font-semibold text-white hover:opacity-90"
+          >
+            <ExternalLink aria-hidden={true} className="size-4" strokeWidth={1.75} />
+            {t("openChiaMoney")}
+          </a>
+        </div>
+      ) : null}
+
+      {showBatchSelection ? (
+        <div
+          data-testid="chiamoney-batch-bar"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface p-3"
+        >
+          <span className="text-small text-ink-2">
+            {t("batchSelectedCount", { count: effectiveSelectedIds.length })}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="ghost"
+              data-testid="chiamoney-select-all-btn"
+              onClick={() =>
+                setSelectedBatchIds(
+                  effectiveSelectedIds.length === sendableExpenses.length
+                    ? []
+                    : sendableExpenses.map((it) => it.id),
+                )
+              }
+            >
+              {effectiveSelectedIds.length === sendableExpenses.length
+                ? t("deselectAll")
+                : t("selectAll")}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={effectiveSelectedIds.length === 0}
+              data-testid="chiamoney-batch-btn"
+              onClick={() => void handleSendBatch()}
+            >
+              <Share2 aria-hidden={true} className="size-4" strokeWidth={1.75} />
+              {t("sendBatchToChiaMoney", { count: effectiveSelectedIds.length })}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {items.length === 0 ? (
         <div
           className="rounded-card border border-line bg-surface p-5 text-center text-small text-ink-2"
@@ -667,7 +940,13 @@ export function IntentsSection({ detail }: { detail: SessionDetail }) {
               sessionId={detail.id}
               item={item}
               hasSessionGeo={hasSessionGeo}
+              sessionGeo={sessionGeo}
               enabledIntegrations={enabledIntegrations}
+              chiaMoneyShareUrl={CHIAMONEY_SHARE_URL}
+              showBatchCheckbox={showBatchSelection}
+              selectedForBatch={effectiveSelectedIds.includes(item.id)}
+              onToggleBatch={() => toggleBatchItem(item.id)}
+              onSendChiaMoneySingle={handleSendChiaMoneySingle}
               onChanged={list.reload}
             />
           ))}

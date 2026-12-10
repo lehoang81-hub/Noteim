@@ -459,3 +459,61 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
    - Tạo một webhook trỏ tới endpoint HTTPS thật (ví dụ `webhook.site` hoặc máy chủ nhận thử) → sao chép khóa bí mật hiện 1 lần → bấm **Gửi thử** → kiểm bên nhận nhận đủ 3 header `X-Noteim-Timestamp`, `X-Noteim-Signature`, `X-Noteim-Delivery-Id` và chữ ký hợp lệ theo `docs/WEBHOOK.md`.
    - Mở một buổi đã có ý định → xác nhận ý định → bấm **"Gửi tới…"** → kiểm payload chỉ chứa `{ delivery_id, intent_id, type, data, created_at }`, không lộ bản chữ hay tiêu đề buổi.
    - Bấm **"Mở thẻ riêng"** (`/r?intent=<id>`) trên điện thoại → kiểm không tràn ngang, bấm **Sao chép JSON** hoạt động.
+
+---
+
+## Phase 1.5 — Nối ChiaMoney (Web Share + sao chép) & Sao chép văn bản POI/Incident (PR #113, nhánh `p1/05-noi-app`)
+
+### 1. Làm được gì (đúng mục 2 của `docs/P1-5-dac-ta-noi-app.md`)
+
+- **2.1 Nút "Gửi sang ChiaMoney" (đơn & nhiều) + `audit_log`**:
+  - Chỉ hiện khi đặt `NEXT_PUBLIC_CHIAMONEY_URL` (ví dụ `https://chiamoney.vercel.app`), thiếu biến thì ẩn hoàn toàn (không có nút chết).
+  - Chỉ áp cho thẻ ý định `type = "expense"` ở trạng thái `status = "confirmed"` (thẻ `draft` không có nút).
+  - Khi `amount_vnd = null`: nút bị vô hiệu và hiển thị dòng giải thích *"Cần xác nhận số tiền trước khi gửi sang ChiaMoney."*
+  - Luồng gửi: kiểm tra `navigator.share` + `navigator.canShare({ text }) === true` → gọi `navigator.share({ text })`; nếu không có hoặc người dùng hủy → dự phòng sao chép vào bộ nhớ tạm, hiện hướng dẫn ngắn (*"Đã sao chép. Mở ChiaMoney, chọn chuyến, rồi dán vào ô Dán ghi chú."*) kèm nút **"Mở ChiaMoney"** trỏ tới `${origin}/share-target` (`target="_blank" rel="noopener noreferrer"`, **không** gắn query hay hash, **không** đưa nội dung ý định lên URL).
+  - **Gửi nhiều**: khi buổi có từ 2 khoản `expense` đã xác nhận đủ số tiền trở lên, hiện thanh chọn nhiều + nút **"Gửi nhiều (N)"**, mỗi khoản một dòng, giới hạn tối đa **40 dòng và 4000 ký tự** (vượt giới hạn báo lỗi rõ, không cắt ngầm).
+  - **Audit log**: route `POST /api/data/sessions/[id]/intents/handoff` (`401`/`403`/`404`, schema `.strict()` chặn mọi trường nội dung thừa) ghi `audit_log` hành động `intent_handoff` với `meta = { target, count, method }`, **không** ghi nội dung dòng.
+- **2.2 Hàm thuần `formatChiaMoneyLine` & kiểm thử đơn vị**:
+  - `lib/intents/handoff.ts`: `formatChiaMoneyLine`, `formatChiaMoneyBatch`, `canSendToChiaMoney`, `maskSensitiveNumbers`, `getChiaMoneyShareUrl`, `formatPoiPlainText`, `formatIncidentPlainText`.
+  - Đúng thứ tự ghép: ngày `dd/mm` theo giờ Việt Nam (`Asia/Ho_Chi_Minh`) → nội dung (`note`, fallback `category`, tối đa 60 ký tự, bỏ `\r\n\t|`, che số ≥ 9 chữ số) → số tiền (`850.000` cho VND, `<số> <MÃ>` + cảnh báo tỷ giá cho ngoại tệ) → `<payer> trả`; **không** ghép `cho X` cho `participants` (thêm cảnh báo chọn người cùng chia trong ChiaMoney).
+  - `tests/fixtures/chiamoney-lines.txt` (10 ca đối chiếu, ghi nguồn `chiamoney/tests/fixtures/paste-notes.vi.txt`) + `tests/unit/chiamoney-handoff.test.mjs` (**18 test đơn vị**).
+- **2.3 Thẻ `poi` và `incident`**:
+  - Giữ nguyên sao chép JSON, `/r?intent=` và gửi webhook P1.4; bổ sung nút **"Sao chép dạng văn bản"** (tọa độ chỉ đính kèm với `poi` khi chủ buổi đã xác nhận `use_session_geo = true` và buổi có tọa độ).
+  - **Không** có nút hay tích hợp nào cho Duongrung360, **không** sửa repo ngoài, **không** thêm bảng/migration mới.
+- Đủ bản dịch 3 ngôn ngữ `vi`/`en`/`ko` (`1928` khóa khớp 100%).
+
+### 2. Quyết định khác kế hoạch
+
+- **Không thêm bảng hay migration**: `audit_log` đã hỗ trợ sẵn `action` dạng text tự do và `meta` jsonb nên chỉ bổ sung `"intent_handoff"` vào `AuditAction` (`lib/data/server/audit.ts`).
+- **Tách `warnings` (chuỗi tiếng Việt đúng đặc tả) và `warningCodes` (mã cố định)** trong `formatChiaMoneyLine`: giúp test đơn vị đối chiếu đúng chuỗi tiếng Việt trong đặc tả đồng thời UI vẫn hiển thị đúng 3 ngôn ngữ `vi`/`en`/`ko`.
+
+### 3. Kết quả cổng kiểm thử (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| Unit test (`node --test --experimental-strip-types tests/unit/chiamoney-handoff.test.mjs`) | **18/18 đạt** | Gồm tiếng Việt có dấu, tên 2 chữ, ngoại tệ, che SĐT/STK ≥ 9 chữ số, lọc `\|`/`\n`/`\t`, rút gọn 60 ký tự, vượt 40 dòng / 4000 ký tự, đối chiếu 10 ca `tests/fixtures/chiamoney-lines.txt`, POI/Incident & URL |
+| `pnpm lint` | **Đạt** | `eslint` 0 lỗi 0 cảnh báo; `scripts/check-rules.mjs` ("Bốn điều cấm: sạch") |
+| `pnpm typecheck` | **Đạt** | `tsc --noEmit` 0 lỗi |
+| `pnpm i18n:check` | **Đạt** | Đủ 3 ngôn ngữ `vi`/`en`/`ko`, khớp **1928 khóa** |
+| `pnpm db:test` | **Đạt** | 13/13 migration sạch dưới `noteim_app`, 34/34 bảng đủ quyền CRUD (không thêm migration mới) |
+| `pnpm build` | **Đạt** | Thành công cả với `NEXT_PUBLIC_CHIAMONEY_URL=https://chiamoney.vercel.app` lẫn không đặt biến này |
+| Playwright E2E (`phone` 390px + `desktop` 1280px, toàn bộ `p0-*`, `p1-*`, `smoke`) | **90 đạt / 4 bỏ qua / 0 lỗi** | `p1-05.spec.ts` (**2/2 đạt** có biến + **2/2 đạt** thiếu biến ẩn nút), `p1-04` (**6/6**), `p1-04-trash` (**2/2**), `p1-03` (**6/6**), `p1-03-trash` (**4/4**), `p1-02` (**6/6**), `p1-01` (**8/8**), `p1-00` (**8/8**), `p0-01`..`p0-04-fix` + `smoke` đạt toàn bộ |
+
+### 4. Migration & Biến môi trường
+
+- **Migration**: Không có (0 migration mới).
+- **Biến môi trường mới trên Vercel**:
+  - `NEXT_PUBLIC_CHIAMONEY_URL=https://chiamoney.vercel.app` (nếu bỏ trống, toàn bộ nút ChiaMoney tự ẩn hoàn toàn).
+
+### 5. CHƯA kiểm
+
+- **Bảng chia sẻ thật (`navigator.share`) trên Android** có cài PWA ChiaMoney (mới giả lập `navigator.share` và `navigator.canShare` trong Playwright).
+- **Dán thật trên iPhone** từ bộ nhớ tạm sang PWA ChiaMoney.
+- **ChiaMoney thật đọc đúng dòng**: chưa thử dán dòng thực tế vào ứng dụng ChiaMoney production để xác nhận parser bên ChiaMoney khớp 100% mọi trường hợp thực tế.
+
+### 6. Danh sách việc Hoang cần tự thử (sau khi merge & đặt `NEXT_PUBLIC_CHIAMONEY_URL` trên Vercel)
+
+1. **Android đã cài PWA ChiaMoney**: ghi câu *"Tối qua ăn lẩu 850 nghìn, anh Nam trả"*, tìm ý định, xác nhận, bấm **"Gửi sang ChiaMoney"** → chọn ChiaMoney trong bảng chia sẻ → chọn chuyến → kiểm khoản nháp `850.000`, `Nam trả`.
+2. **iPhone**: làm lại như trên → thấy hướng dẫn đã sao chép + bấm **"Mở ChiaMoney"** → chọn chuyến → dán vào ô Dán ghi chú → kiểm kết quả.
+3. **Gửi nhiều**: xác nhận 2–3 khoản chi trong cùng một buổi → chọn tất cả → bấm **"Gửi nhiều"** → kiểm ChiaMoney nhận đủ số khoản nháp.
+4. **Thẻ `poi` / `incident`**: xác nhận rồi bấm **"Sao chép dạng văn bản"** → dán thử vào Zalo kiểm định dạng dễ đọc (và tọa độ chỉ có khi bật `use_session_geo`).
