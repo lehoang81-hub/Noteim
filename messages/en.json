@@ -852,7 +852,8 @@
     "geoOpenMap": "Open map",
     "geoRemove": "Remove location",
     "geoRemoved": "Location removed from this session",
-    "geoRemoveError": "Could not remove location, please try again"
+    "geoRemoveError": "Could not remove location, please try again",
+    "sendViaZalo": "Send via Zalo"
   },
   "transcript": {
     "searchLabel": "Search in transcript",
@@ -1288,7 +1289,11 @@
     "showTitleHint": "Hidden by default to keep private details off the shared page",
     "showSpeakersLabel": "Show speaker names",
     "showSpeakersHint": "Hidden by default, showing generic labels such as Speaker A, B",
-    "passwordTooShort": "Password must be at least 8 characters"
+    "passwordTooShort": "Password must be at least 8 characters",
+    "sendViaZalo": "Send via Zalo",
+    "zaloTextNeutral": "View a shared Noteim summary",
+    "zaloTextWithTitle": "Summary: {title}",
+    "zaloCopiedGuide": "Copied, paste into Zalo"
   },
   "public": {
     "expired": "This link has expired.",

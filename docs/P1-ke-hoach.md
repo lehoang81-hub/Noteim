@@ -80,7 +80,7 @@ Branch: `p1/05-noi-app`. **Đặc tả đầy đủ: `docs/P1-5-dac-ta-noi-app.m
 
 Branch: `p1/06-tien-ich`
 
-- Nút "Gửi Zalo" (chia sẻ link qua deep link/Web Share, chưa dùng API Zalo OA). Tạo sự kiện Google Calendar từ việc có hạn (OAuth riêng, chỉ quyền tạo sự kiện, người dùng bấm mới tạo).
+- Nút "Gửi qua Zalo" (mở bảng chia sẻ link P0.3a, chia sẻ qua Web Share hoặc sao chép link kèm hướng dẫn dán vào Zalo; chưa dùng API Zalo OA). Thêm việc có hạn vào lịch bằng file `.ics` (tạo phía trình duyệt theo RFC 5545) và liên kết mẫu Google Calendar (KHÔNG dùng OAuth Google Calendar để tránh xét duyệt scope nhạy cảm và giới hạn 100 người).
 - Lưu tùy chỉnh mẫu nghề của người dùng.
 - Nhãn "nhận dạng người nói chưa chắc" + gợi ý tách người (không tự gộp/tách).
 

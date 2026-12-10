@@ -945,7 +945,8 @@
     "geoOpenMap": "지도 열기",
     "geoRemove": "위치 삭제",
     "geoRemoved": "세션에서 위치 정보를 삭제했습니다",
-    "geoRemoveError": "위치를 삭제하지 못했습니다. 다시 시도해 주세요"
+    "geoRemoveError": "위치를 삭제하지 못했습니다. 다시 시도해 주세요",
+    "sendViaZalo": "Zalo로 보내기"
   },
   "transcript": {
     "searchLabel": "녹취록에서 검색",
@@ -1288,7 +1289,11 @@
     "showTitleHint": "공유 페이지에서 개인 정보가 드러나지 않도록 기본 숨김",
     "showSpeakersLabel": "화자 이름 표시",
     "showSpeakersHint": "기본적으로 실명을 숨기고 화자 A, B로 표시합니다",
-    "passwordTooShort": "비밀번호는 8자 이상이어야 합니다"
+    "passwordTooShort": "비밀번호는 8자 이상이어야 합니다",
+    "sendViaZalo": "Zalo로 보내기",
+    "zaloTextNeutral": "Noteim 요약 링크 보기",
+    "zaloTextWithTitle": "요약: {title}",
+    "zaloCopiedGuide": "복사되었습니다. Zalo에 붙여 넣으세요"
   },
   "public": {
     "expired": "이 링크는 만료되었습니다.",

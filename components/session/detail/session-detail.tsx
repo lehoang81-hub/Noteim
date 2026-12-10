@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, Pencil, Share2, ShieldCheck, Trash2, UserRoundPen, X } from "lucide-react";
+import { Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Trash2, UserRoundPen, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -463,6 +463,14 @@ function Loaded({
         <div className="flex min-h-14 items-center gap-1">
           {back}
           <span className="flex-1" />
+          <Button
+            variant="ghost"
+            icon={MessageCircle}
+            data-testid="session-zalo-btn"
+            onClick={() => openShare({ kind: "link", viaZalo: true })}
+          >
+            {t("sendViaZalo")}
+          </Button>
           <Button variant="ghost" icon={Share2} iconOnly aria-label={t("share")} onClick={() => openShare(null)} />
           <Button variant="ghost" icon={Ellipsis} iconOnly aria-label={t("more")} onClick={() => setMoreOpen(true)} />
         </div>

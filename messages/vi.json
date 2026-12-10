@@ -945,7 +945,8 @@
     "geoOpenMap": "Mở bản đồ",
     "geoRemove": "Xóa vị trí",
     "geoRemoved": "Đã xóa vị trí khỏi buổi ghi âm",
-    "geoRemoveError": "Chưa xóa được vị trí, vui lòng thử lại"
+    "geoRemoveError": "Chưa xóa được vị trí, vui lòng thử lại",
+    "sendViaZalo": "Gửi qua Zalo"
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",
@@ -1288,7 +1289,11 @@
     "showTitleHint": "Mặc định ẩn để tránh lộ thông tin riêng tư trên trang chia sẻ",
     "showSpeakersLabel": "Hiện tên người nói",
     "showSpeakersHint": "Mặc định ẩn tên thật, chỉ hiện nhãn Người nói A, B",
-    "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự"
+    "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự",
+    "sendViaZalo": "Gửi qua Zalo",
+    "zaloTextNeutral": "Xem tóm tắt buổi ghi qua Noteim",
+    "zaloTextWithTitle": "Tóm tắt: {title}",
+    "zaloCopiedGuide": "Đã sao chép, dán vào Zalo"
   },
   "public": {
     "expired": "Link này đã hết hạn.",
