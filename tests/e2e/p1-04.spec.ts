@@ -570,11 +570,14 @@ test.describe("Remote P1-1.4 Phần B: Tích hợp Webhook, chống SSRF, thử 
       await page.getByTestId("intents-detect-btn").click();
       const firstCard = page.getByTestId("intent-card").first();
       await expect(firstCard).toBeVisible({ timeout: 10000 });
+      const firstId = await firstCard.getAttribute("data-intent-id");
+      expect(firstId).toBeTruthy();
       await firstCard.getByTestId("intent-confirm-btn").click();
-      await expect(firstCard.getByTestId("intent-deep-link")).toBeVisible({ timeout: 10000 });
-      await expect(firstCard.getByTestId("intent-send-btn")).toBeVisible({ timeout: 10000 });
+      const confirmedCard = page.locator(`[data-testid="intent-card"][data-intent-id="${firstId}"]`);
+      await expect(confirmedCard.getByTestId("intent-deep-link")).toBeVisible({ timeout: 10000 });
+      await expect(confirmedCard.getByTestId("intent-send-btn")).toBeVisible({ timeout: 10000 });
       const countBeforeSend = mockServer.received.length;
-      await firstCard.getByTestId("intent-send-btn").click();
+      await confirmedCard.getByTestId("intent-send-btn").click();
       await expect.poll(() => mockServer.received.length, { timeout: 10000 }).toBeGreaterThan(countBeforeSend);
       await expectNoOverflow(page);
 
