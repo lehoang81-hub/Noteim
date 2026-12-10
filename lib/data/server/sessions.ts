@@ -58,6 +58,7 @@ import { foldVi } from "./fold";
 import { templatesOfProfession } from "./templates";
 import { resolveTemplateForUser } from "./user-templates";
 import { ApiError, type ServerContext } from "./context";
+import { hitRateLimit } from "./rate-limit";
 import { deleteObjectSafe, isAudioObjectKey } from "./r2";
 import { retryPipeline, stateOf } from "./asr-pipeline";
 import type { AsrStage } from "./asr-pipeline";
@@ -1304,24 +1305,15 @@ export async function chatHistory(ctx: ServerContext, sessionId: string): Promis
   return []; // buổi mẫu chưa nhập: chưa có lịch sử hỏi đáp
 }
 
+const CHAT_SESSION_WINDOW_MS = 100 * 365 * 24 * 60 * 60 * 1000;
+const CHAT_USER_HOURLY_MAX = 40;
+const CHAT_USER_HOURLY_WINDOW_MS = 60 * 60 * 1000;
+
 export async function chatAsk(ctx: ServerContext, sessionId: string, question: string): Promise<ChatMessage> {
   const db = getDb();
   const row = (await db.select().from(sessions).where(eq(sessions.id, sessionId)).limit(1))[0];
   if (row && row.userId !== ctx.userId) throw new DataError("forbidden");
-  if (!row) throw new DataError("not_found");
-
-  // Hạn mức 10 câu mỗi buổi của gói Free đếm PHÍA MÁY CHỦ từ lịch sử chat:
-  // chỉ câu trả lời THÀNH CÔNG mới được ghi vào lịch sử (tức chỉ trừ lượt khi
-  // AI trả lời được) — lỗi, hết hạn mức, AI không phản hồi thì không trừ và
-  // chặn TRƯỚC khi gọi AI.
-  const me = (await db.select().from(users).where(eq(users.id, ctx.userId)).limit(1))[0];
-  if ((me?.plan ?? "free") !== "pro") {
-    const asked = await db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(chatMessages)
-      .where(and(eq(chatMessages.sessionId, sessionId), eq(chatMessages.role, "user")));
-    if ((asked[0]?.n ?? 0) >= FREE_CHAT_QUESTIONS_PER_SESSION) throw new DataError("quota_exceeded");
-  }
+  if (!row || row.deletedAt) throw new DataError("not_found");
 
   // Ngữ cảnh: tóm tắt (bản chi tiết) + bản chữ đầy đủ (mốc giây, người nói)
   const detailRow = (await db.select().from(sessionDetails).where(eq(sessionDetails.sessionId, sessionId)).limit(1))[0];
@@ -1356,6 +1348,27 @@ export async function chatAsk(ctx: ServerContext, sessionId: string, question: s
     return { id: ai.id, role: "ai", text: ai.text, citations: [] };
   }
 
+  // P1.8 A1: đếm MỌI lần gọi AI (thành công lẫn lỗi) bằng bộ đếm nguyên tử share_rate_limits
+  // TRƯỚC khi gọi AI để request song song và lỗi không thể lách hạn mức.
+  // 1. Trần theo giờ cho MỌI gói (Free lẫn Pro)
+  const hourlyOk = await hitRateLimit(`chat:u:${ctx.userId}`, CHAT_USER_HOURLY_MAX, CHAT_USER_HOURLY_WINDOW_MS);
+  if (!hourlyOk) {
+    throw new ApiError(429, "rate_limited", "Bạn đang hỏi AI quá nhanh, vui lòng thử lại sau.");
+  }
+
+  // 2. Trần mỗi buổi cho gói Free (10 câu/buổi)
+  const me = (await db.select({ plan: users.plan }).from(users).where(eq(users.id, ctx.userId)).limit(1))[0];
+  if ((me?.plan ?? "free") !== "pro") {
+    const sessionOk = await hitRateLimit(
+      `chat:s:${ctx.userId}:${sessionId}`,
+      FREE_CHAT_QUESTIONS_PER_SESSION,
+      CHAT_SESSION_WINDOW_MS,
+    );
+    if (!sessionOk) {
+      throw new ApiError(429, "quota_exceeded", "Đã hết lượt hỏi AI của buổi này.");
+    }
+  }
+
   const started = Date.now();
   try {
     const { answer, citations } = await answerSessionChat(chatCtx, notFound);
@@ -1372,6 +1385,7 @@ export async function chatAsk(ctx: ServerContext, sessionId: string, question: s
           : "unknown";
     // Nhật ký chỉ có sessionId, độ trễ, mã lỗi — không ghi câu hỏi/câu trả lời/bản chữ
     console.error(`[chat] lỗi ${JSON.stringify({ sessionId, ms: Date.now() - started, code, ts: new Date().toISOString() })}`);
+    if (error instanceof ApiError) throw error;
     if (error instanceof DataError) throw error;
     throw new ApiError(502, "ai_unavailable", "AI không trả lời được, thử lại sau");
   }

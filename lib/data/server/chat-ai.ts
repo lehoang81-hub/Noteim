@@ -149,6 +149,9 @@ export async function answerSessionChat(
   notFound: string,
 ): Promise<{ answer: string; citations: ChatCitations }> {
   if (process.env.GEMINI_FAKE === "1" && process.env.VERCEL_ENV !== "production") {
+    if (ctx.question.includes("[chat-fail]")) {
+      throw new GeminiError("call", 503, "gemini_fake_failed");
+    }
     return fakeSessionChatAnswer(ctx, notFound);
   }
   const full = ctx.segments
