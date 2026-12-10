@@ -18,6 +18,7 @@ import { sessions } from "@/lib/db/schema";
 import { pruneOldAppErrors } from "@/lib/data/server/beta";
 import { deleteObjectSafe, isAudioObjectKey, r2Mode } from "@/lib/data/server/r2";
 import { purgeExpiredTrashSessions } from "@/lib/data/server/trash-purge";
+import { retryDueWebhookDeliveries } from "@/lib/data/server/webhook-delivery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,9 +35,18 @@ export async function GET(request: Request): Promise<Response> {
   // Dọn nhật ký lỗi ứng dụng cũ hơn 30 ngày (P0 Phase 0.4) — luôn chạy kể cả khi chưa nối R2
   const prunedErrors = await pruneOldAppErrors(30).catch(() => 0);
 
+  // Thử lại webhook đến hạn (P1 Phase 1.4 — tối đa 5 lần, bọc try/catch để không chặn phần khác)
+  let webhooks: Awaited<ReturnType<typeof retryDueWebhookDeliveries>> | { error: string };
+  try {
+    webhooks = await retryDueWebhookDeliveries();
+  } catch (err) {
+    console.error("[cron/audio-expiry] thử lại webhook lỗi", err instanceof Error ? err.message : err);
+    webhooks = { error: "webhook_retry_failed" };
+  }
+
   if (r2Mode() === null) {
     return Response.json(
-      { error: "storage_not_configured", message: "Chưa cấu hình kho R2", prunedErrors },
+      { error: "storage_not_configured", message: "Chưa cấu hình kho R2", prunedErrors, webhooks },
       { status: 503 },
     );
   }
@@ -81,5 +91,5 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  return Response.json({ swept, failed, checked: due.length, prunedErrors, trash });
+  return Response.json({ swept, failed, checked: due.length, prunedErrors, trash, webhooks });
 }

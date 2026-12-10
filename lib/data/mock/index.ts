@@ -680,6 +680,15 @@ export const mockSource: DataSource = {
         const fx = await findFixture(sessionId);
         assertOwnSession(fx.detail);
       }),
+    listTrash: () =>
+      read(async () => {
+        await sessionsReady();
+        return { items: [], retention_days: 30 };
+      }),
+    hardDeleteTrash: () =>
+      write(async () => {
+        await sessionsReady();
+      }),
     updateBullet: (sessionId, bulletId, text) =>
       write(async () => {
         await sessionsReady();

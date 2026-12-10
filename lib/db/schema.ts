@@ -993,6 +993,63 @@ export const intents = noteimSchema.table(
   ],
 );
 
+/**
+ * integrations — cấu hình webhook của từng người dùng (P1 Phase 1.4).
+ * Bí mật ký lưu dạng mã hóa AES-256-GCM (secret_encrypted) + băm (secret_hash)
+ * + 4 ký tự cuối (secret_hint); KHÔNG lưu bản rõ, KHÔNG trả lại sau lúc tạo.
+ */
+export const integrations = noteimSchema.table(
+  "integrations",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").notNull().default("webhook"),
+    targetUrl: text("target_url").notNull(),
+    secretHash: text("secret_hash").notNull(),
+    secretEncrypted: text("secret_encrypted").notNull(),
+    secretHint: text("secret_hint").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (table) => [index("integrations_user_idx").on(table.userId)],
+);
+
+/**
+ * webhook_deliveries — lịch sử và hàng đợi thử lại gửi ý định đã xác nhận
+ * qua webhook (P1 Phase 1.4). Xóa tích hợp hoặc xóa ý định tự động xóa theo.
+ */
+export const webhookDeliveries = noteimSchema.table(
+  "webhook_deliveries",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    integrationId: uuid("integration_id")
+      .notNull()
+      .references(() => integrations.id, { onDelete: "cascade" }),
+    intentId: uuid("intent_id")
+      .notNull()
+      .references(() => intents.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("pending"), // "pending" | "delivered" | "failed"
+    attempts: integer("attempts").notNull().default(0),
+    lastStatusCode: integer("last_status_code"),
+    lastErrorCode: text("last_error_code"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("webhook_deliveries_integration_idx").on(table.integrationId, table.createdAt),
+    index("webhook_deliveries_retry_idx").on(table.status, table.nextAttemptAt),
+  ],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -1013,3 +1070,5 @@ export type AppErrorRow = typeof appErrors.$inferSelect;
 export type AiUsageEventRow = typeof aiUsageEvents.$inferSelect;
 export type SessionOutputRow = typeof sessionOutputs.$inferSelect;
 export type IntentRow = typeof intents.$inferSelect;
+export type IntegrationRow = typeof integrations.$inferSelect;
+export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;

@@ -138,24 +138,24 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 32 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.3
-// thêm intents.
+// 34 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.4
+// thêm integrations và webhook_deliveries.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 32,
-  `Schema noteim có đúng ${tableCount}/32 bảng`,
-  `Schema noteim có ${tableCount}/32 bảng`,
+  tableCount === 34,
+  `Schema noteim có đúng ${tableCount}/34 bảng`,
+  `Schema noteim có ${tableCount}/34 bảng`,
 );
 
 // Không bảng nào rơi vào public
 const publicTables = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name = any(string_to_array($1, ','))",
-    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,intents,invites,promo_codes,session_details,session_gap_checks,session_outputs,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,workspace_members,workspaces"],
+    ["accounts,action_items,ai_usage_events,app_errors,audit_log,auth_sessions,beta_allowlist,chat_messages,consent_receipts,contacts,feedback,folder_chat_messages,folder_sessions,folders,glossary_terms,integrations,intents,invites,promo_codes,session_details,session_gap_checks,session_outputs,sessions,share_links,share_rate_limits,summary_versions,terms_acceptances,transcript_segments,usage_counters,users,verification_tokens,webhook_deliveries,workspace_members,workspaces"],
   )
 ).rows[0].n;
 check(
@@ -778,7 +778,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 32/32 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 34/34 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -1114,6 +1114,52 @@ check(
   Boolean(intIns?.id) && intAfterCascade === 0,
   "Role noteim_app thực hiện đủ CRUD trên noteim.intents và xóa buổi dọn sạch ý định (cascade)",
   `CRUD/cascade intents thất bại: id=${intIns?.id}, left=${intAfterCascade}`,
+);
+
+/* ---------- 5l. P1.4: integrations + webhook_deliveries (CRUD + cascade dưới noteim_app) ---------- */
+
+console.log("== 5l. P1.4: integrations & webhook_deliveries (CRUD + cascade) ==");
+
+await db.query(
+  `insert into "noteim"."sessions" (
+     id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at
+   ) values ('p1-wh-sess', $1, $1, 'Buổi thử webhook', 'meeting', 'ready', 60, now())`,
+  [USER_A],
+);
+const whIntent = (
+  await db.query(
+    `insert into "noteim"."intents" (session_id, user_id, type, data, needs_confirmation, status, source_segment_ids, input_hash)
+     values ('p1-wh-sess', $1, 'poi', '{"name":"Quán A","note":null,"use_session_geo":false}'::jsonb, '[]'::jsonb, 'confirmed', array['seg-1'], 'hash-wh-1') returning id`,
+    [USER_A],
+  )
+).rows[0];
+const whInteg = (
+  await db.query(
+    `insert into "noteim"."integrations" (user_id, name, kind, target_url, secret_hash, secret_encrypted, secret_hint, enabled)
+     values ($1, 'Webhook thử', 'webhook', 'https://example.com/hook', 'hash-1', 'v1:aa:bb:cc', 'abcd', true) returning id`,
+    [USER_A],
+  )
+).rows[0];
+const whDeliv = (
+  await db.query(
+    `insert into "noteim"."webhook_deliveries" (integration_id, intent_id, status, attempts)
+     values ($1, $2, 'pending', 1) returning id`,
+    [whInteg.id, whIntent.id],
+  )
+).rows[0];
+await db.query(
+  `update "noteim"."webhook_deliveries" set status = 'delivered', last_status_code = 200, delivered_at = now() where id = $1`,
+  [whDeliv.id],
+);
+await db.query('delete from "noteim"."integrations" where id = $1', [whInteg.id]);
+const delivAfterCascade = (
+  await db.query('select count(*)::int as n from "noteim"."webhook_deliveries" where integration_id = $1', [whInteg.id])
+).rows[0].n;
+await db.query('delete from "noteim"."sessions" where id = $1', ["p1-wh-sess"]);
+check(
+  Boolean(whInteg?.id) && Boolean(whDeliv?.id) && delivAfterCascade === 0,
+  "Role noteim_app thực hiện đủ CRUD trên noteim.integrations & noteim.webhook_deliveries và cascade khi xóa tích hợp",
+  `CRUD/cascade webhook thất bại: integ=${whInteg?.id}, deliv=${whDeliv?.id}, left=${delivAfterCascade}`,
 );
 
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này

@@ -352,3 +352,110 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
    - Sửa một trường (ví dụ số tiền hoặc người trả) rồi bấm **"Xác nhận"** → trạng thái đổi sang **"Đã xác nhận"**; bấm **"Bỏ"** ở một thẻ khác → thẻ biến mất.
    - Kiểm tra bố cục trên màn hình điện thoại (không tràn ngang, không có nút ChiaMoney/Duongrung360).
 4. Mở `/privacy` kiểm mục **3. Lưu trữ và thời hạn** có ghi rõ 30 ngày trong thùng rác rồi xóa vĩnh viễn.
+
+---
+
+## Phase 1.4 — Màn Thùng rác & Tích hợp Webhook ký HMAC, chống SSRF, Deep link `/r` (PR #111, nhánh `p1/04-integrations`)
+
+### 1. Làm được gì
+
+#### Phần A — Màn Thùng rác (`/settings/thung-rac`)
+- **API chủ buổi (`401`/`403`/`404`)**:
+  - `GET /api/data/trash`: liệt kê buổi đã xóa mềm của chính người dùng kèm số ngày còn lại (`days_left`, tính từ `TRASH_RETENTION_DAYS`, mặc định 30 ngày).
+  - `DELETE /api/data/trash/[id]`: xóa vĩnh viễn ngay, dùng lại trực tiếp `hardDeleteSessionRow` từ `lib/data/server/trash-purge.ts` (xóa file âm thanh trên R2 trước bằng `deleteObjectStrict`, nếu R2 lỗi thì báo lỗi và giữ nguyên dòng DB; xóa DB cascade bản chữ, tóm tắt, đầu ra, ý định, link chia sẻ; ghi `audit_log`).
+- **UI**: Mục **"Thùng rác"** trong Cài đặt (`components/settings/trash-section.tsx`, `/settings/thung-rac`), hiển thị *"Sẽ xóa vĩnh viễn sau N ngày"*, nút **"Khôi phục"** (gọi `restoreSession`) và **"Xóa vĩnh viễn ngay"** (có `ConfirmDialog`). Đủ 3 ngôn ngữ `vi`/`en`/`ko`.
+
+#### Phần B — Tích hợp Webhook, chống SSRF, thử lại qua cron & Deep link `/r`
+- **Schema & Migration (`drizzle/0012_soft_dagger.sql`, CHƯA áp prod)**:
+  - Bảng `noteim.integrations` (`id`, `user_id` FK cascade, `name`, `kind`, `target_url`, `secret_encrypted`, `secret_hash`, `secret_hint`, `enabled`, `created_at`, `last_used_at`).
+  - Bảng `noteim.webhook_deliveries` (`id`, `integration_id` FK cascade, `intent_id` FK cascade, `status`, `attempts`, `last_status_code`, `last_error_code`, `next_attempt_at`, `created_at`, `delivered_at`).
+  - Đủ `GRANT SELECT, INSERT, UPDATE, DELETE` cho `"noteim_app"` trong chính file migration.
+- **Mã hóa bí mật ký (`lib/data/server/integration-crypto.ts`)**:
+  - Sinh bí mật ngẫu nhiên 32 byte (`whsec_<64 hex>`), **chỉ hiện đúng một lần** lúc tạo.
+  - DB lưu bản mã hóa bằng **AES-256-GCM** (`v1.<iv>.<tag>.<ciphertext>`) dùng khóa máy chủ `INTEGRATION_ENC_KEY` (32 byte hex/base64), kèm `secret_hash` (SHA-256) và `secret_hint` (4 ký tự cuối). Không lưu bản rõ, không bao giờ trả lại bí mật qua API hay export.
+  - **Thiếu `INTEGRATION_ENC_KEY`**: tính năng tắt hoàn toàn — API trả `503 integrations_not_configured` và UI ẩn mục "Tích hợp" trong menu Cài đặt (tuyệt đối không chạy với khóa mặc định).
+- **Chữ ký & Tài liệu bên nhận (`docs/WEBHOOK.md`)**:
+  - Header gửi đi: `X-Noteim-Timestamp` (epoch giây), `X-Noteim-Signature = hex(HMAC-SHA256(secret, "${timestamp}.${rawBody}"))`, `X-Noteim-Delivery-Id`.
+  - `docs/WEBHOOK.md` hướng dẫn bên nhận xác minh chữ ký bằng `timingSafeEqual`, từ chối timestamp lệch quá 5 phút (300 giây), chống nhận trùng theo `X-Noteim-Delivery-Id`, kèm đoạn mã mẫu Node.js hoàn chỉnh.
+- **Chống SSRF (`lib/data/server/ssrf.ts`)**:
+  - Chỉ cho phép `https:`, cổng mặc định `443`, cấm `user:pass`, cấm IP literal (IPv4 & IPv6), hostname tối đa 253 ký tự.
+  - Phân giải DNS và từ chối mọi dải IP nội bộ / dành riêng: `127/8`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `100.64/10`, `0/8`, `224/4` (224..255), `::`, `::1`, `fc00::/7`, `fe80::/10`, `ff00::/8` và IPv4-mapped IPv6 (`::ffff:...`) của các dải trên.
+  - Kiểm **lúc lưu** và kiểm **lần nữa lúc gửi** (chống DNS rebinding).
+  - Gửi bằng `fetch(..., { redirect: "manual" })` (coi mọi 3xx là lỗi `webhook_redirect_blocked`), timeout 10 giây, chỉ đọc tối đa 4 KB phản hồi. Giới hạn tối đa **5 tích hợp** mỗi người dùng.
+  - Nới chặn `localhost`/`127.0.0.1` cho máy nhận giả kiểm thử **chỉ khi đồng thời** đặt `WEBHOOK_ALLOW_LOCAL_FOR_TESTS=1` VÀ `AUTH_FAKE=1` (và `VERCEL_ENV !== "production"`).
+- **Gửi ý định & thử lại qua cron hằng ngày (`lib/data/server/webhook-delivery.ts`)**:
+  - Chỉ gửi ý định đã xác nhận (`status = "confirmed"`); ý định `draft` trả `400 intent_not_confirmed`.
+  - Payload tối thiểu: `{ delivery_id, intent_id, type, data, created_at }` — **không bao giờ** gửi bản chữ, tiêu đề buổi, tên người nói hay vị trí (trừ `poi` khi chủ buổi đã bật `use_session_geo` và tự xác nhận).
+  - Trần **30 lần gửi/giờ** mỗi người dùng qua `hitRateLimit`.
+  - Khi gửi thất bại: đặt `next_attempt_at` theo backoff và móc bước `retryDueWebhookDeliveries()` (bọc `try/catch` riêng, không ảnh hưởng các bước khác) vào cron hằng ngày sẵn có `/api/cron/audio-expiry` (không thêm lịch cron mới), tối đa 5 lần thử rồi chuyển `failed`. UI ghi rõ *"thử lại có thể chậm tới 24 giờ"*.
+  - Ghi `audit_log` cho `integration_created`, `integration_deleted`, `webhook_delivered`, `webhook_failed`. Export JSON chính chủ (`GET /api/data/export`) có danh sách tích hợp nhưng **không có bí mật**.
+- **Deep link `/r?intent=<id>` (`app/(app)/r/page.tsx`, `components/intents/deep-link-screen.tsx`, `GET /api/data/intents/[intentId]`)**:
+  - Chỉ mở cho chủ ý định (chưa đăng nhập chuyển cứng về `/login`, không đọc bất kỳ tham số đích chuyển hướng nào từ URL để chống open redirect; người khác trả `403`).
+  - Hiển thị thẻ ý định đã xác nhận kèm nút **Sao chép JSON**.
+- **UI Cài đặt > Tích hợp (`/settings/tich-hop`) & nút "Gửi tới…" trên thẻ ý định**:
+  - `components/settings/integrations-section.tsx`: thêm/sửa/bật-tắt/xóa webhook, hiển thị khóa bí mật một lần + sao chép, nút **"Gửi thử"** (payload mẫu, không chứa dữ liệu thật), bảng 20 lần gửi gần nhất (trạng thái + mã lỗi cố định).
+  - `components/session/detail/intents-section.tsx`: trên thẻ ý định đã xác nhận hiện liên kết **"Mở thẻ riêng"** (`/r?intent=<id>`) và nút **"Gửi tới…"** khi có ít nhất 1 tích hợp đang bật.
+
+### 2. Quyết định khác kế hoạch
+
+- **Cột `secret_encrypted` đi cùng `secret_hash` và `secret_hint`**: Để vừa ký HMAC-SHA256 khi gửi (cần giải mã khóa gốc trên máy chủ bằng AES-256-GCM với `INTEGRATION_ENC_KEY`) vừa đáp ứng schema có `secret_hash` và `secret_hint`, bảng `noteim.integrations` lưu cả `secret_encrypted` (ciphertext AES-256-GCM) và `secret_hash` (SHA-256). Không lưu bản rõ và không trả bất kỳ cột bí mật nào qua API/export.
+- **Nút "Gửi thử" không tạo dòng `webhook_deliveries`**: Vì `webhook_deliveries.intent_id` có khóa ngoại `NOT NULL` tới `noteim.intents`, `POST /api/data/integrations/[id]/test` gửi ngay payload mẫu đã ký HMAC và trả kết quả trực tiếp (cập nhật `last_used_at` + ghi `audit_log`), giữ bảng `webhook_deliveries` sạch chỉ chứa các lần gửi ý định thật.
+
+### 3. Kết quả cổng kiểm thử (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| `pnpm lint` | **Đạt** | `eslint` 0 lỗi 0 cảnh báo; `scripts/check-rules.mjs` ("Bốn điều cấm: sạch") |
+| `pnpm typecheck` | **Đạt** | `tsc --noEmit` 0 lỗi |
+| `pnpm i18n:check` | **Đạt** | Đủ 3 ngôn ngữ `vi`/`en`/`ko`, khớp khóa 100% |
+| `pnpm db:test` | **Đạt** | 13/13 migration sạch dưới role `noteim_app` (kể cả `0012_soft_dagger.sql`), **34/34 bảng** đủ quyền CRUD, mục `5l` (`integrations` & `webhook_deliveries` CRUD + cascade) đạt |
+| `pnpm build` | **Đạt** | `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote next build` thành công, đủ route `/api/data/trash`, `/api/data/integrations/*`, `/api/data/intents/[intentId]`, `/api/data/sessions/[id]/intents/[intentId]/send`, `/r` |
+| Playwright E2E (`phone` 390px + `desktop` 1280px, `GEMINI_FAKE=1`) | **44 đạt / 2 bỏ qua / 0 lỗi** | `p1-04.spec.ts` (**6/6 đạt**), `p1-04-trash.spec.ts` (**2/2 đạt**), `p1-03.spec.ts` (**6/6 đạt**), `p1-02.spec.ts` (**6/6 đạt**), `p1-01.spec.ts` (**8/8 đạt**), `p1-00.spec.ts` (**8/8 đạt**), `smoke.spec.ts` (**8 đạt / 2 bỏ qua cử chỉ mobile trên desktop**) |
+| Kiểm chứng thiếu `INTEGRATION_ENC_KEY` | **Đạt** | Khởi chạy Next không đặt `INTEGRATION_ENC_KEY`: `GET /api/data/integrations` → `HTTP 503 integrations_not_configured`, `POST /api/data/integrations` → `HTTP 503 integrations_not_configured` |
+
+### 4. Migration (CHƯA áp lên prod)
+
+- **File**: `drizzle/0012_soft_dagger.sql` (sinh bằng `drizzle-kit generate`, có `GRANT SELECT, INSERT, UPDATE, DELETE` cho `"noteim_app"`).
+- **Tóm tắt**: Tạo 2 bảng mới `noteim.integrations` và `noteim.webhook_deliveries`, 3 khóa ngoại `ON DELETE CASCADE` (`users`, `integrations`, `intents`), 4 index (`integrations_user_idx`, `webhook_deliveries_integration_idx`, `webhook_deliveries_intent_idx`, `webhook_deliveries_retry_idx`), và cấp quyền CRUD cho `noteim_app`.
+- **Rủi ro**: Thấp — hoàn toàn cộng thêm (additive), không sửa bảng/cột hiện có.
+- **SQL hoàn tác (Rollback)**:
+  ```sql
+  DROP INDEX IF EXISTS "noteim"."webhook_deliveries_retry_idx";
+  DROP INDEX IF EXISTS "noteim"."webhook_deliveries_intent_idx";
+  DROP INDEX IF EXISTS "noteim"."webhook_deliveries_integration_idx";
+  DROP INDEX IF EXISTS "noteim"."integrations_user_idx";
+  DROP TABLE IF EXISTS "noteim"."webhook_deliveries";
+  DROP TABLE IF EXISTS "noteim"."integrations";
+  ```
+
+### 5. Biến môi trường mới Hoang phải đặt trên Vercel
+
+- **`INTEGRATION_ENC_KEY`** (bắt buộc để bật tính năng Tích hợp Webhook trên production):
+  - Khóa đối xứng 32 byte dùng cho AES-256-GCM để mã hóa bí mật webhook trong DB.
+  - Cách sinh an toàn trên máy: `openssl rand -hex 32` (chuỗi 64 ký tự hex) hoặc `openssl rand -base64 32`.
+  - Nếu chưa đặt biến này trên Vercel, app vẫn chạy bình thường, chỉ tắt hẳn tính năng Tích hợp (ẩn mục trong Cài đặt, API trả `503`).
+  - **Không bao giờ** đặt `WEBHOOK_ALLOW_LOCAL_FOR_TESTS` hay `WEBHOOK_FAST_RETRY_FOR_TESTS` trên Vercel production.
+
+### 6. CHƯA kiểm
+
+- **Gửi webhook tới máy chủ thật ngoài Internet**: Toàn bộ kiểm thử E2E chạy với máy nhận giả `http://127.0.0.1` cục bộ (nhờ cờ kép `WEBHOOK_ALLOW_LOCAL_FOR_TESTS=1` + `AUTH_FAKE=1`); chưa gửi thật tới HTTPS endpoint ngoài Internet (như webhook.site, ChiaMoney hay Duongrung360).
+- **Cron thử lại chạy thật trên Vercel**: Chưa kiểm lịch cron hằng ngày `/api/cron/audio-expiry` chạy tự động trên Vercel production sau 24 giờ.
+- **Phân giải DNS thật trên Internet**: Chưa kiểm phân giải DNS thật với tên miền thật trỏ ra IP công cộng/nội bộ ngoài mạng cục bộ (mới kiểm bằng `validateWebhookUrl` kèm stub DNS cho toàn bộ các dải IP nội bộ/IPv4-mapped IPv6).
+- **Áp migration `0012_soft_dagger.sql` lên Supabase prod**: Chưa áp lên prod.
+
+### 7. Quyết định cần Hoang
+
+- **Đặc tả tích hợp cụ thể cho Phase 1.5 (ChiaMoney / Duongrung360)**: Trước khi làm Phase 1.5, Hoang chốt giúp định dạng payload hoặc ánh xạ trường đích mà ChiaMoney và Duongrung360 mong đợi (hiện payload webhook chuẩn là `{ delivery_id, intent_id, type, data, created_at }` mô tả trong `docs/WEBHOOK.md`).
+
+### 8. Danh sách việc Hoang cần tự thử (sau khi merge, áp migration 0012 & đặt `INTEGRATION_ENC_KEY` trên Vercel)
+
+1. **Thử màn Thùng rác (`/settings/thung-rac`)**:
+   - Xóa một buổi thử → vào Cài đặt → **Thùng rác** → thấy buổi kèm *"Sẽ xóa vĩnh viễn sau 30 ngày"*.
+   - Bấm **Khôi phục** → kiểm buổi quay lại danh sách.
+   - Xóa lại → vào Thùng rác → bấm **Xóa vĩnh viễn ngay** → xác nhận → buổi biến mất hoàn toàn.
+2. **Thử Tích hợp Webhook (`/settings/tich-hop`)**:
+   - Khi chưa đặt `INTEGRATION_ENC_KEY`: kiểm mục "Tích hợp" không hiện trong Cài đặt.
+   - Sau khi đặt `INTEGRATION_ENC_KEY` (`openssl rand -hex 32`) và redeploy: vào Cài đặt → **Tích hợp** → thử nhập URL `http://...` hoặc `https://192.168.1.1/test` → phải báo lỗi từ chối.
+   - Tạo một webhook trỏ tới endpoint HTTPS thật (ví dụ `webhook.site` hoặc máy chủ nhận thử) → sao chép khóa bí mật hiện 1 lần → bấm **Gửi thử** → kiểm bên nhận nhận đủ 3 header `X-Noteim-Timestamp`, `X-Noteim-Signature`, `X-Noteim-Delivery-Id` và chữ ký hợp lệ theo `docs/WEBHOOK.md`.
+   - Mở một buổi đã có ý định → xác nhận ý định → bấm **"Gửi tới…"** → kiểm payload chỉ chứa `{ delivery_id, intent_id, type, data, created_at }`, không lộ bản chữ hay tiêu đề buổi.
+   - Bấm **"Mở thẻ riêng"** (`/r?intent=<id>`) trên điện thoại → kiểm không tràn ngang, bấm **Sao chép JSON** hoạt động.

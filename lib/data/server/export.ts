@@ -6,7 +6,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { actionItems, contacts, folders, glossaryTerms, intents, sessionDetails, sessionOutputs, sessions, shareLinks, transcriptSegments } from "@/lib/db/schema";
+import { actionItems, contacts, folders, glossaryTerms, integrations, intents, sessionDetails, sessionOutputs, sessions, shareLinks, transcriptSegments } from "@/lib/db/schema";
 
 import { getMe, getQuota } from "./account";
 import { recordAuditLog } from "./audit";
@@ -14,12 +14,13 @@ import type { ServerContext } from "./context";
 
 export async function exportAll(ctx: ServerContext): Promise<Record<string, unknown>> {
   const db = getDb();
-  const [user, quota, contactRows, termRows, folderRows] = await Promise.all([
+  const [user, quota, contactRows, termRows, folderRows, integrationRows] = await Promise.all([
     getMe(ctx),
     getQuota(ctx),
     db.select().from(contacts).where(eq(contacts.userId, ctx.userId)),
     db.select().from(glossaryTerms).where(eq(glossaryTerms.userId, ctx.userId)),
     db.select().from(folders).where(eq(folders.ownerUserId, ctx.userId)),
+    db.select().from(integrations).where(eq(integrations.userId, ctx.userId)),
   ]);
   const sessionRows = await db
     .select()
@@ -118,6 +119,16 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
     contacts: contactRows.map((c) => ({ id: c.id, name: c.name, role: c.role, email: c.email, preferred_language: c.preferredLanguage })),
     glossary: termRows.map((g) => ({ id: g.id, term: g.term, note: g.note, variants: g.variants })),
     folders: folderRows.map((f) => ({ id: f.id, kind: f.kind, name: f.name, ref: f.ref, note: f.note, created_at: f.createdAt.toISOString() })),
+    integrations: integrationRows.map((ig) => ({
+      id: ig.id,
+      name: ig.name,
+      kind: ig.kind,
+      target_url: ig.targetUrl,
+      secret_hint: ig.secretHint,
+      enabled: ig.enabled,
+      created_at: ig.createdAt.toISOString(),
+      last_used_at: ig.lastUsedAt ? ig.lastUsedAt.toISOString() : null,
+    })),
     share_links: shareRows.map((l) => ({
       id: l.id,
       session_id: l.sessionId,
