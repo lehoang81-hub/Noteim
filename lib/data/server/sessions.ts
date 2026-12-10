@@ -7,6 +7,7 @@
  * (`s-sample-*`) đọc được ở chế độ chỉ xem khi chưa nhập vào tài khoản —
  * đó là nội dung demo tĩnh, không phải dữ liệu người dùng.
  */
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
@@ -1373,9 +1374,15 @@ export async function chatAsk(ctx: ServerContext, sessionId: string, question: s
   try {
     const { answer, citations } = await answerSessionChat(chatCtx, notFound);
     await db.insert(chatMessages).values({ sessionId, role: "user", text: question, citations: [] }).onConflictDoNothing();
-    const [ai] = await db.insert(chatMessages).values({ sessionId, role: "ai", text: answer, citations }).returning();
-    console.log(`[chat] ok ${JSON.stringify({ sessionId, ms: Date.now() - started, citations: citations.length, ts: new Date().toISOString() })}`);
-    return { id: ai.id, role: "ai", text: ai.text, citations };
+    // Chỉ mục duy nhất (session, role, created_at, md5(text)) có thể trùng khi nhiều câu hỏi chạy song song
+    // và câu trả lời giống nhau: KHÔNG được biến thành lỗi 502 (người dùng đã bị trừ lượt) — vẫn trả lời.
+    const [ai] = await db
+      .insert(chatMessages)
+      .values({ sessionId, role: "ai", text: answer, citations })
+      .onConflictDoNothing()
+      .returning();
+    console.log(`[chat] ok ${JSON.stringify({ sessionId, ms: Date.now() - started, citations: citations.length, dup: !ai, ts: new Date().toISOString() })}`);
+    return { id: ai?.id ?? randomUUID(), role: "ai", text: answer, citations };
   } catch (error) {
     const code =
       error instanceof GeminiError

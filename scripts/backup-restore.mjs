@@ -39,6 +39,37 @@ export function parseBackupKey(raw = process.env.BACKUP_ENC_KEY ?? "") {
   return null;
 }
 
+/**
+ * Nhận diện cùng một cơ sở dữ liệu dù chuỗi kết nối khác nhau: Supabase có cả pooler
+ * (user `postgres.<ref>` @ *.pooler.supabase.com) lẫn kết nối thẳng (`db.<ref>.supabase.co`).
+ * Trả về các "dấu vân tay" để so: mã dự án Supabase (nếu có) và host:port/db.
+ */
+export function dbFingerprints(rawUrl) {
+  const out = new Set();
+  let u;
+  try {
+    u = new URL(rawUrl.trim());
+  } catch {
+    return out;
+  }
+  const host = u.hostname.toLowerCase();
+  const db = decodeURIComponent(u.pathname.replace(/^\//, "")) || "postgres";
+  const user = decodeURIComponent(u.username || "");
+  const fromUser = /^[^.]+\.([a-z0-9]{15,30})$/i.exec(user);
+  if (fromUser) out.add(`supabase:${fromUser[1].toLowerCase()}`);
+  const fromHost = /^db\.([a-z0-9]{15,30})\.supabase\.(co|com)$/i.exec(host);
+  if (fromHost) out.add(`supabase:${fromHost[1].toLowerCase()}`);
+  // Host pooler Supabase dùng chung giữa nhiều dự án: khi đã có mã dự án thì chỉ so mã dự án.
+  if (out.size === 0) out.add(`hostdb:${host}:${u.port || "5432"}/${db}`);
+  return out;
+}
+
+export function sameDatabase(a, b) {
+  const fa = dbFingerprints(a);
+  for (const f of dbFingerprints(b)) if (fa.has(f)) return true;
+  return false;
+}
+
 export function sha256Hex(buf) {
   return createHash("sha256").update(buf).digest("hex");
 }
@@ -259,9 +290,13 @@ async function main() {
     process.exit(1);
   }
 
-  // Chặn ghi đè production DATABASE_URL
-  if (process.env.DATABASE_URL && args.targetUrl.trim() === process.env.DATABASE_URL.trim()) {
-    console.error("TỪ CHỐI: --target-url trùng với DATABASE_URL hiện tại (production). Hãy dùng một DB đích khác.");
+  // Chặn ghi đè production: so cả chuỗi, host/db và mã dự án Supabase (pooler hay kết nối thẳng
+  // đều là cùng một DB). Dự án Supabase này dùng chung với app khác — KHÔNG có cờ nào bỏ qua được chặn này.
+  const prodUrls = [process.env.DATABASE_URL, process.env.PRODUCTION_DATABASE_URL].filter(Boolean);
+  if (prodUrls.some((p) => args.targetUrl.trim() === p.trim() || sameDatabase(args.targetUrl, p))) {
+    console.error(
+      "TỪ CHỐI: --target-url trỏ vào cùng cơ sở dữ liệu với DATABASE_URL/PRODUCTION_DATABASE_URL (production). Hãy dùng một DB đích khác.",
+    );
     process.exit(1);
   }
 
