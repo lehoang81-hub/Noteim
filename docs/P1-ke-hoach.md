@@ -69,13 +69,12 @@ Branch: `p1/04-integrations`
 - Deep link `/r?intent=` mở app đích với dữ liệu đã duyệt.
 - Test: chữ ký sai, timestamp cũ, URL nội bộ, thử lại, thu hồi khóa.
 
-## Phase 1.5 — Nối ChiaMoney rồi Duongrung360 (P1-05)
+## Phase 1.5 — Nối ChiaMoney (Duongrung360 hoãn)
 
-Branch: `p1/05-noi-app` (hai PR nếu cần)
+Branch: `p1/05-noi-app`. **Đặc tả đầy đủ: `docs/P1-5-dac-ta-noi-app.md`** (Claude viết sau khi đọc hai repo, 2026-12-10).
 
-- ChiaMoney: `expense` → giao dịch **nháp** (người dùng xác nhận bên ChiaMoney). Duongrung360: `poi` → điểm ghim kèm tọa độ từ Phase 1.1.
-- Cần Hoang cung cấp đặc tả endpoint bên hai app đích (agent không tự đoán). Nếu chưa có, dừng và hỏi.
-- Test dùng máy chủ giả; **CHƯA kiểm** với app thật cho tới khi Hoang thử.
+- ChiaMoney: chuyển giao phía thiết bị (Web Share Target, hoặc sao chép rồi dán), dùng lối vào có sẵn của ChiaMoney. Không webhook, không sửa repo ChiaMoney.
+- Duongrung360: hoãn tới khi app đó có API báo cáo hiện trường và liên kết tài khoản (Phase 3 của Duongrung360). Điều kiện ghi ở mục 4 của đặc tả.
 
 ## Phase 1.6 — Gửi Zalo, Calendar, mẫu nghề, người nói (P1-10, 11, 12)
 
