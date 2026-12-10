@@ -1352,7 +1352,16 @@
     "imported": "File received, summarizing",
     "cannotReadDuration": "Could not read the duration of this file.",
     "notStored": "The mockup only reads file info; nothing is stored or uploaded.",
-    "autoDetect": "Other languages may be spoken"
+    "autoDetect": "Other languages may be spoken",
+    "sharedInboxTitle": "Files received from another app",
+    "sharedInboxHint": "Files are kept locally on this device until you tap Upload to summarize.",
+    "sharedInboxUpload": "Upload",
+    "sharedInboxDiscard": "Discard",
+    "sharedErrorTooMany": "You can share up to 3 files at a time.",
+    "sharedErrorInvalidFormat": "Unsupported file format. Only audio files or MP4 are accepted.",
+    "sharedErrorTooLarge": "File exceeds the allowed size limit and was not saved.",
+    "sharedErrorStorage": "Could not store the shared file locally. Please pick the file directly.",
+    "iosShareGuide": "iPhone does not support direct web share target yet. In Zalo, choose Save to Files and import the file here."
   },
   "settings": {
     "title": "Settings",
@@ -1465,6 +1474,7 @@
     "reportLanguageDefault": "Use app default",
     "reportLanguageHint": "Create unlimited language versions per session with Pro.",
     "helpEntry": "Recording tips and FAQ",
+    "firstRunGuideEntry": "Replay first-time guide",
     "planWarn80": "You have used {percent}% of your monthly minutes. Your quota resets on {date}.",
     "planWarn100": "You have reached your monthly minute limit. You can still record to save audio, but AI processing will wait until {date}.",
     "planLoadError": "Could not load your quota details. Please try again.",
@@ -1927,6 +1937,10 @@
     "title": "Beta admin",
     "gateOn": "Invite gate is enabled (BETA_INVITE_ONLY=1). Existing users are grandfathered.",
     "gateOff": "Invite gate is off (default). Any valid email can sign in.",
+    "latestBackupLine": "Latest backup: {date}, {status}, {tables, plural, one {# table} other {# tables}}",
+    "latestBackupEmpty": "Latest backup: None yet",
+    "backupStatusCompleted": "completed",
+    "backupStatusPartial": "partial",
     "reload": "Refresh",
     "tabAllowlist": "Allowlist ({count})",
     "tabErrors": "App errors ({count})",
@@ -2169,5 +2183,17 @@
     "errPrivateIpBlocked": "IP literals and private network addresses are not allowed.",
     "errCredentialsForbidden": "The address must not include a username or password.",
     "errLimitReached": "You have reached the maximum of 5 integrations."
+  },
+  "firstRunGuide": {
+    "stepCounter": "Step {current}/{total}",
+    "skip": "Skip",
+    "next": "Next",
+    "done": "Get started",
+    "step1Title": "Record or import a file",
+    "step1Body": "Tap Record when your conversation starts, or import an existing audio file from your device.",
+    "step2Title": "Wait for transcript and summary",
+    "step2Body": "Noteim separates speakers, transcribes the audio, and summarizes it using your chosen template.",
+    "step3Title": "Extract actions, share, and send",
+    "step3Body": "Open the Outputs tab to extract tasks, add to calendar, share a link, or send to other apps."
   }
 }

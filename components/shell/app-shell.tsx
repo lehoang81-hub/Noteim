@@ -12,6 +12,7 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
 import { ProcessingWatcher } from "./processing-watcher";
 import { PwaManager } from "./pwa-manager";
 import { TermsGate } from "./terms-gate";
+import { FirstRunGuide } from "./first-run-guide";
 import { countPendingUploads, PENDING_UPLOAD_EVENT } from "@/lib/audio/upload-manager";
 import { useAudioUpload } from "@/lib/audio/upload-store";
 import { cn } from "@/lib/cn";
@@ -181,6 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <ProcessingWatcher />
       <TermsGate />
+      <FirstRunGuide />
 
       {/* Thanh điều hướng dưới trên điện thoại: Thư viện, Tổng quan,
           Ghi âm (giữa), Việc, Cài đặt (M7-02) */}

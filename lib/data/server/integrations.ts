@@ -9,7 +9,7 @@
  * - Chỉ chủ tích hợp đọc/sửa/xóa được (`401`/`403`/`404`).
  * - Ghi `audit_log` (`integration_created`, `integration_deleted`).
  */
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import { integrations, webhookDeliveries, type IntegrationRow, type WebhookDeliveryRow } from "@/lib/db/schema";
@@ -115,40 +115,48 @@ export async function createIntegration(
   input: { name: string; target_url: string },
 ): Promise<CreateIntegrationResult> {
   assertIntegrationsConfigured();
-  const db = getDb();
 
-  const existing = await db
-    .select({ id: integrations.id })
-    .from(integrations)
-    .where(eq(integrations.userId, ctx.userId));
-  if (existing.length >= MAX_INTEGRATIONS_PER_USER) {
-    throw new ApiError(
-      400,
-      "integration_limit_reached",
-      `Mỗi tài khoản chỉ tạo tối đa ${MAX_INTEGRATIONS_PER_USER} tích hợp webhook.`,
-    );
-  }
-
+  // Kiểm SSRF (kể cả DNS lookup) TRƯỚC khi mở transaction để không giữ khóa hàng lúc chờ mạng.
   const ssrf = await validateWebhookUrl(input.target_url);
   if (!ssrf.ok) {
     throw new ApiError(400, ssrf.code, "Địa chỉ webhook không hợp lệ hoặc bị chặn bởi chính sách bảo mật.");
   }
 
+  const db = getDb();
   const secret = generateWebhookSecret();
-  const [created] = await db
-    .insert(integrations)
-    .values({
-      userId: ctx.userId,
-      name: input.name.trim().slice(0, 80),
-      kind: "webhook",
-      targetUrl: ssrf.url.toString(),
-      secretHash: hashWebhookSecret(secret),
-      secretEncrypted: encryptWebhookSecret(secret),
-      secretHint: webhookSecretHint(secret),
-      enabled: true,
-      createdAt: new Date(),
-    })
-    .returning();
+  const created = await db.transaction(async (tx) => {
+    // P1.8 A2: khóa hàng người dùng (FOR UPDATE) để các request tạo tích hợp song song
+    // xếp hàng nguyên tử, không bao giờ vượt trần MAX_INTEGRATIONS_PER_USER (5).
+    await tx.execute(sql`SELECT id FROM noteim.users WHERE id = ${ctx.userId}::uuid FOR UPDATE`);
+
+    const existing = await tx
+      .select({ id: integrations.id })
+      .from(integrations)
+      .where(eq(integrations.userId, ctx.userId));
+    if (existing.length >= MAX_INTEGRATIONS_PER_USER) {
+      throw new ApiError(
+        400,
+        "integration_limit_reached",
+        `Mỗi tài khoản chỉ tạo tối đa ${MAX_INTEGRATIONS_PER_USER} tích hợp webhook.`,
+      );
+    }
+
+    const [row] = await tx
+      .insert(integrations)
+      .values({
+        userId: ctx.userId,
+        name: input.name.trim().slice(0, 80),
+        kind: "webhook",
+        targetUrl: ssrf.url.toString(),
+        secretHash: hashWebhookSecret(secret),
+        secretEncrypted: encryptWebhookSecret(secret),
+        secretHint: webhookSecretHint(secret),
+        enabled: true,
+        createdAt: new Date(),
+      })
+      .returning();
+    return row;
+  });
 
   await recordAuditLog({
     workspaceId: ctx.workspaceId,

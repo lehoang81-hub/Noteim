@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowLeft, FileAudio, FileVideo, TriangleAlert, UploadCloud } from "lucide-react";
+import { ArrowLeft, FileAudio, FileVideo, Info, Trash2, TriangleAlert, UploadCloud } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/form";
 import { useToast } from "@/components/ui/toast";
@@ -12,16 +12,23 @@ import { data, useData, type Lang } from "@/lib/data";
 import { templateName } from "@/lib/data/localize";
 import { durationParts } from "@/lib/format";
 import { takeImportFile } from "@/lib/import-file";
+import {
+  clearSharedInbox,
+  isIosDevice,
+  readSharedInbox,
+  validateSharedFiles,
+  type ShareInboxErrorCode,
+  type SharedFileEntry,
+} from "@/lib/import/shared-inbox";
 import { cn } from "@/lib/cn";
 
 /*
- * Nhập file có sẵn (docs/03-screens.md mục 10, issue M4-02).
+ * Nhập file có sẵn (docs/03-screens.md mục 10, issue M4-02 + P1 Phase 1.8 M9 Web Share Target).
  * - Chọn hoặc kéo thả file âm thanh, video. Hiện tên, thời lượng (đọc bằng thẻ
  *   audio/video), dung lượng.
- * - Chọn mẫu (mặc định theo nghề), ngôn ngữ nói, "Tóm tắt file này" tạo buổi ghi
- *   rồi sang màn hình xử lý như M2.
- * - Lỗi: định dạng không hỗ trợ; dài hơn hạn mức phiên; vượt hạn mức tháng còn lại.
- * - File không được lưu hay tải lên (mockup), chỉ đọc thông tin.
+ * - Nhận tối đa 3 file chia sẻ từ Zalo/app khác (Android Web Share Target -> SW lưu IndexedDB -> /import?shared=1).
+ * - Người dùng bấm "Tải lên" mới đi qua luồng nhập file hiện có; xóa IndexedDB khi tải xong, bấm Bỏ, hoặc đăng xuất.
+ * - Trên iOS (không hỗ trợ Web Share Target): hiện hướng dẫn "Lưu vào Tệp" rồi nhập file.
  */
 
 type Picked = {
@@ -32,6 +39,7 @@ type Picked = {
 };
 
 const OK_EXT = /\.(mp3|m4a|wav|aac|ogg|oga|opus|flac|webm|mp4|mov|m4v|3gp)$/i;
+const EMPTY_SUB = () => () => {};
 
 function readDuration(file: File, kind: "audio" | "video"): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -50,6 +58,13 @@ function readDuration(file: File, kind: "audio" | "video"): Promise<number> {
   });
 }
 
+function formatMb(bytes: number, locale: string): string {
+  if (bytes < 100_000) {
+    return `${Math.max(1, Math.round(bytes / 1000))} KB`;
+  }
+  return `${new Intl.NumberFormat(locale === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 1 }).format(bytes / 1_000_000)} MB`;
+}
+
 export function ImportScreen() {
   const t = useTranslations("import");
   const locale = useLocale();
@@ -61,6 +76,10 @@ export function ImportScreen() {
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sharedFiles, setSharedFiles] = useState<SharedFileEntry[]>([]);
+  const [sharedError, setSharedError] = useState<ShareInboxErrorCode | null>(null);
+  const [uploadingShared, setUploadingShared] = useState(false);
+  const iosDevice = useSyncExternalStore(EMPTY_SUB, () => isIosDevice(), () => false);
   const inputRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
 
@@ -81,6 +100,29 @@ export function ImportScreen() {
 
   useEffect(() => {
     mounted.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const errParam = params.get("share_error");
+
+    // Nạp file nhận qua Web Share Target (nếu có trong IndexedDB)
+    void readSharedInbox().then((inbox) => {
+      if (
+        errParam === "too_many_files" ||
+        errParam === "invalid_format" ||
+        errParam === "file_too_large" ||
+        errParam === "storage_failed"
+      ) {
+        setSharedError(errParam);
+      }
+      if (!inbox || !inbox.items.length) return;
+      const check = validateSharedFiles(inbox.items);
+      if (!check.ok) {
+        setSharedError(check.code);
+        void clearSharedInbox();
+        return;
+      }
+      setSharedFiles(inbox.items);
+    });
+
     // File giữ từ lúc kéo thả ở thư viện (nếu có)
     const held = takeImportFile();
     if (held) void pick(held);
@@ -138,6 +180,47 @@ export function ImportScreen() {
     if (f) void pick(f);
   }
 
+  async function handleDiscardShared() {
+    await clearSharedInbox();
+    setSharedFiles([]);
+    setSharedError(null);
+  }
+
+  async function handleUploadShared() {
+    if (sharedFiles.length === 0 || !templateId || uploadingShared) return;
+    setUploadingShared(true);
+    setSharedError(null);
+    try {
+      let firstSessionId: string | null = null;
+      for (const entry of sharedFiles) {
+        let sec = 60;
+        try {
+          const asFile = new File([entry.blob], entry.name, { type: entry.type || "audio/mp4" });
+          const kind = entry.type.startsWith("video/") ? "video" : "audio";
+          const measured = await readDuration(asFile, kind);
+          if (Number.isFinite(measured) && measured > 0) sec = Math.round(measured);
+        } catch {
+          // Giữ ước lượng mặc định khi trình duyệt không đọc được metadata
+        }
+        const { id } = await data.sessions.createFromImport({
+          file_name: entry.name,
+          duration_sec: sec,
+          template_id: templateId,
+          language,
+          auto_detect_languages: autoDetect,
+        });
+        if (!firstSessionId) firstSessionId = id;
+      }
+      await clearSharedInbox();
+      setSharedFiles([]);
+      toast.show({ tone: "success", message: t("imported") });
+      if (firstSessionId) router.push(`/s/${firstSessionId}/processing`);
+    } catch {
+      toast.show({ tone: "error", message: ts("saveError") });
+      setUploadingShared(false);
+    }
+  }
+
   const q = quota.data;
   const maxSessionSec = (q?.max_session_minutes ?? 45) * 60;
   const monthLeftSec = q ? (q.minutes_limit - q.minutes_used) * 60 : 0;
@@ -158,6 +241,7 @@ export function ImportScreen() {
         language,
         auto_detect_languages: autoDetect,
       });
+      await clearSharedInbox();
       toast.show({ tone: "success", message: t("imported") });
       router.push(`/s/${id}/processing`);
     } catch {
@@ -165,6 +249,17 @@ export function ImportScreen() {
       setBusy(false);
     }
   }
+
+  const sharedErrorText =
+    sharedError === "too_many_files"
+      ? t("sharedErrorTooMany")
+      : sharedError === "file_too_large"
+        ? t("sharedErrorTooLarge")
+        : sharedError === "storage_failed"
+          ? t("sharedErrorStorage")
+          : sharedError === "invalid_format"
+            ? t("sharedErrorInvalidFormat")
+            : null;
 
   return (
     <div className="mx-auto min-h-dvh w-full max-w-2xl">
@@ -180,6 +275,70 @@ export function ImportScreen() {
       </header>
 
       <div className="px-page pb-40 pt-4 lg:px-8">
+        {iosDevice ? (
+          <div
+            data-testid="import-ios-guide"
+            className="mb-4 flex items-start gap-2.5 rounded-block border border-line bg-surface p-3.5 text-small text-ink-2"
+          >
+            <Info aria-hidden={true} className="mt-0.5 size-4 shrink-0 text-sen" strokeWidth={1.75} />
+            <p>{t("iosShareGuide")}</p>
+          </div>
+        ) : null}
+
+        {sharedErrorText ? (
+          <div data-testid="shared-inbox-error" className="mb-4">
+            <BannerError>{sharedErrorText}</BannerError>
+          </div>
+        ) : null}
+
+        {sharedFiles.length > 0 && !picked ? (
+          <section
+            data-testid="shared-inbox-panel"
+            className="mb-5 space-y-3 rounded-block border border-sen bg-surface p-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-body-strong font-semibold text-ink">{t("sharedInboxTitle")}</h2>
+                <p className="mt-0.5 text-caption text-ink-2">{t("sharedInboxHint")}</p>
+              </div>
+              <Button
+                variant="ghost"
+                icon={Trash2}
+                data-testid="shared-inbox-discard"
+                onClick={() => void handleDiscardShared()}
+                className="text-danger"
+              >
+                {t("sharedInboxDiscard")}
+              </Button>
+            </div>
+            <ul className="divide-y divide-line rounded-control border border-line bg-bg px-3">
+              {sharedFiles.map((f, idx) => (
+                <li
+                  key={`${f.name}-${idx}`}
+                  data-testid="shared-inbox-file"
+                  className="flex items-center justify-between gap-2 py-2.5 text-small"
+                >
+                  <span className="min-w-0 flex-1 truncate font-medium text-ink">{f.name}</span>
+                  <span className="shrink-0 text-caption tabular-nums text-ink-3">
+                    {formatMb(f.size, locale)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                loading={uploadingShared}
+                disabled={!templateId || uploadingShared}
+                data-testid="shared-inbox-upload"
+                onClick={() => void handleUploadShared()}
+              >
+                {t("sharedInboxUpload")}
+              </Button>
+            </div>
+          </section>
+        ) : null}
+
         {!picked ? (
           <div
             onDragOver={(e) => {

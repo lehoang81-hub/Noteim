@@ -85,6 +85,8 @@ export const users = noteimSchema.table(
     currentWorkspaceId: text("current_workspace_id").notNull().default(""),
     listeningPrefs: jsonb("listening_prefs"),
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    /** P1.8 M10: thời điểm hoàn tất hoặc bỏ qua hướng dẫn 3 bước lần đầu (null = chưa xem). */
+    introCompletedAt: timestamp("intro_completed_at", { withTimezone: true }),
     anonymousUsedSessions: integer("anonymous_used_sessions")
       .notNull()
       .default(0),

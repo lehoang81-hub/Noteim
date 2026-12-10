@@ -34,8 +34,81 @@ function isNeverCachePath(pathname) {
     pathname.startsWith("/api/public/") ||
     pathname.startsWith("/p/") ||
     pathname.startsWith("/login") ||
-    pathname.startsWith("/join/")
+    pathname.startsWith("/join/") ||
+    pathname === "/share-target"
   );
+}
+
+const SHARE_INBOX_DB = "noteim-share-inbox";
+const SHARE_INBOX_STORE = "inbox";
+const SHARE_INBOX_KEY = "latest";
+const SHARE_MAX_FILES = 3;
+const SHARE_MAX_FILE_BYTES = 180 * 60 * 40000;
+const SHARE_EXT_RE = /\\.(m4a|aac|ogg|opus|mp3|wav|mp4|webm|oga)$/i;
+
+function isAllowedSharedFile(file) {
+  const mime = String(file.type || "").split(";")[0].trim().toLowerCase();
+  if (mime.startsWith("audio/") || mime === "video/mp4") return true;
+  return SHARE_EXT_RE.test(String(file.name || ""));
+}
+
+function saveSharedInboxInSw(payload) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(SHARE_INBOX_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(SHARE_INBOX_STORE)) {
+        db.createObjectStore(SHARE_INBOX_STORE);
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction(SHARE_INBOX_STORE, "readwrite");
+      tx.objectStore(SHARE_INBOX_STORE).put(payload, SHARE_INBOX_KEY);
+      tx.oncomplete = () => { db.close(); resolve(true); };
+      tx.onerror = () => { db.close(); reject(tx.error || new Error("idb_write")); };
+      tx.onabort = () => { db.close(); reject(tx.error || new Error("idb_abort")); };
+    };
+    req.onerror = () => reject(req.error || new Error("idb_open"));
+  });
+}
+
+async function handleShareTarget(request) {
+  try {
+    const form = await request.formData();
+    const rawFiles = [...form.getAll("files"), ...form.getAll("audio")].filter(
+      (v) => v && typeof v === "object" && typeof v.arrayBuffer === "function",
+    );
+    const textVal = typeof form.get("text") === "string" ? String(form.get("text")).slice(0, 1000) : "";
+
+    if (rawFiles.length === 0) {
+      return Response.redirect("/import?shared=1&share_error=invalid_format", 303);
+    }
+    if (rawFiles.length > SHARE_MAX_FILES) {
+      return Response.redirect("/import?shared=1&share_error=too_many_files", 303);
+    }
+
+    const items = [];
+    for (const f of rawFiles) {
+      if (!isAllowedSharedFile(f)) {
+        return Response.redirect("/import?shared=1&share_error=invalid_format", 303);
+      }
+      if (f.size <= 0 || f.size > SHARE_MAX_FILE_BYTES) {
+        return Response.redirect("/import?shared=1&share_error=file_too_large", 303);
+      }
+      items.push({
+        name: String(f.name || "voice.m4a").slice(0, 180),
+        type: String(f.type || "audio/mp4"),
+        size: Number(f.size),
+        blob: f,
+      });
+    }
+
+    await saveSharedInboxInSw({ items, text: textVal, receivedAt: Date.now() });
+    return Response.redirect("/import?shared=1", 303);
+  } catch {
+    return Response.redirect("/import?shared=1&share_error=storage_failed", 303);
+  }
 }
 
 function isStaticAsset(pathname) {
@@ -112,10 +185,16 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
-
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Web Share Target (P1 Phase 1.8 M9): chỉ cất vào IndexedDB trên máy, chuyển hướng sang /import?shared=1
+  if (request.method === "POST" && url.pathname === "/share-target") {
+    event.respondWith(handleShareTarget(request));
+    return;
+  }
+
+  if (request.method !== "GET") return;
 
   // Không bao giờ can thiệp hoặc cache API, trang công khai, trang đăng nhập
   if (isNeverCachePath(url.pathname)) return;

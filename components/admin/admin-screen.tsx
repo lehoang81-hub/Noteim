@@ -69,6 +69,13 @@ type MetricsPayload = {
   month_total_usd: number;
   alerts: AdminAlert[];
   days: DailyMetricRow[];
+  latest_backup?: {
+    date: string;
+    status: "completed" | "partial";
+    table_count: number;
+    total_rows: number;
+    at: string;
+  } | null;
 };
 
 export function AdminScreen() {
@@ -222,6 +229,22 @@ export function AdminScreen() {
           {t("reload")}
         </Button>
       </header>
+
+      <p
+        data-testid="admin-latest-backup"
+        className="mt-3 rounded-control border border-line bg-surface px-3.5 py-2 text-small text-ink-2"
+      >
+        {metrics?.latest_backup
+          ? t("latestBackupLine", {
+              date: metrics.latest_backup.date,
+              status:
+                metrics.latest_backup.status === "completed"
+                  ? t("backupStatusCompleted")
+                  : t("backupStatusPartial"),
+              tables: metrics.latest_backup.table_count,
+            })
+          : t("latestBackupEmpty")}
+      </p>
 
       {metrics && metrics.alerts.length > 0 ? (
         <div data-testid="admin-alerts" className="mt-4 flex flex-col gap-2">

@@ -1352,7 +1352,16 @@
     "imported": "Đã nhận file, đang tóm tắt",
     "cannotReadDuration": "Không đọc được thời lượng file này.",
     "notStored": "Bản mockup chỉ đọc thông tin file, không lưu hay tải file lên.",
-    "autoDetect": "Có thể có tiếng khác"
+    "autoDetect": "Có thể có tiếng khác",
+    "sharedInboxTitle": "File nhận từ ứng dụng khác",
+    "sharedInboxHint": "File mới chỉ được lưu tạm trên máy. Bấm Tải lên để bắt đầu tóm tắt.",
+    "sharedInboxUpload": "Tải lên",
+    "sharedInboxDiscard": "Bỏ",
+    "sharedErrorTooMany": "Chỉ nhận tối đa 3 file mỗi lần chia sẻ.",
+    "sharedErrorInvalidFormat": "Định dạng file không được hỗ trợ. Chỉ nhận file âm thanh hoặc MP4.",
+    "sharedErrorTooLarge": "File vượt quá dung lượng cho phép và đã không được lưu.",
+    "sharedErrorStorage": "Không lưu được file tạm trên thiết bị. Hãy thử nhập file trực tiếp.",
+    "iosShareGuide": "iPhone chưa hỗ trợ chia sẻ trực tiếp vào ứng dụng web. Trong Zalo, chọn Lưu vào Tệp rồi quay lại đây để nhập file."
   },
   "settings": {
     "title": "Cài đặt",
@@ -1465,6 +1474,7 @@
     "reportLanguageDefault": "Theo cài đặt chung",
     "reportLanguageHint": "Tạo không giới hạn bản ngôn ngữ cho mỗi buổi với gói Pro.",
     "helpEntry": "Mẹo ghi âm và câu hỏi thường gặp",
+    "firstRunGuideEntry": "Xem lại hướng dẫn lần đầu",
     "planWarn80": "Bạn đã dùng {percent}% hạn mức phút tháng này. Hạn mức sẽ đặt lại vào {date}.",
     "planWarn100": "Bạn đã dùng hết hạn mức phút tháng này. Bạn vẫn có thể ghi âm để lưu bản ghi, nhưng chưa thể xử lý AI cho đến {date}.",
     "planLoadError": "Chưa tải được thông tin hạn mức. Hãy thử lại.",
@@ -1927,6 +1937,10 @@
     "title": "Quản trị beta",
     "gateOn": "Cổng mời riêng đang bật (BETA_INVITE_ONLY=1). Người dùng cũ vẫn được miễn.",
     "gateOff": "Cổng mời riêng đang tắt (mặc định). Mọi email hợp lệ đều đăng nhập được.",
+    "latestBackupLine": "Sao lưu gần nhất: {date}, {status}, {tables} bảng",
+    "latestBackupEmpty": "Sao lưu gần nhất: Chưa có bản sao lưu",
+    "backupStatusCompleted": "hoàn tất",
+    "backupStatusPartial": "một phần",
     "reload": "Tải lại",
     "tabAllowlist": "Danh sách mời ({count})",
     "tabErrors": "Lỗi ứng dụng ({count})",
@@ -2169,5 +2183,17 @@
     "errPrivateIpBlocked": "Không chấp nhận địa chỉ IP hoặc địa chỉ mạng nội bộ.",
     "errCredentialsForbidden": "Địa chỉ không được chứa tên đăng nhập hoặc mật khẩu.",
     "errLimitReached": "Bạn đã đạt giới hạn tối đa 5 tích hợp."
+  },
+  "firstRunGuide": {
+    "stepCounter": "Bước {current}/{total}",
+    "skip": "Bỏ qua",
+    "next": "Tiếp theo",
+    "done": "Bắt đầu",
+    "step1Title": "Ghi âm hoặc nhập file",
+    "step1Body": "Bấm nút ghi âm ngay khi bắt đầu buổi trao đổi, hoặc nhập file ghi âm có sẵn từ máy.",
+    "step2Title": "Đợi bản chữ và tóm tắt",
+    "step2Body": "Noteim sẽ tự tách người nói, chép lại bản chữ và tóm tắt theo mẫu nghề bạn chọn.",
+    "step3Title": "Tìm việc, chia sẻ và gửi đi",
+    "step3Body": "Mở tab Đầu ra để trích việc cần làm, thêm vào lịch, chia sẻ link hoặc gửi sang ứng dụng khác."
   }
 }

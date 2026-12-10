@@ -46,12 +46,14 @@ test("Manifest PWA hợp lệ (icon 192/512/maskable, không có share_target) v
   const manifest = (await mRes.json()) as {
     name: string;
     display: string;
-    share_target?: unknown;
+    share_target?: { action?: string; method?: string; enctype?: string };
     icons: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
   };
   expect(manifest.name).toBe("Noteim");
   expect(manifest.display).toBe("standalone");
-  expect(manifest.share_target).toBeUndefined();
+  expect(manifest.share_target?.action).toBe("/share-target");
+  expect(manifest.share_target?.method).toBe("POST");
+  expect(manifest.share_target?.enctype).toBe("multipart/form-data");
 
   const has192 = manifest.icons.some((i) => i.sizes === "192x192" && i.type === "image/png");
   const has512 = manifest.icons.some((i) => i.sizes === "512x512" && i.purpose === "any");

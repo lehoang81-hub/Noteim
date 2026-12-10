@@ -1,12 +1,24 @@
 import type { MetadataRoute } from "next";
 
 /*
- * Web App Manifest cho PWA (P0 Phase 0.3b).
+ * Web App Manifest cho PWA (P0 Phase 0.3b + P1 Phase 1.8 M9).
  * - Đủ icon PNG 192/512 và maskable 512.
- * - Không khai báo share_target (ngoài phạm vi P0).
+ * - Khai báo share_target (POST multipart/form-data) để nhận voice/file từ Zalo và app khác trên Android.
  */
 
-export default function manifest(): MetadataRoute.Manifest {
+type ManifestWithShareTarget = MetadataRoute.Manifest & {
+  share_target: {
+    action: string;
+    method: "POST";
+    enctype: "multipart/form-data";
+    params: {
+      text: string;
+      files: Array<{ name: string; accept: string[] }>;
+    };
+  };
+};
+
+export default function manifest(): ManifestWithShareTarget {
   return {
     name: "Noteim",
     short_name: "Noteim",
@@ -37,5 +49,19 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: "maskable",
       },
     ],
+    share_target: {
+      action: "/share-target",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        text: "text",
+        files: [
+          {
+            name: "files",
+            accept: ["audio/*", "video/mp4", ".m4a", ".aac", ".ogg", ".opus", ".mp3", ".wav"],
+          },
+        ],
+      },
+    },
   };
 }

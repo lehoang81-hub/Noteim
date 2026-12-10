@@ -29,7 +29,10 @@
  * DBA đã grant trên Supabase — phần bảng/index/trigger test bằng
  * `noteim_app` chạy được, còn CREATE SCHEMA thì bị từ chối).
  */
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { PGlite } from "@electric-sql/pglite";
+import { decryptBackupBuffer, restoreBackupIntoClient } from "./backup-restore.mjs";
 import { migrateWith } from "./db-migrate.mjs";
 import { buildPlan, seedInto } from "./db-seed.mjs";
 
@@ -1188,6 +1191,189 @@ check(
   `CRUD user_templates thất bại: id=${utRow?.id}, name=${utRead?.name}, left=${utAfterDelete}`,
 );
 
+/* ---------- 5n. P1.8 M8: Sao lưu logic mã hóa AES-256-GCM -> khôi phục vào PGlite mới -> so khớp checksum ---------- */
+console.log("== 5n. P1.8 M8: Sao lưu mã hóa (R2_FAKE) -> khôi phục vào PGlite mới -> so khớp dòng & checksum ==");
+{
+  const backupDate = "2026-12-10";
+  const backupKey = randomBytes(32);
+  const wrongKey = randomBytes(32);
+  const fakeR2 = new Map();
+  const magic = Buffer.from("NIMB1", "ascii");
+  const encBuf = (plain, key) => {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", key, iv);
+    const enc = Buffer.concat([cipher.update(plain), cipher.final()]);
+    return Buffer.concat([magic, iv, cipher.getAuthTag(), enc]);
+  };
+  const sha = (buf) => createHash("sha256").update(buf).digest("hex");
+
+  // 1) Đọc toàn bộ bảng trong schema noteim (trừ share_rate_limits và __drizzle_migrations)
+  const tblRows = (
+    await db.query(`
+      select table_name from information_schema.tables
+      where table_schema = 'noteim' and table_type = 'BASE TABLE'
+      order by table_name asc
+    `)
+  ).rows;
+  const backupTables = tblRows
+    .map((r) => String(r.table_name))
+    .filter((t) => t !== "share_rate_limits" && t !== "__drizzle_migrations");
+
+  const manifestTables = [];
+  const sourceChecksums = new Map();
+  let totalRows = 0;
+
+  for (const table of backupTables) {
+    const pkRows = (
+      await db.query(
+        `select kcu.column_name
+         from information_schema.table_constraints tc
+         join information_schema.key_column_usage kcu
+           on tc.constraint_name = kcu.constraint_name and tc.table_schema = kcu.table_schema
+         where tc.table_schema = 'noteim' and tc.table_name = $1 and tc.constraint_type = 'PRIMARY KEY'
+         order by kcu.ordinal_position asc`,
+        [table],
+      )
+    ).rows;
+    const orderBy = pkRows.length > 0 ? pkRows.map((r) => `"${r.column_name}" asc`).join(", ") : "1";
+    const where = table === "app_errors" ? `where "created_at" >= (now() - interval '30 days')` : "";
+    const rows = (await db.query(`select * from "noteim"."${table}" ${where} order by ${orderBy}`)).rows;
+    const lines = rows.map((r) => JSON.stringify(r));
+    const gz = gzipSync(Buffer.from(lines.length ? `${lines.join("\n")}\n` : "", "utf8"));
+    const plainSha = sha(gz);
+    const encrypted = encBuf(gz, backupKey);
+    const cipherSha = sha(encrypted);
+    const file = `${table}.jsonl.gz.enc`;
+    fakeR2.set(`backups/${backupDate}/${file}`, encrypted);
+    manifestTables.push({ table, file, rows: rows.length, sha256: plainSha, ciphertext_sha256: cipherSha });
+    sourceChecksums.set(table, { count: rows.length, sha: sha(lines.join("\n")) });
+    totalRows += rows.length;
+  }
+
+  const manifestObj = {
+    version: 1,
+    date: backupDate,
+    created_at: new Date().toISOString(),
+    status: "completed",
+    migration_count: 14,
+    latest_migration_hash: null,
+    skipped_tables: ["share_rate_limits", "__drizzle_migrations"],
+    total_rows: totalRows,
+    tables: manifestTables,
+  };
+  fakeR2.set(
+    `backups/${backupDate}/manifest.json.enc`,
+    encBuf(Buffer.from(JSON.stringify(manifestObj), "utf8"), backupKey),
+  );
+
+  // 2) Kiểm file trên R2 không đọc được nếu không có khóa (không giải nén được, không lộ email, sai khóa lỗi)
+  const usersCipher = fakeR2.get(`backups/${backupDate}/users.jsonl.gz.enc`);
+  let gunzipFailed = false;
+  try {
+    gunzipSync(usersCipher);
+  } catch {
+    gunzipFailed = true;
+  }
+  let wrongKeyFailed = false;
+  try {
+    decryptBackupBuffer(usersCipher, wrongKey);
+  } catch {
+    wrongKeyFailed = true;
+  }
+  const leaksPlaintext = usersCipher.toString("utf8").includes("user-a@");
+  check(
+    gunzipFailed && wrongKeyFailed && !leaksPlaintext,
+    "File sao lưu trên R2 (R2_FAKE) được mã hóa AES-256-GCM: không đọc/giải nén được khi thiếu hoặc sai khóa",
+    `Kiểm mã hóa thất bại: gunzipFailed=${gunzipFailed}, wrongKeyFailed=${wrongKeyFailed}, leaks=${leaksPlaintext}`,
+  );
+
+  // 3) Khôi phục vào một PGlite mới hoàn toàn rồi so khớp số dòng và checksum từng bảng
+  const db2 = new PGlite();
+  await db2.exec('create schema "noteim"');
+  await migrateWith({
+    begin: (fn) =>
+      db2.transaction(async (tx) =>
+        fn({
+          q: async (text, params = []) => (await tx.query(text, params)).rows,
+          exec: (text) => tx.exec(text),
+        }),
+      ),
+  });
+
+  const restored = await restoreBackupIntoClient({
+    date: backupDate,
+    key: backupKey,
+    readObject: async (k) => {
+      const buf = fakeR2.get(k);
+      if (!buf) throw new Error(`missing_fake_key:${k}`);
+      return buf;
+    },
+    query: (s, p) => db2.query(s, p),
+    allowNonEmpty: false,
+  });
+
+  let mismatches = [];
+  for (const table of backupTables) {
+    const pkRows = (
+      await db2.query(
+        `select kcu.column_name
+         from information_schema.table_constraints tc
+         join information_schema.key_column_usage kcu
+           on tc.constraint_name = kcu.constraint_name and tc.table_schema = kcu.table_schema
+         where tc.table_schema = 'noteim' and tc.table_name = $1 and tc.constraint_type = 'PRIMARY KEY'
+         order by kcu.ordinal_position asc`,
+        [table],
+      )
+    ).rows;
+    const orderBy = pkRows.length > 0 ? pkRows.map((r) => `"${r.column_name}" asc`).join(", ") : "1";
+    const rows2 = (await db2.query(`select * from "noteim"."${table}" order by ${orderBy}`)).rows;
+    const sha2 = sha(rows2.map((r) => JSON.stringify(r)).join("\n"));
+    const src = sourceChecksums.get(table);
+    if (rows2.length !== src.count || sha2 !== src.sha) {
+      mismatches.push(`${table}(${rows2.length}/${src.count})`);
+    }
+  }
+  check(
+    restored.tablesRestored === backupTables.length &&
+      restored.rowsRestored === totalRows &&
+      mismatches.length === 0,
+    `Khôi phục vào PGlite mới khớp 100% số dòng (${totalRows}) và SHA-256 trên toàn bộ ${backupTables.length} bảng`,
+    `Lệch khôi phục: tables=${restored.tablesRestored}/${backupTables.length}, rows=${restored.rowsRestored}/${totalRows}, mismatches=${mismatches.join(",")}`,
+  );
+
+  // 4) Kiểm tra từ chối khôi phục khi DB đích đã có dữ liệu (không truyền --i-know-target-is-empty)
+  let refusedNonEmpty = false;
+  try {
+    await restoreBackupIntoClient({
+      date: backupDate,
+      key: backupKey,
+      readObject: async (k) => fakeR2.get(k),
+      query: (s, p) => db2.query(s, p),
+      allowNonEmpty: false,
+    });
+  } catch {
+    refusedNonEmpty = true;
+  }
+  check(
+    refusedNonEmpty,
+    "scripts/backup-restore.mjs từ chối ghi đè khi DB đích đã có dữ liệu (không có cờ --i-know-target-is-empty)",
+    "Không chặn khôi phục vào DB đích đang có dữ liệu",
+  );
+  await db2.close();
+}
+
+console.log("== 5o. P1.8 M10: users.intro_completed_at ==");
+await db.query('update "noteim"."users" set intro_completed_at = now() where id = $1', [USER_A]);
+const introRow = (
+  await db.query('select intro_completed_at from "noteim"."users" where id = $1', [USER_A])
+).rows[0];
+await db.query('update "noteim"."users" set intro_completed_at = null where id = $1', [USER_A]);
+check(
+  introRow?.intro_completed_at != null,
+  "Cột noteim.users.intro_completed_at tồn tại và role noteim_app cập nhật được",
+  `Không cập nhật được intro_completed_at: ${JSON.stringify(introRow)}`,
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -1202,6 +1388,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 + P1.3 Phần A (dọn thùng rác 30 ngày) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 + P1.3 Phần A (dọn thùng rác 30 ngày) + P1.8 M8 (sao lưu mã hóa & khôi phục) + tách dữ liệu A/B.",
 );
 process.exit(0);
