@@ -1352,7 +1352,16 @@
     "imported": "Đã nhận file, đang tóm tắt",
     "cannotReadDuration": "Không đọc được thời lượng file này.",
     "notStored": "Bản mockup chỉ đọc thông tin file, không lưu hay tải file lên.",
-    "autoDetect": "Có thể có tiếng khác"
+    "autoDetect": "Có thể có tiếng khác",
+    "sharedInboxTitle": "File nhận từ ứng dụng khác",
+    "sharedInboxHint": "File mới chỉ được lưu tạm trên máy. Bấm Tải lên để bắt đầu tóm tắt.",
+    "sharedInboxUpload": "Tải lên",
+    "sharedInboxDiscard": "Bỏ",
+    "sharedErrorTooMany": "Chỉ nhận tối đa 3 file mỗi lần chia sẻ.",
+    "sharedErrorInvalidFormat": "Định dạng file không được hỗ trợ. Chỉ nhận file âm thanh hoặc MP4.",
+    "sharedErrorTooLarge": "File vượt quá dung lượng cho phép và đã không được lưu.",
+    "sharedErrorStorage": "Không lưu được file tạm trên thiết bị. Hãy thử nhập file trực tiếp.",
+    "iosShareGuide": "iPhone chưa hỗ trợ chia sẻ trực tiếp vào ứng dụng web. Trong Zalo, chọn Lưu vào Tệp rồi quay lại đây để nhập file."
   },
   "settings": {
     "title": "Cài đặt",

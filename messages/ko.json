@@ -1352,7 +1352,16 @@
     "imported": "파일을 받았습니다. 요약하는 중",
     "cannotReadDuration": "이 파일의 길이를 확인할 수 없습니다.",
     "notStored": "목업은 파일 정보만 읽으며 저장하거나 업로드하지 않습니다.",
-    "autoDetect": "다른 언어가 섞일 수 있어요"
+    "autoDetect": "다른 언어가 섞일 수 있어요",
+    "sharedInboxTitle": "다른 앱에서 받은 파일",
+    "sharedInboxHint": "파일은 기기에 임시 보관됩니다. 업로드를 누르면 요약을 시작합니다.",
+    "sharedInboxUpload": "업로드",
+    "sharedInboxDiscard": "버리기",
+    "sharedErrorTooMany": "한 번에 최대 3개 파일까지 공유할 수 있습니다.",
+    "sharedErrorInvalidFormat": "지원하지 않는 파일 형식입니다. 오디오 파일 또는 MP4만 받을 수 있습니다.",
+    "sharedErrorTooLarge": "허용 용량을 초과하여 파일을 저장하지 않았습니다.",
+    "sharedErrorStorage": "기기에 임시 저장하지 못했습니다. 파일을 직접 선택해 주세요.",
+    "iosShareGuide": "iPhone은 웹 앱 직접 공유를 아직 지원하지 않습니다. Zalo에서 파일에 저장을 선택한 뒤 여기에서 가져오세요."
   },
   "settings": {
     "title": "설정",
