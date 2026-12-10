@@ -1,0 +1,13 @@
+# Đối chiếu định dạng dòng gửi ChiaMoney (P1 Phase 1.5, mục 2.2)
+# Nguồn đối chiếu mẫu: chiamoney/tests/fixtures/paste-notes.vi.txt
+# Mỗi dòng không phải chú thích có dạng: <JSON ExpenseIntentData> => <chuỗi kỳ vọng>
+{"date":"2026-12-09","note":"Ăn lẩu","category":"ăn uống","amount_vnd":850000,"currency":"VND","payer":"Nam","participants":[]} => 09/12 Ăn lẩu 850.000 Nam trả
+{"date":null,"note":null,"category":"taxi","amount_vnd":120000,"currency":"VND","payer":null,"participants":[]} => taxi 120.000
+{"date":"2026-12-12","note":"Ăn phở bò","category":null,"amount_vnd":150000,"currency":"VND","payer":"Tuấn","participants":[]} => 12/12 Ăn phở bò 150.000 Tuấn trả
+{"date":"2026-01-05","note":"Cà phê sáng","category":"đồ uống","amount_vnd":65000,"currency":"VND","payer":"Lan Anh","participants":["Nam","Minh"]} => 05/01 Cà phê sáng 65.000 Lan Anh trả
+{"date":"2026-07-20","note":"Vé tàu cao tốc","category":"di chuyển","amount_vnd":1200000,"currency":"VND","payer":"Hùng","participants":["Hùng","An","Bình"]} => 20/07 Vé tàu cao tốc 1.200.000 Hùng trả
+{"date":null,"note":"Mua nước suối và đá","category":null,"amount_vnd":45000,"currency":"VND","payer":"Mai","participants":[]} => Mua nước suối và đá 45.000 Mai trả
+{"date":"2026-11-30","note":"Đặt phòng khách sạn","category":"lưu trú","amount_vnd":2500000,"currency":"VND","payer":"Minh Quân","participants":[]} => 30/11 Đặt phòng khách sạn 2.500.000 Minh Quân trả
+{"date":"2026-08-14","note":"Sim du lịch","category":null,"amount_vnd":25,"currency":"USD","payer":"Huy","participants":[]} => 14/08 Sim du lịch 25 USD Huy trả
+{"date":"2026-09-02","note":"Chuyển cọc gọi 0912345678","category":null,"amount_vnd":500000,"currency":"VND","payer":"Thảo","participants":[]} => 02/09 Chuyển cọc gọi *** 500.000 Thảo trả
+{"date":"2026-10-10","note":"Gửi xe | tầng hầm\ncổng B","category":null,"amount_vnd":30000,"currency":"VND","payer":"Đức","participants":[]} => 10/10 Gửi xe tầng hầm cổng B 30.000 Đức trả
