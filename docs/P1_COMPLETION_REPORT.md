@@ -517,3 +517,80 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
 2. **iPhone**: làm lại như trên → thấy hướng dẫn đã sao chép + bấm **"Mở ChiaMoney"** → chọn chuyến → dán vào ô Dán ghi chú → kiểm kết quả.
 3. **Gửi nhiều**: xác nhận 2–3 khoản chi trong cùng một buổi → chọn tất cả → bấm **"Gửi nhiều"** → kiểm ChiaMoney nhận đủ số khoản nháp.
 4. **Thẻ `poi` / `incident`**: xác nhận rồi bấm **"Sao chép dạng văn bản"** → dán thử vào Zalo kiểm định dạng dễ đọc (và tọa độ chỉ có khi bật `use_session_geo`).
+
+---
+
+## Phase 1.6 — Tiện ích: Gửi qua Zalo, Thêm việc vào lịch (.ics / Google Calendar), Mẫu nghề tùy chỉnh & Nhãn người nói chưa chắc (PR #114, nhánh `p1/06-tien-ich`)
+
+### 1. Đã làm được gì
+
+- **A. Gửi qua Zalo (P1-10)**:
+  - Nút **"Gửi qua Zalo"** (`data-testid="session-zalo-btn"`) trên thanh hành động chi tiết buổi (`components/session/detail/session-detail.tsx`). Bấm vào mở đúng bảng chia sẻ liên kết của P0.3a (`components/session/detail/share-sheet.tsx`), **không** tự tạo link công khai khi người dùng chưa qua bảng chọn mật khẩu/hạn/hiện tiêu đề.
+  - Khi đã có link: nút **"Gửi qua Zalo"** (`data-testid="zalo-send-btn"`) gọi `navigator.share({ url, text })` với chuỗi ngắn trung tính (chỉ ghép tiêu đề buổi khi link đã bật `show_title = true`); khi thiết bị không hỗ trợ Web Share hoặc người dùng hủy → dự phòng sao chép link vào bộ nhớ tạm và hiển thị hướng dẫn *"Đã sao chép, dán vào Zalo"* (`data-testid="zalo-copy-guide"`).
+  - Không dùng API Zalo OA, không SDK bên thứ ba, không tải script ngoài. Thẻ OG trên `/p/[shareId]` giữ nguyên trung tính (kiểm bằng E2E).
+- **B. Thêm việc vào lịch (P1-11 — `.ics` RFC 5545 + Google Calendar URL)**:
+  - Hàm thuần `lib/outputs/calendar.ts` (`buildIcs`, `buildGoogleCalendarUrl`, `isActionItemDueDateConfirmed`, `foldIcsLine`, `escapeIcsText`): tạo file `.ics` phía trình duyệt (`Blob`), sự kiện cả ngày đúng `due_date` (`DTSTART;VALUE=DATE:YYYYMMDD`, `DTEND;VALUE=DATE:YYYYMMDD+1`), `SUMMARY` ≤ 120 ký tự, `DESCRIPTION` chỉ gồm `"Từ Noteim"` + người phụ trách nếu có (**không** kèm bản chữ, tiêu đề buổi hay link nội bộ), `UID` ngẫu nhiên, `DTSTAMP` UTC chuẩn RFC 5545, escape `; , \ \n`, gập dòng UTF-8 đúng ≤ 75 byte.
+  - Liên kết mẫu Google Calendar (`https://calendar.google.com/calendar/render?action=TEMPLATE&...`, `target="_blank" rel="noopener noreferrer"`) dùng đúng cùng nội dung tối thiểu, kèm dòng lưu ý quyền riêng tư *"Nội dung việc sẽ được gửi tới Google khi mở"*.
+  - Chỉ hiện trên các việc trong `action_items` có `due_date` đã xác nhận (không `null`, không nằm trong `needs_confirmation`); việc thiếu ngày hoặc còn cần xác nhận ẩn hoàn toàn nút (không có nút chết).
+  - Bổ sung `break-words` cho văn bản việc trong `components/session/detail/outputs-tab.tsx` tránh tràn ngang ở màn 390px với chuỗi dài không dấu cách.
+  - Route `POST /api/data/sessions/[id]/outputs/calendar-export` (`401`/`403`/`404`, schema `.strict()` chặn trường nội dung thừa) ghi `audit_log` hành động `calendar_export` chỉ lưu `{ method: "ics" | "google", count }`.
+  - Unit test `tests/unit/calendar.test.mjs`: **12/12 đạt** (dấu tiếng Việt, ký tự đặc biệt `; , \ \n`, gập dòng > 75 byte không cắt đôi ký tự UTF-8, cuối tháng, cuối năm, năm nhuận 29/02, không nhuận 28/02, xác nhận `due_date`).
+- **C. Mẫu nghề tùy chỉnh (P1-12 — `user_templates`)**:
+  - Bảng `noteim.user_templates` trong `lib/db/schema.ts` + migration `drizzle/0013_confused_titania.sql` (có `GRANT SELECT, INSERT, UPDATE, DELETE` cho `noteim_app`, **CHƯA áp lên prod**).
+  - API CRUD chính chủ (`401`/`403`/`404`): `GET/POST /api/data/user-templates`, `GET/PATCH/DELETE /api/data/user-templates/[id]` (`lib/data/server/user-templates.ts`, `lib/templates/user-templates.ts`). Giới hạn tối đa **10 mẫu/người** (`template_limit_reached`), tên ≤ 60 ký tự, tối đa **5 mục tự đặt** (tiêu đề ≤ 60, gợi ý ≤ 200), phải còn ít nhất 1 mục đang bật.
+  - **Chống prompt injection**: tiêu đề & gợi ý mục tự đặt của người dùng chỉ được đặt trong khối dữ liệu có ranh giới `<user_template_sections>...</user_template_sections>` của `userPrompt` kèm chỉ thị bỏ qua mọi mệnh lệnh bên trong, **không** nối vào `systemPrompt` (`lib/data/server/summarize.ts`).
+  - Buổi lưu `template_id` dạng `"user:<uuid>"`; pipeline tóm tắt (`lib/data/server/asr-pipeline.ts`) đọc mẫu tùy chỉnh và tự động quay về `base_template_id` / mẫu mặc định khi mẫu tùy chỉnh đã bị xóa — buổi cũ vẫn mở và đọc bình thường.
+  - UI Cài đặt > Mẫu tóm tắt (`components/settings/templates-section.tsx`): nhân bản mẫu có sẵn, đổi tên, sắp xếp/ẩn mục, thêm/xóa tối đa 5 mục tự đặt, đặt làm mẫu mặc định, xóa có `ConfirmDialog`; tích hợp vào `account.templates()` (`lib/data/remote/index.ts`) để chọn khi ghi âm.
+  - `GET /api/data/export` chính chủ bao gồm `user_templates`; xóa tài khoản xóa theo (`ON DELETE CASCADE`).
+- **D. Nhãn người nói chưa chắc (P1-12)**:
+  - Hàm thuần xác định (không gọi AI) `lib/transcript/speaker-confidence.ts` (`analyzeSpeakerConfidence`, ngưỡng gom một chỗ `SPEAKER_CONFIDENCE_THRESHOLDS`): (a) người nói có tổng thời gian nói `< 5%` buổi **và** `< 20 giây` (khi có ≥ 2 người nói), (b) có `≥ 3` lần đổi người nói trong cửa sổ `10 giây`, (c) số người nói `> 6`.
+  - Unit test `tests/unit/speaker-confidence.test.mjs`: **8/8 đạt**.
+  - UI chi tiết buổi (`SpeakerUncertaintyNotice` trong `components/session/detail/session-detail.tsx`): hiện nhãn nhỏ *"Nhận dạng người nói chưa chắc"* (`data-testid="speaker-uncertain-badge"`) kèm lý do ngắn và gợi ý *"Có thể gộp A với B"* (mở bảng người nói có sẵn) hoặc *"Đoạn này có thể có 2 người"* (chuyển tới tab Lời). **Không** tự gộp/tách, **không** sửa dữ liệu gốc, **không** hiện ở trang chia sẻ công khai `/p/[shareId]`.
+- Đủ bản dịch 3 ngôn ngữ `vi`/`en`/`ko` (**1967 khóa** khớp 100%).
+
+### 2. Quyết định khác kế hoạch
+
+- **Bỏ OAuth Google Calendar, dùng `.ics` + liên kết mẫu Google Calendar** (theo quyết định đã chốt của Hoang): tránh scope nhạy cảm `calendar.events` cần Google xét duyệt và giới hạn 100 người thử nghiệm; đã cập nhật `docs/P1-ke-hoach.md` (mục P1-11 & Phase 1.6) cho khớp.
+- **Nhãn người nói chưa chắc tính phía client từ `transcript` đã nạp**: không thêm cột DB hay endpoint mới vì quy tắc là hàm thuần xác định trên `TranscriptSegment[]`, đảm bảo trang chia sẻ công khai `/p/[shareId]` (vốn không có `SpeakerUncertaintyNotice`) không bao giờ hiển thị nhãn này.
+
+### 3. Kết quả cổng kiểm thử (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| Unit test (`node --test --experimental-strip-types tests/unit/chiamoney-handoff.test.mjs tests/unit/calendar.test.mjs tests/unit/speaker-confidence.test.mjs`) | **39/39 đạt** | ChiaMoney **19/19**, Calendar `.ics`/Google **12/12**, Speaker confidence **8/8** |
+| `pnpm lint` | **Đạt** | `eslint` 0 lỗi 0 cảnh báo; `scripts/check-rules.mjs` ("Bốn điều cấm: sạch") |
+| `pnpm typecheck` | **Đạt** | `tsc --noEmit` 0 lỗi |
+| `pnpm i18n:check` | **Đạt** | Đủ 3 ngôn ngữ `vi`/`en`/`ko`, khớp **1967 khóa** |
+| `pnpm db:test` | **Đạt** | **14/14 migration** sạch dưới `noteim_app`, **35/35 bảng** đủ quyền CRUD, mục `5m` (`user_templates` CRUD + cascade) đạt |
+| `pnpm build` | **Đạt** | Build Next.js 16.4.6 thành công với `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote NEXT_PUBLIC_CHIAMONEY_URL=https://chiamoney.vercel.app` |
+| Playwright E2E (`phone` 390px + `desktop` 1280px, toàn bộ `p0-*`, `p1-*`, `smoke`) | **96 đạt / 4 bỏ qua / 0 lỗi** | `p1-06.spec.ts` (**6/6 đạt**: Zalo A, Lịch B, Mẫu tùy chỉnh C, Nhãn người nói D trên cả phone + desktop), cùng toàn bộ `p0-01`..`p0-04-fix`, `p1-00`..`p1-05` và `smoke` đều xanh (4 bỏ qua là 2 bài `BETA_INVITE_ONLY` khi cờ tắt + 2 bài cử chỉ chạm phone-only trên desktop) |
+
+### 4. Migration (KHÔNG áp lên prod)
+
+- **File**: `drizzle/0013_confused_titania.sql` (sinh bằng `drizzle-kit generate`, bổ sung khối `DO $$ ... GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "noteim"."user_templates" TO "noteim_app" ... END $$;`).
+- **Tóm tắt**: Tạo bảng mới `noteim.user_templates` (`id uuid PK`, `user_id uuid FK -> noteim.users(id) ON DELETE CASCADE`, `base_template_id text`, `name text`, `sections jsonb`, `created_at`, `updated_at`) và index `user_templates_user_idx`.
+- **Rủi ro**: Thấp — chỉ thêm bảng mới độc lập, không sửa hay khóa bảng hiện có; buổi cũ tiếp tục chạy bình thường.
+- **SQL hoàn tác (rollback)**:
+  ```sql
+  DROP TABLE IF EXISTS "noteim"."user_templates";
+  ```
+- **Biến môi trường mới**: Không có.
+
+### 5. CHƯA kiểm
+
+- **Gửi qua Zalo thật** trên điện thoại (Web Share / dán link vào app Zalo thật và xem trước thẻ OG trên Zalo thật).
+- **Mở file `.ics` trên iPhone (Apple Calendar) và Android (Google Calendar)** thật sau khi tải xuống từ trình duyệt di động.
+- **Mở liên kết Google Calendar thật** trong trình duyệt đã đăng nhập Google trên điện thoại và máy tính.
+- **Chất lượng tóm tắt với mẫu nghề tùy chỉnh trên Gemini API thật** (E2E chỉ kiểm cấu trúc JSON và phòng chống prompt injection với `GEMINI_FAKE=1`).
+- **Áp migration `0013_confused_titania.sql` lên Supabase production** (chỉ áp sau khi Hoang duyệt PR).
+
+### 6. Quyết định cần Hoang
+
+- Chưa có quyết định mới cần chặn; lưu ý nếu sau này muốn cho người dùng sửa ngưỡng đánh dấu "người nói chưa chắc" (hiện cố định `< 5% & < 20s`, `≥ 3` lần đổi trong `10s`, `> 6` người nói trong `SPEAKER_CONFIDENCE_THRESHOLDS`) thì có thể điều chỉnh một chỗ ở `lib/transcript/speaker-confidence.ts`.
+
+### 7. Danh sách việc Hoang cần tự thử (sau khi merge & áp migration `0013`)
+
+1. **Gửi qua Zalo trên điện thoại**: mở một buổi đã tóm tắt → bấm **"Gửi qua Zalo"** → xác nhận mở bảng chia sẻ (chưa tự tạo link) → tạo link (giữ tắt hiện tiêu đề) → bấm **"Gửi qua Zalo"** → gửi sang một nhóm thử trên Zalo và kiểm thẻ xem trước không lộ tiêu đề buổi.
+2. **Thêm việc vào lịch (`.ics` & Google Calendar)**: mở tab **Đầu ra** của buổi có việc kèm hạn cụ thể (`YYYY-MM-DD`) → bấm **"Thêm vào lịch"** → thử **"Tải file lịch (.ics)"** và mở trên Apple Calendar (iPhone) / Google Calendar (Android), kiểm sự kiện cả ngày đúng ngày, không lộ bản chữ; thử **"Mở Google Calendar"** kiểm biểu mẫu điền sẵn đúng việc và ngày.
+3. **Mẫu nghề tùy chỉnh**: vào **Cài đặt > Mẫu tóm tắt** → nhân bản một mẫu có sẵn → đổi tên, ẩn 1 mục, thêm 1 mục tự đặt kèm gợi ý → đặt làm mặc định → ghi một buổi mới → kiểm bản tóm tắt theo mẫu mới → xóa mẫu tùy chỉnh đó và mở lại buổi cũ xác nhận không lỗi.
+4. **Nhãn người nói chưa chắc**: mở một buổi có nhiều người nói hoặc có đoạn cắt lời nhanh → kiểm nhãn *"Nhận dạng người nói chưa chắc"* hiện lý do và bấm gợi ý mở đúng bảng đặt tên/gộp người nói; mở link chia sẻ công khai của buổi đó xác nhận nhãn không xuất hiện.

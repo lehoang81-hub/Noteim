@@ -288,7 +288,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                         data-testid="output-action-item"
                         className="py-3 first:pt-0 last:pb-0"
                       >
-                        <p className="text-body text-ink">{item.task}</p>
+                        <p className="break-words text-body text-ink">{item.task}</p>
                         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption">
                           <span className="inline-flex items-center gap-1.5 text-ink-2">
                             <span className="text-ink-3">{t("ownerLabel")}:</span>
