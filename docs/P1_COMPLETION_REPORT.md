@@ -594,3 +594,82 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
 2. **Thêm việc vào lịch (`.ics` & Google Calendar)**: mở tab **Đầu ra** của buổi có việc kèm hạn cụ thể (`YYYY-MM-DD`) → bấm **"Thêm vào lịch"** → thử **"Tải file lịch (.ics)"** và mở trên Apple Calendar (iPhone) / Google Calendar (Android), kiểm sự kiện cả ngày đúng ngày, không lộ bản chữ; thử **"Mở Google Calendar"** kiểm biểu mẫu điền sẵn đúng việc và ngày.
 3. **Mẫu nghề tùy chỉnh**: vào **Cài đặt > Mẫu tóm tắt** → nhân bản một mẫu có sẵn → đổi tên, ẩn 1 mục, thêm 1 mục tự đặt kèm gợi ý → đặt làm mặc định → ghi một buổi mới → kiểm bản tóm tắt theo mẫu mới → xóa mẫu tùy chỉnh đó và mở lại buổi cũ xác nhận không lỗi.
 4. **Nhãn người nói chưa chắc**: mở một buổi có nhiều người nói hoặc có đoạn cắt lời nhanh → kiểm nhãn *"Nhận dạng người nói chưa chắc"* hiện lý do và bấm gợi ý mở đúng bảng đặt tên/gộp người nói; mở link chia sẻ công khai của buổi đó xác nhận nhãn không xuất hiện.
+
+---
+
+## Phase 1.8 — Sẵn sàng mời beta: Vá nợ A1/A2, Sao lưu hằng ngày (M8), Web Share Target (M9) & Hướng dẫn lần đầu (M10) (PR #115, nhánh `p1/08-san-sang-beta`)
+
+### 1. Đã làm được gì
+
+- **A. Vá nợ (A1 & A2)**:
+  - **A1 (`chatAsk` nguyên tử)**: đổi hạn mức Hỏi AI trong buổi ([sessions.ts](file:///home/antigravity/lehoang81-hub/Noteim/lib/data/server/sessions.ts)) từ đếm lịch sử thành công sang đếm **mọi lần gọi AI** (thành công lẫn lỗi) bằng bộ đếm nguyên tử `share_rate_limits` (`hitRateLimit`) **trước** khi gọi Gemini: trần gói Free `10 câu/buổi` (`chat:s:<userId>:<sessionId>`) + trần theo giờ cho **mọi gói** `40 câu/giờ` (`chat:u:<userId>`). Chặn buổi đã xóa mềm (`404`), mã lỗi trả client chỉ dùng mã cố định (`quota_exceeded`, `rate_limited`, `ai_unavailable`). Bổ sung trigger `[chat-fail]` khi `GEMINI_FAKE=1` (ngoài prod) để kiểm hồi quy deterministic.
+  - **A2 (Giới hạn 5 tích hợp nguyên tử)**: bọc bước kiểm đếm và tạo tích hợp trong `db.transaction` kèm khóa hàng `SELECT id FROM noteim.users WHERE id = ...::uuid FOR UPDATE` ([integrations.ts](file:///home/antigravity/lehoang81-hub/Noteim/lib/data/server/integrations.ts)); kiểm SSRF/DNS thực hiện **trước** khi mở transaction để không giữ khóa hàng lúc chờ mạng.
+- **B. Sao lưu logic hằng ngày mã hóa AES-256-GCM (M8)**:
+  - Tạo [lib/backup/crypto.ts](file:///home/antigravity/lehoang81-hub/Noteim/lib/backup/crypto.ts) và [lib/data/server/backup.ts](file:///home/antigravity/lehoang81-hub/Noteim/lib/data/server/backup.ts), gắn vào cron hằng ngày sẵn có `/api/cron/audio-expiry` (`maxDuration = 60`, bọc `try/catch` riêng, không thêm lịch cron mới).
+  - Đọc mọi bảng trong schema `noteim` theo lô `1000` dòng (khóa chính tăng dần), bỏ qua `share_rate_limits`, `__drizzle_migrations` và `app_errors` cũ hơn 30 ngày; **không** sao lưu file âm thanh. Nén `gzip` JSON Lines, mã hóa AES-256-GCM bằng khóa riêng `BACKUP_ENC_KEY` (không dùng lại `INTEGRATION_ENC_KEY`), tải lên bucket R2 riêng `BACKUP_R2_BUCKET` tại `backups/YYYY-MM-DD/` kèm `manifest.json.enc` (tên bảng, số dòng, `sha256`, `ciphertext_sha256`, số migration). Tự giữ **14 bản gần nhất**; sắp hết thời gian chạy thì dừng sạch và ghi `status: "partial"`; ghi `audit_log` `backup_completed` / `backup_partial` (chỉ số bảng/số dòng, không nội dung). Thiếu khóa/bucket thì bỏ qua, ghi `app_errors` `backup_not_configured`, không chặn các bước khác của cron.
+  - Tạo kịch bản khôi phục [scripts/backup-restore.mjs](file:///home/antigravity/lehoang81-hub/Noteim/scripts/backup-restore.mjs) (chặn `--target-url` trùng `DATABASE_URL` production, chặn DB đích đã có dữ liệu trừ khi có `--i-know-target-is-empty`, kiểm SHA-256, sắp xếp thứ tự khóa ngoại và khôi phục trong 1 transaction).
+  - Bổ sung mục `5n` trong [scripts/db-test.mjs](file:///home/antigravity/lehoang81-hub/Noteim/scripts/db-test.mjs): sao lưu (`R2_FAKE`) → kiểm file mã hóa không giải nén/đọc được khi thiếu hoặc sai khóa → khôi phục vào PGlite mới → khớp **100% số dòng (445) và SHA-256 trên toàn bộ 34 bảng** + kiểm chặn ghi đè DB đã có dữ liệu.
+  - Trang `/admin` ([admin-screen.tsx](file:///home/antigravity/lehoang81-hub/Noteim/components/admin/admin-screen.tsx) + `/api/admin/metrics`): hiển thị dòng **"Sao lưu gần nhất: `<ngày>`, `<trạng thái>`, `<số bảng>`"**.
+  - Viết tài liệu vận hành [docs/BACKUP.md](file:///home/antigravity/lehoang81-hub/Noteim/docs/BACKUP.md).
+- **C. Nhận voice/file từ Zalo và app khác — Web Share Target (M9)**:
+  - Khai báo `share_target` (`POST`, `multipart/form-data`, `audio/*`, `video/mp4`, `.m4a/.aac/.ogg/.opus/.mp3/.wav` + `text`) trong [app/manifest.ts](file:///home/antigravity/lehoang81-hub/Noteim/app/manifest.ts) (cập nhật bài kiểm manifest ở `tests/e2e/p0-03b.spec.ts` cho khớp).
+  - Service worker [app/sw.js/route.ts](file:///home/antigravity/lehoang81-hub/Noteim/app/sw.js/route.ts) bắt `POST /share-target`, kiểm tối đa 3 file, định dạng và dung lượng, **chỉ lưu vào IndexedDB trên máy** (`noteim-share-inbox`, không gửi lên máy chủ ở bước này), chuyển hướng `303` sang `/import?shared=1` (file lạ/quá lớn/quá 3 file chuyển hướng kèm `share_error=...` và **không** lưu).
+  - Màn nhập [import-screen.tsx](file:///home/antigravity/lehoang81-hub/Noteim/components/import/import-screen.tsx) + [lib/import/shared-inbox.ts](file:///home/antigravity/lehoang81-hub/Noteim/lib/import/shared-inbox.ts): hiển thị file đã nhận với nút **"Tải lên"** (đi qua luồng nhập hiện có) và **"Bỏ"**; dọn sạch IndexedDB khi tải lên xong, khi bấm Bỏ và khi đăng xuất ([sign-out-button.tsx](file:///home/antigravity/lehoang81-hub/Noteim/components/auth/sign-out-button.tsx)). Hiện hướng dẫn **"Lưu vào Tệp"** trên iOS (`isIosDevice()`).
+- **D. Hướng dẫn lần đầu 3 bước (M10)**:
+  - Thêm cột `users.intro_completed_at` (nullable) trong [lib/db/schema.ts](file:///home/antigravity/lehoang81-hub/Noteim/lib/db/schema.ts) + migration [drizzle/0014_bright_devos.sql](file:///home/antigravity/lehoang81-hub/Noteim/drizzle/0014_bright_devos.sql) (có `GRANT` cho `noteim_app`, **CHƯA áp prod**) + mục `5o` trong `scripts/db-test.mjs`.
+  - API `GET/POST /api/data/me/intro` ([route.ts](file:///home/antigravity/lehoang81-hub/Noteim/app/api/data/me/intro/route.ts), `401`/`400`/`200`): chỉ trả `should_show = true` khi `intro_completed_at === null` **và** người dùng có `0` buổi (người dùng cũ ≥ 1 buổi không bị làm phiền).
+  - Component [first-run-guide.tsx](file:///home/antigravity/lehoang81-hub/Noteim/components/shell/first-run-guide.tsx) gắn cạnh `<TermsGate />` trong [app-shell.tsx](file:///home/antigravity/lehoang81-hub/Noteim/components/shell/app-shell.tsx): 3 bước ngắn kèm SVG nội bộ (không tải ảnh ngoài), nút **Bỏ qua** / **Tiếp theo** / **Bắt đầu**, mở lại được từ **Cài đặt > Xem lại hướng dẫn lần đầu** ([settings-screen.tsx](file:///home/antigravity/lehoang81-hub/Noteim/components/settings/settings-screen.tsx)).
+- Đủ bản dịch 3 ngôn ngữ `vi`/`en`/`ko` (**1991 khóa** khớp 100%).
+
+### 2. Quyết định khác kế hoạch
+
+- **Cập nhật bài kiểm `share_target` trong `tests/e2e/p0-03b.spec.ts`**: P0.3b trước đây kiểm `manifest.share_target === undefined`; Phase 1.8 (M9) bổ sung `share_target` theo yêu cầu nên đã cập nhật bài kiểm đó sang kiểm đúng cấu hình `POST` / `multipart/form-data` / `/share-target`.
+- **`scripts/backup-restore.mjs` dùng driver `postgres` sẵn có của repo** thay vì thêm gói `pg` (tuân thủ luật không thêm thư viện mới).
+
+### 3. Kết quả cổng kiểm thử (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| Unit tests (`chiamoney-handoff` + `calendar` + `speaker-confidence`) | **39/39 đạt** | ChiaMoney 19 + Calendar 12 + Speaker confidence 8 |
+| `pnpm lint` | **Đạt** | `eslint` 0 lỗi 0 cảnh báo; `scripts/check-rules.mjs` ("Bốn điều cấm: sạch") |
+| `pnpm typecheck` | **Đạt** | `tsc --noEmit` 0 lỗi |
+| `pnpm i18n:check` | **Đạt** | Đủ 3 ngôn ngữ `vi`/`en`/`ko`, khớp **1991 khóa** |
+| `pnpm db:test` | **Đạt** | **15/15 migration** sạch dưới `noteim_app`, **35/35 bảng** đủ quyền CRUD; mục `5n` (sao lưu mã hóa → khôi phục PGlite mới khớp **445 dòng & SHA-256 trên 34 bảng** + chặn ghi đè DB non-empty) và `5o` (`users.intro_completed_at`) đều đạt |
+| `pnpm build` | **Đạt** | Next.js 16.4.6 build sạch với `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote NEXT_PUBLIC_CHIAMONEY_URL=https://chiamoney.vercel.app` |
+| Playwright E2E (`phone` 390px + `desktop` 1280px, toàn bộ `p0-*`, `p1-*`, `smoke`) | **102 đạt / 4 bỏ qua / 0 lỗi** | `p1-08.spec.ts` (**6/6 đạt**: A1/A2 song song, cron backup + `/admin`, Web Share Target + IndexedDB + đăng xuất + iOS guide, Hướng dẫn lần đầu M10), cùng toàn bộ `p0-01`..`p0-04-fix`, `p1-00`..`p1-06` và `smoke` đều xanh |
+
+### 4. Migration (KHÔNG áp lên prod) & Biến môi trường mới
+
+- **File migration**: `drizzle/0014_bright_devos.sql` (sinh bằng `drizzle-kit generate`, bổ sung khối `DO $$ ... GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "noteim"."users" TO "noteim_app" ... END $$;`).
+- **Tóm tắt**: Thêm cột nullable `intro_completed_at timestamptz` vào `noteim.users`.
+- **Rủi ro**: Rất thấp — thêm cột nullable không khóa bảng lâu, không ảnh hưởng người dùng hiện có (người cũ đã có ≥ 1 buổi không bị hiện hướng dẫn).
+- **SQL hoàn tác (rollback)**:
+  ```sql
+  ALTER TABLE "noteim"."users" DROP COLUMN IF EXISTS "intro_completed_at";
+  ```
+- **Biến môi trường mới Hoang cần đặt trên Vercel (Production)** để bật sao lưu hằng ngày (M8):
+  - `BACKUP_ENC_KEY`: khóa 32 byte riêng (`openssl rand -hex 32`), **tuyệt đối KHÔNG dùng lại `INTEGRATION_ENC_KEY`** và phải lưu bản sao ở trình quản lý mật khẩu an toàn ngoài Vercel (mất khóa = mất toàn bộ bản sao lưu).
+  - `BACKUP_R2_BUCKET`: tên bucket Cloudflare R2 riêng dành cho sao lưu (tách khỏi `R2_BUCKET` chứa âm thanh).
+
+### 5. CHƯA kiểm
+
+- **Sao lưu hằng ngày chạy thật trên Vercel** với dữ liệu Supabase thật và bucket Cloudflare R2 thật.
+- **Khôi phục thật bằng `scripts/backup-restore.mjs`** từ R2 thật sang một project Supabase mới.
+- **Chia sẻ voice/file thật từ Zalo trên điện thoại Android** vào PWA Noteim qua Web Share Target (E2E mới giả lập `POST /share-target` multipart qua Service Worker trong Chromium).
+- **iOS không hỗ trợ Web Share Target** (hạn chế nền tảng của Safari/iOS; đã thêm dòng hướng dẫn *"Lưu vào Tệp"* trên `/import`, chưa kiểm trên iPhone thật).
+- **Áp migration `0014_bright_devos.sql`** lên Supabase production.
+
+### 6. Quyết định cần Hoang
+
+- **Tạo bucket R2 riêng và lưu khóa `BACKUP_ENC_KEY`** trước khi mời beta đông (xem hướng dẫn chi tiết trong [docs/BACKUP.md](file:///home/antigravity/lehoang81-hub/Noteim/docs/BACKUP.md)). Thiếu 2 biến này app vẫn chạy bình thường, chỉ bỏ qua bước sao lưu và ghi thông báo vào `app_errors`.
+
+### 7. Danh sách việc Hoang cần tự thử (sau khi merge, áp migration `0014` & đặt biến môi trường)
+
+1. **Sao lưu hằng ngày (M8)**: đặt `BACKUP_ENC_KEY` + `BACKUP_R2_BUCKET` trên Vercel, đợi cron ngày chạy (hoặc gọi thử `/api/cron/audio-expiry` với `CRON_SECRET`), vào `/admin` kiểm dòng **"Sao lưu gần nhất"** hiện đúng ngày, trạng thái *"hoàn tất"* và số bảng; kiểm trên Cloudflare R2 thấy thư mục `backups/YYYY-MM-DD/` gồm các file `.enc`.
+2. **Chia sẻ voice từ Zalo (M9)**:
+   - Trên **Android** đã cài PWA Noteim: mở Zalo → giữ một tin nhắn voice / file `.m4a` → Chia sẻ → chọn **Noteim** → kiểm màn `/import?shared=1` hiện tên file và nút **Tải lên** / **Bỏ**.
+   - Trên **iPhone**: mở `/import` kiểm dòng hướng dẫn *"Lưu vào Tệp"*.
+3. **Hướng dẫn lần đầu (M10)**:
+   - Đăng nhập bằng tài khoản mới hoàn toàn (0 buổi) → đồng ý Điều khoản → kiểm hộp thoại hướng dẫn 3 bước tự hiện, bấm **Bỏ qua** hoặc đi hết 3 bước → tải lại trang xác nhận không hiện lại.
+   - Vào **Cài đặt > Xem lại hướng dẫn lần đầu** → xác nhận mở lại được.
+   - Đăng nhập bằng tài khoản cũ đã có buổi → xác nhận **không** tự hiện làm phiền.
