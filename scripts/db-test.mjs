@@ -1362,6 +1362,18 @@ console.log("== 5n. P1.8 M8: Sao lưu mã hóa (R2_FAKE) -> khôi phục vào PG
   await db2.close();
 }
 
+console.log("== 5o. P1.8 M10: users.intro_completed_at ==");
+await db.query('update "noteim"."users" set intro_completed_at = now() where id = $1', [USER_A]);
+const introRow = (
+  await db.query('select intro_completed_at from "noteim"."users" where id = $1', [USER_A])
+).rows[0];
+await db.query('update "noteim"."users" set intro_completed_at = null where id = $1', [USER_A]);
+check(
+  introRow?.intro_completed_at != null,
+  "Cột noteim.users.intro_completed_at tồn tại và role noteim_app cập nhật được",
+  `Không cập nhật được intro_completed_at: ${JSON.stringify(introRow)}`,
+);
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);

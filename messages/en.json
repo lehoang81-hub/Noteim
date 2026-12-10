@@ -1474,6 +1474,7 @@
     "reportLanguageDefault": "Use app default",
     "reportLanguageHint": "Create unlimited language versions per session with Pro.",
     "helpEntry": "Recording tips and FAQ",
+    "firstRunGuideEntry": "Replay first-time guide",
     "planWarn80": "You have used {percent}% of your monthly minutes. Your quota resets on {date}.",
     "planWarn100": "You have reached your monthly minute limit. You can still record to save audio, but AI processing will wait until {date}.",
     "planLoadError": "Could not load your quota details. Please try again.",
@@ -2182,5 +2183,17 @@
     "errPrivateIpBlocked": "IP literals and private network addresses are not allowed.",
     "errCredentialsForbidden": "The address must not include a username or password.",
     "errLimitReached": "You have reached the maximum of 5 integrations."
+  },
+  "firstRunGuide": {
+    "stepCounter": "Step {current}/{total}",
+    "skip": "Skip",
+    "next": "Next",
+    "done": "Get started",
+    "step1Title": "Record or import a file",
+    "step1Body": "Tap Record when your conversation starts, or import an existing audio file from your device.",
+    "step2Title": "Wait for transcript and summary",
+    "step2Body": "Noteim separates speakers, transcribes the audio, and summarizes it using your chosen template.",
+    "step3Title": "Extract actions, share, and send",
+    "step3Body": "Open the Outputs tab to extract tasks, add to calendar, share a link, or send to other apps."
   }
 }

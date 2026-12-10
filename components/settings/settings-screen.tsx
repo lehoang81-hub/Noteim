@@ -21,6 +21,7 @@ import { TeamSection } from "./team-section";
 import { useTeamWorkspace } from "@/components/team/use-team";
 import { AccountEntry } from "@/components/auth/account-entry";
 import { FeedbackSheet } from "@/components/shell/feedback-sheet";
+import { dispatchOpenFirstRunGuide } from "@/components/shell/first-run-guide";
 import { cn } from "@/lib/cn";
 import { useIsRemoteSession } from "@/lib/data";
 
@@ -164,6 +165,16 @@ function SectionMenu({ active }: { active: SectionId | null }) {
         <CircleHelp aria-hidden={true} className="size-5 shrink-0" strokeWidth={1.75} />
         {t("helpEntry")}
       </Link>
+      {/* Xem lại hướng dẫn 3 bước lần đầu (P1 Phase 1.8 M10) */}
+      <button
+        type="button"
+        data-testid="settings-reopen-guide"
+        onClick={() => dispatchOpenFirstRunGuide()}
+        className="flex min-h-12 items-center gap-3 rounded-control px-3 text-left text-body text-ink-2 transition-colors ease-noteim duration-(--t-quick) hover:bg-surface-2 hover:text-ink"
+      >
+        <CircleHelp aria-hidden={true} className="size-5 shrink-0 text-sen" strokeWidth={1.75} />
+        {t("firstRunGuideEntry")}
+      </button>
       {/* Gửi góp ý trong ứng dụng (P0 Phase 0.4) */}
       <button
         type="button"
