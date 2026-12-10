@@ -1975,7 +1975,13 @@
     "failedDetail": "This generation failed. Tap Retry to run again from the current transcript.",
     "quotaExceeded": "You have reached the output generation limit for this session on your current plan.",
     "emptyTranscript": "This session does not have a transcript yet.",
-    "sampleUnavailable": "Structured outputs are only available for your own recorded sessions."
+    "sampleUnavailable": "Structured outputs are only available for your own recorded sessions.",
+    "addToCalendar": "Add to calendar",
+    "downloadIcs": "Download calendar file (.ics)",
+    "openGoogleCalendar": "Open Google Calendar",
+    "googleCalendarPrivacyNote": "Task details will be sent to Google when opened",
+    "calendarIcsDownloaded": "Downloaded calendar file (.ics)",
+    "calendarExportError": "Could not create calendar file right now"
   },
   "intents": {
     "heading": "Transferable items",

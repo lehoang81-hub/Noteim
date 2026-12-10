@@ -1975,7 +1975,13 @@
     "failedDetail": "이번 생성이 실패했습니다. 다시 시도를 눌러 현재 녹취록으로 재시도하세요.",
     "quotaExceeded": "현재 플랜에서 이 세션의 결과물 생성 한도에 도달했습니다.",
     "emptyTranscript": "결과물을 생성할 녹취록이 아직 없습니다.",
-    "sampleUnavailable": "구조화된 결과물은 직접 녹음한 세션에서만 사용할 수 있습니다."
+    "sampleUnavailable": "구조화된 결과물은 직접 녹음한 세션에서만 사용할 수 있습니다.",
+    "addToCalendar": "캘린더에 추가",
+    "downloadIcs": "캘린더 파일 다운로드 (.ics)",
+    "openGoogleCalendar": "Google Calendar 열기",
+    "googleCalendarPrivacyNote": "열면 할 일 내용이 Google로 전송됩니다",
+    "calendarIcsDownloaded": "캘린더 파일(.ics)을 다운로드했습니다",
+    "calendarExportError": "지금은 캘린더 파일을 만들 수 없습니다"
   },
   "intents": {
     "heading": "전달할 항목",

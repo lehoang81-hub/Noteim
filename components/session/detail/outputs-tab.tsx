@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Copy, ListChecks, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarPlus, Check, Copy, Download, ExternalLink, ListChecks, RefreshCw, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -9,8 +9,22 @@ import { Banner, SkeletonParagraph } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { data, DataError, useData, type SessionDetail } from "@/lib/data";
 import { shortDate } from "@/lib/format";
+import {
+  buildGoogleCalendarUrl,
+  buildIcs,
+  isActionItemDueDateConfirmed,
+} from "@/lib/outputs/calendar";
 import type { ActionItemsOutputData, OutputKind, SessionOutputRecord } from "@/lib/outputs/types";
 import { IntentsSection } from "./intents-section";
+
+function recordCalendarExport(sessionId: string, method: "ics" | "google", count = 1) {
+  void fetch(`/api/data/sessions/${encodeURIComponent(sessionId)}/outputs/calendar-export`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ method, count }),
+  }).catch(() => undefined);
+}
 
 function formatActionItemsAsText(
   items: ActionItemsOutputData["items"],
@@ -314,6 +328,15 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                             </span>
                           ) : null}
                         </div>
+
+                        {isActionItemDueDateConfirmed(item) ? (
+                          <CalendarActionRow
+                            sessionId={detail.id}
+                            task={item.task}
+                            owner={item.owner}
+                            dueDate={item.due_date}
+                          />
+                        ) : null}
                       </li>
                     ))}
                   </ul>
@@ -325,6 +348,89 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
       )}
 
       <IntentsSection detail={detail} />
+    </div>
+  );
+}
+
+function CalendarActionRow({
+  sessionId,
+  task,
+  owner,
+  dueDate,
+}: {
+  sessionId: string;
+  task: string;
+  owner: string | null;
+  dueDate: string;
+}) {
+  const t = useTranslations("outputs");
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+
+  const googleUrl = buildGoogleCalendarUrl({ task, owner, due_date: dueDate });
+
+  function handleDownloadIcs() {
+    try {
+      const icsContent = buildIcs({ task, owner, due_date: dueDate });
+      const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `noteim-${dueDate}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      recordCalendarExport(sessionId, "ics", 1);
+      toast.show({ tone: "success", message: t("calendarIcsDownloaded") });
+    } catch {
+      toast.show({ tone: "error", message: t("calendarExportError") });
+    }
+  }
+
+  return (
+    <div className="mt-2.5" data-testid="calendar-action-row">
+      <Button
+        variant="ghost"
+        data-testid="calendar-add-toggle"
+        onClick={() => setOpen((v) => !v)}
+        className="h-9 px-2.5 text-caption"
+      >
+        <CalendarPlus aria-hidden={true} className="size-4 text-sen" strokeWidth={1.75} />
+        {t("addToCalendar")}
+      </Button>
+
+      {open ? (
+        <div
+          data-testid="calendar-options-panel"
+          className="mt-2 space-y-2 rounded-control border border-line bg-surface-2 p-3"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              data-testid="calendar-download-ics"
+              onClick={handleDownloadIcs}
+            >
+              <Download aria-hidden={true} className="size-4" strokeWidth={1.75} />
+              {t("downloadIcs")}
+            </Button>
+            <a
+              href={googleUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="calendar-open-google"
+              onClick={() => recordCalendarExport(sessionId, "google", 1)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-small font-medium text-ink hover:bg-bg"
+            >
+              <ExternalLink aria-hidden={true} className="size-4 text-sen" strokeWidth={1.75} />
+              {t("openGoogleCalendar")}
+            </a>
+          </div>
+          <p className="text-caption text-ink-3" data-testid="calendar-google-note">
+            {t("googleCalendarPrivacyNote")}
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }

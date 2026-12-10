@@ -1975,7 +1975,13 @@
     "failedDetail": "Lần tạo này bị lỗi. Bấm Thử lại để tạo lại từ bản chữ hiện tại.",
     "quotaExceeded": "Bạn đã dùng hết số lượt tạo đầu ra cho buổi này theo gói hiện tại.",
     "emptyTranscript": "Buổi ghi âm chưa có bản chữ để tạo đầu ra.",
-    "sampleUnavailable": "Đầu ra có cấu trúc chỉ hỗ trợ cho các buổi ghi âm của chính bạn."
+    "sampleUnavailable": "Đầu ra có cấu trúc chỉ hỗ trợ cho các buổi ghi âm của chính bạn.",
+    "addToCalendar": "Thêm vào lịch",
+    "downloadIcs": "Tải file lịch (.ics)",
+    "openGoogleCalendar": "Mở Google Calendar",
+    "googleCalendarPrivacyNote": "Nội dung việc sẽ được gửi tới Google khi mở",
+    "calendarIcsDownloaded": "Đã tải file lịch (.ics)",
+    "calendarExportError": "Không tạo được file lịch lúc này"
   },
   "intents": {
     "heading": "Việc cần chuyển đi",
