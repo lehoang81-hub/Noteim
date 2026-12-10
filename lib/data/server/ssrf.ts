@@ -76,6 +76,11 @@ export function isBlockedIp(rawIp: string): boolean {
   const mapped = extractMappedIpv4(ip);
   if (mapped) return isBlockedIpv4(mapped);
 
+  // IPv6 công khai không bao giờ bắt đầu bằng "::" (dạng IPv4-compatible cũ như ::7f00:1 → chặn).
+  if (ip.startsWith("::")) return true;
+  // NAT64 (64:ff9b::/96 và 64:ff9b:1::/48) có thể dịch sang IPv4 nội bộ → chặn.
+  if (ip.startsWith("64:ff9b:")) return true;
+
   // Mở rộng nhóm đầu tiên của IPv6 để kiểm fc00::/7, fe80::/10, ff00::/8
   const firstGroup = ip.split(":")[0] || "0";
   const firstWord = Number.parseInt(firstGroup, 16);

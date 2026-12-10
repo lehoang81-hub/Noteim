@@ -36,6 +36,7 @@ import {
 } from "./integrations";
 import { hitRateLimit } from "./rate-limit";
 import { getOwnedSessionRow } from "./sessions";
+import { PinnedRequestError, pinnedHttpsPost } from "./pinned-https";
 import { isLocalWebhookTestAllowed, validateWebhookUrl } from "./ssrf";
 
 export const MAX_WEBHOOK_ATTEMPTS = 5;
@@ -93,38 +94,53 @@ export async function deliverSignedWebhook(opts: {
   const timestampSec = Math.floor(Date.now() / 1000);
   const signature = signWebhookPayload(opts.secret, timestampSec, opts.rawBody);
 
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Noteim-Timestamp": String(timestampSec),
+    "X-Noteim-Signature": signature,
+    "X-Noteim-Delivery-Id": opts.deliveryId,
+  };
+
+  let status: number;
   try {
-    const res = await fetch(ssrf.url.toString(), {
-      method: "POST",
-      redirect: "manual",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Noteim-Timestamp": String(timestampSec),
-        "X-Noteim-Signature": signature,
-        "X-Noteim-Delivery-Id": opts.deliveryId,
-      },
-      body: opts.rawBody,
-      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
-    });
-
-    await drainResponseBounded(res);
-
-    if (res.status >= 300 && res.status < 400) {
-      return { ok: false, statusCode: res.status, errorCode: "webhook_redirect_blocked" };
+    if (ssrf.isLocalTestTarget) {
+      // Chỉ khi khóa kép kiểm thử (WEBHOOK_ALLOW_LOCAL_FOR_TESTS=1 + AUTH_FAKE=1, ngoài production).
+      const res = await fetch(ssrf.url.toString(), {
+        method: "POST",
+        redirect: "manual",
+        headers,
+        body: opts.rawBody,
+        signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+      });
+      await drainResponseBounded(res);
+      status = res.status;
+    } else {
+      // Đường thật: kết nối bằng IP đã kiểm ngay trong socket (không phân giải DNS lần hai).
+      ({ status } = await pinnedHttpsPost({
+        url: ssrf.url,
+        headers,
+        body: opts.rawBody,
+        timeoutMs: WEBHOOK_TIMEOUT_MS,
+        maxBytes: MAX_RESPONSE_BYTES,
+      }));
     }
-    if (res.status >= 200 && res.status < 300) {
-      return { ok: true, statusCode: res.status, errorCode: null };
-    }
-    return { ok: false, statusCode: res.status, errorCode: "webhook_http_error" };
   } catch (err) {
+    if (err instanceof PinnedRequestError && err.kind === "ssrf_blocked") {
+      return { ok: false, statusCode: null, errorCode: "webhook_ssrf_blocked" };
+    }
     const isTimeout =
-      err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-    return {
-      ok: false,
-      statusCode: null,
-      errorCode: isTimeout ? "webhook_timeout" : "webhook_network_error",
-    };
+      (err instanceof PinnedRequestError && err.kind === "timeout") ||
+      (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError"));
+    return { ok: false, statusCode: null, errorCode: isTimeout ? "webhook_timeout" : "webhook_network_error" };
   }
+
+  if (status >= 300 && status < 400) {
+    return { ok: false, statusCode: status, errorCode: "webhook_redirect_blocked" };
+  }
+  if (status >= 200 && status < 300) {
+    return { ok: true, statusCode: status, errorCode: null };
+  }
+  return { ok: false, statusCode: status, errorCode: "webhook_http_error" };
 }
 
 export function buildIntentWebhookPayload(opts: {
