@@ -9,10 +9,11 @@ import { countPendingUploads } from "@/lib/audio/upload-manager";
 import { getFlags } from "@/lib/debug/flags";
 import { clearAllPendingGeo } from "@/lib/geo/capture";
 import { clearSharedInbox } from "@/lib/import/shared-inbox";
+import { cleanupPushOnSignOut } from "@/lib/push/client";
 
 /*
- * Nút Đăng xuất kèm cảnh báo nếu còn bản ghi chưa gửi lên máy chủ (P0 Phase 0.3b + P1.2 A2 + P1.8 M9).
- * - Khi không có bản ghi chờ tải lên: dọn sạch dấu vị trí chờ gửi + hộp thư chia sẻ IndexedDB rồi gọi onSignOut ngay.
+ * Nút Đăng xuất kèm cảnh báo nếu còn bản ghi chưa gửi lên máy chủ (P0 Phase 0.3b + P1.2 A2 + P1.8 M9 + P1.9 M5).
+ * - Khi không có bản ghi chờ tải lên: dọn sạch dấu vị trí chờ gửi + hộp thư chia sẻ IndexedDB + hủy Web Push rồi gọi onSignOut ngay.
  * - Khi còn bản ghi chưa gửi (IndexedDB hoặc hàng đợi chờ tải): mở hộp thoại
  *   cảnh báo rõ số lượng và cho phép người dùng ở lại hoặc vẫn đăng xuất.
  */
@@ -28,6 +29,11 @@ export function SignOutButton({
   const [pendingCount, setPendingCount] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
+  async function cleanupBeforeSignOut() {
+    clearAllPendingGeo();
+    await Promise.allSettled([clearSharedInbox(), cleanupPushOnSignOut()]);
+  }
+
   async function handleClick() {
     const realPending = await countPendingUploads().catch(() => 0);
     const total = Math.max(realPending, getFlags().pendingUpload ? 1 : 0);
@@ -36,8 +42,7 @@ export function SignOutButton({
       setConfirmOpen(true);
       return;
     }
-    clearAllPendingGeo();
-    await clearSharedInbox();
+    await cleanupBeforeSignOut();
     void onSignOut();
   }
 
@@ -55,8 +60,7 @@ export function SignOutButton({
         confirmLabel={t("signOutUnsentConfirm")}
         onConfirm={() => {
           setConfirmOpen(false);
-          clearAllPendingGeo();
-          void clearSharedInbox().finally(() => {
+          void cleanupBeforeSignOut().finally(() => {
             void onSignOut();
           });
         }}

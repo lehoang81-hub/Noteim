@@ -141,17 +141,17 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 35 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.6
-// thêm user_templates.
+// 36 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.9
+// thêm push_subscriptions.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 35,
-  `Schema noteim có đúng ${tableCount}/35 bảng`,
-  `Schema noteim có ${tableCount}/35 bảng`,
+  tableCount === 36,
+  `Schema noteim có đúng ${tableCount}/36 bảng`,
+  `Schema noteim có ${tableCount}/36 bảng`,
 );
 
 // Không bảng nào rơi vào public
@@ -781,7 +781,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 35/35 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 36/36 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -1510,6 +1510,57 @@ console.log("== 5p. P1.9 B4: Tìm kiếm gom inArray (khớp dữ liệu mẫu +
       bulkRes.ms < 1500,
     `Tìm kiếm 150 buổi chạy cố định ${bulkRes.queryCount} truy vấn SELECT (không N+1), thời gian ${bulkRes.ms}ms, cắt đúng trần 50/200/100 + has_more=true`,
     `Thất bại tìm kiếm 150 buổi: ${JSON.stringify({ q: bulkRes.queryCount, s: bulkRes.mSess.length, seg: bulkRes.mSegs.length, t: bulkRes.mTasks.length, more: bulkRes.hasMore, ms: bulkRes.ms })}`,
+  );
+}
+
+/* ---------- 5q. P1.9 M5: push_subscriptions (CRUD + unique endpoint + cascade xóa user) ---------- */
+console.log("== 5q. P1.9 M5: push_subscriptions (CRUD + unique endpoint + cascade) ==");
+{
+  const pushUser = "00000000-0000-4000-8000-000000000099";
+  await db.query(
+    `insert into "noteim"."users" (id, email, display_name)
+     values ($1, 'push-test@noteim.test', 'Push Test')
+     on conflict (id) do nothing`,
+    [pushUser],
+  );
+  const ep = "https://fcm.googleapis.com/fcm/send/db-test-ep-1";
+  const ins = (
+    await db.query(
+      `insert into "noteim"."push_subscriptions" (user_id, endpoint, p256dh, auth, user_agent)
+       values ($1, $2, 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQ', 'tBHItJI5svbpez7KI4CCXg', 'Playwright/1.0')
+       returning id, failure_count`,
+      [pushUser, ep],
+    )
+  ).rows[0];
+
+  let dupRejected = false;
+  try {
+    await db.query(
+      `insert into "noteim"."push_subscriptions" (user_id, endpoint, p256dh, auth)
+       values ($1, $2, 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQ', 'tBHItJI5svbpez7KI4CCXg')`,
+      [USER_A, ep],
+    );
+  } catch {
+    dupRejected = true;
+  }
+
+  await db.query(
+    `update "noteim"."push_subscriptions" set failure_count = failure_count + 1, last_success_at = now() where id = $1`,
+    [ins.id],
+  );
+  const updated = (
+    await db.query(`select failure_count from "noteim"."push_subscriptions" where id = $1`, [ins.id])
+  ).rows[0];
+
+  await db.query(`delete from "noteim"."users" where id = $1`, [pushUser]);
+  const afterCascade = (
+    await db.query(`select count(*)::int as n from "noteim"."push_subscriptions" where user_id = $1`, [pushUser])
+  ).rows[0].n;
+
+  check(
+    Boolean(ins?.id) && ins.failure_count === 0 && dupRejected && updated?.failure_count === 1 && afterCascade === 0,
+    "Role noteim_app thực hiện đủ CRUD, ràng buộc endpoint duy nhất và cascade xóa tài khoản trên noteim.push_subscriptions",
+    `Lỗi kiểm push_subscriptions: ${JSON.stringify({ ins, dupRejected, updated, afterCascade })}`,
   );
 }
 
