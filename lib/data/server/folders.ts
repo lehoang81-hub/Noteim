@@ -4,7 +4,7 @@
  * lọc theo owner_user_id của PHIÊN; buổi gắn vào thư mục phải là buổi của
  * người dùng (kiểm từng id, không tin client).
  */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import {
@@ -21,6 +21,8 @@ import type { Folder, FolderChatMessage, FolderKind, Topic } from "../types";
 
 import type { ServerContext } from "./context";
 import { ApiError } from "./context";
+import { planLimitsFor } from "./monthly-quota";
+import { hitRateLimit } from "./rate-limit";
 import { GeminiError } from "./summarize";
 import {
   answerFolderChat,
@@ -32,6 +34,9 @@ import {
   type FolderSessionBlock,
 } from "./chat-ai";
 
+const FOLDER_CHAT_DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const FOLDER_CHAT_HOUR_WINDOW_MS = 60 * 60 * 1000;
+
 type FolderRow = typeof folders.$inferSelect;
 
 function secToLabel(sec: number): string {
@@ -40,9 +45,15 @@ function secToLabel(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+/** Chỉ trả các buổi còn hoạt động (loại buổi đang ở thùng rác — P1.9 A2). */
 async function sessionIdsOf(folderId: string): Promise<string[]> {
   const db = getDb();
-  const rows = await db.select().from(folderSessions).where(eq(folderSessions.folderId, folderId)).orderBy(asc(folderSessions.addedAt));
+  const rows = await db
+    .select({ sessionId: folderSessions.sessionId })
+    .from(folderSessions)
+    .innerJoin(sessions, eq(folderSessions.sessionId, sessions.id))
+    .where(and(eq(folderSessions.folderId, folderId), isNull(sessions.deletedAt)))
+    .orderBy(asc(folderSessions.addedAt));
   return rows.map((r) => r.sessionId);
 }
 
@@ -65,7 +76,14 @@ export async function listFolders(ctx: ServerContext): Promise<Folder[]> {
   const db = getDb();
   const rows = await db.select().from(folders).where(eq(folders.ownerUserId, ctx.userId)).orderBy(asc(folders.createdAt));
   const ids = rows.map((r) => r.id);
-  const links = ids.length ? await db.select().from(folderSessions).where(inArray(folderSessions.folderId, ids)).orderBy(asc(folderSessions.addedAt)) : [];
+  const links = ids.length
+    ? await db
+        .select({ folderId: folderSessions.folderId, sessionId: folderSessions.sessionId })
+        .from(folderSessions)
+        .innerJoin(sessions, eq(folderSessions.sessionId, sessions.id))
+        .where(and(inArray(folderSessions.folderId, ids), isNull(sessions.deletedAt)))
+        .orderBy(asc(folderSessions.addedAt))
+    : [];
   return rows.map((r) => toFolder(r, links.filter((l) => l.folderId === r.id).map((l) => l.sessionId)));
 }
 
@@ -105,13 +123,13 @@ export async function createFolder(
   return toFolder(row, await sessionIdsOf(id));
 }
 
-/** Gắn buổi vào thư mục: từng buổi phải thuộc người dùng của PHIÊN. */
+/** Gắn buổi vào thư mục: từng buổi phải thuộc người dùng của PHIÊN và không ở thùng rác. */
 async function attachSessions(ctx: ServerContext, folderId: string, sessionIds: string[]): Promise<void> {
   const db = getDb();
   const owned = await db
     .select({ id: sessions.id })
     .from(sessions)
-    .where(and(eq(sessions.userId, ctx.userId), inArray(sessions.id, sessionIds)));
+    .where(and(eq(sessions.userId, ctx.userId), isNull(sessions.deletedAt), inArray(sessions.id, sessionIds)));
   const ownedIds = new Set(owned.map((o) => o.id));
   const allowed = sessionIds.filter((sid) => ownedIds.has(sid));
   if (allowed.length) {
@@ -191,16 +209,60 @@ function blockSize(b: FolderSessionBlock): number {
 export async function folderAsk(ctx: ServerContext, folderId: string, question: string): Promise<FolderChatMessage> {
   const db = getDb();
   const folder = await getFolder(ctx, folderId);
-  const me = (await db.select().from(users).where(eq(users.id, ctx.userId)).limit(1))[0];
-  if ((me?.plan ?? "free") !== "pro") throw new DataError("quota_exceeded");
+  const me = (await db.select({ plan: users.plan }).from(users).where(eq(users.id, ctx.userId)).limit(1))[0];
+  const limits = planLimitsFor(me?.plan);
+  if (limits.folderChatPerDay <= 0 || limits.folderChatPerHourPerUser <= 0) {
+    throw new ApiError(429, "quota_exceeded", "Tính năng Hỏi AI theo thư mục dành cho gói Pro.");
+  }
+
+  // P1.9 A1: đếm nguyên tử MỌI lần gọi AI (kể cả lỗi) TRƯỚC khi gọi Gemini
+  const hourlyOk = await hitRateLimit(
+    `fchat:u:${ctx.userId}`,
+    limits.folderChatPerHourPerUser,
+    FOLDER_CHAT_HOUR_WINDOW_MS,
+  );
+  if (!hourlyOk) {
+    throw new ApiError(429, "rate_limited", "Bạn đang hỏi AI theo thư mục quá nhanh, vui lòng thử lại sau.");
+  }
+  const dailyOk = await hitRateLimit(
+    `fchat:f:${ctx.userId}:${folderId}`,
+    limits.folderChatPerDay,
+    FOLDER_CHAT_DAY_WINDOW_MS,
+  );
+  if (!dailyOk) {
+    throw new ApiError(429, "quota_exceeded", "Đã hết lượt hỏi AI trong ngày cho thư mục này.");
+  }
 
   const ids = folder.session_ids.slice(0, FOLDER_MAX_SESSIONS);
-  const rows = ids.length ? await db.select().from(sessions).where(inArray(sessions.id, ids)) : [];
+  const rows = ids.length
+    ? await db
+        .select()
+        .from(sessions)
+        .where(and(inArray(sessions.id, ids), eq(sessions.userId, ctx.userId), isNull(sessions.deletedAt)))
+    : [];
+  const activeIds = rows.map((s) => s.id);
   const byId = new Map(rows.map((s) => [s.id, s]));
-  const details = ids.length
-    ? await db.select().from(sessionDetails).where(inArray(sessionDetails.sessionId, ids))
+  const details = activeIds.length
+    ? await db.select().from(sessionDetails).where(inArray(sessionDetails.sessionId, activeIds))
     : [];
   const detailById = new Map(details.map((d) => [d.sessionId, d]));
+  const allSegs = activeIds.length
+    ? await db
+        .select({
+          sessionId: transcriptSegments.sessionId,
+          startSec: transcriptSegments.startSec,
+          text: transcriptSegments.text,
+        })
+        .from(transcriptSegments)
+        .where(inArray(transcriptSegments.sessionId, activeIds))
+        .orderBy(asc(transcriptSegments.startSec))
+    : [];
+  const segsBySession = new Map<string, Array<{ startSec: number; text: string }>>();
+  for (const seg of allSegs) {
+    const list = segsBySession.get(seg.sessionId) ?? [];
+    list.push({ startSec: seg.startSec, text: seg.text });
+    segsBySession.set(seg.sessionId, list);
+  }
 
   const blocks: FolderSessionBlock[] = [];
   for (const id of ids) {
@@ -208,11 +270,7 @@ export async function folderAsk(ctx: ServerContext, folderId: string, question: 
     if (!s) continue;
     const d = detailById.get(id);
     const topics = (d?.topics as Topic[]) ?? [];
-    const segRows = await db
-      .select({ startSec: transcriptSegments.startSec, text: transcriptSegments.text })
-      .from(transcriptSegments)
-      .where(eq(transcriptSegments.sessionId, id))
-      .orderBy(transcriptSegments.startSec);
+    const segRows = segsBySession.get(id) ?? [];
     const excerpt = segRows
       .map((seg) => `[${secToLabel(seg.startSec)}] ${seg.text}`)
       .join("\n")
@@ -247,13 +305,25 @@ export async function folderAsk(ctx: ServerContext, folderId: string, question: 
       { question, locale: await readUiLocale(), folderName: folder.name, blocks },
       notFound,
     );
-    await db.insert(folderChatMessages).values({ folderId, role: "user", text: question, citations: [] }).onConflictDoNothing();
+    await db
+      .insert(folderChatMessages)
+      .values({ folderId, role: "user", text: question, citations: [] })
+      .onConflictDoNothing();
+    // P1.9 A3: onConflictDoNothing tránh 502 khi 2 request song song trả câu trả lời y hệt trong cùng ms
     const [ai] = await db
       .insert(folderChatMessages)
       .values({ folderId, role: "ai", text: answer, citations })
+      .onConflictDoNothing()
       .returning();
-    console.log(`[chat] ok ${JSON.stringify({ sessionId: folderId, kind: "folder", ms: Date.now() - started, citations: citations.length, ts: new Date().toISOString() })}`);
-    return { id: ai.id, role: "ai", text: ai.text, citations };
+    console.log(
+      `[chat] ok ${JSON.stringify({ sessionId: folderId, kind: "folder", ms: Date.now() - started, citations: citations.length, ts: new Date().toISOString() })}`,
+    );
+    return {
+      id: ai?.id ?? `fmsg-dup-${Date.now().toString(36)}`,
+      role: "ai",
+      text: ai?.text ?? answer,
+      citations,
+    };
   } catch (error) {
     const code =
       error instanceof GeminiError
@@ -262,7 +332,10 @@ export async function folderAsk(ctx: ServerContext, folderId: string, question: 
           ? error.code
           : "unknown";
     // Nhật ký chỉ có id thư mục, độ trễ, mã lỗi — không ghi câu hỏi/câu trả lời
-    console.error(`[chat] lỗi ${JSON.stringify({ sessionId: folderId, kind: "folder", ms: Date.now() - started, code, ts: new Date().toISOString() })}`);
+    console.error(
+      `[chat] lỗi ${JSON.stringify({ sessionId: folderId, kind: "folder", ms: Date.now() - started, code, ts: new Date().toISOString() })}`,
+    );
+    if (error instanceof ApiError) throw error;
     if (error instanceof DataError) throw error;
     throw new ApiError(502, "ai_unavailable", "AI không trả lời được, thử lại sau");
   }

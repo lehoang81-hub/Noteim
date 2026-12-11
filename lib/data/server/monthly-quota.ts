@@ -40,6 +40,10 @@ export type PlanLimits = {
   outputsPerSession: number | null;
   /** Số lần gọi phân tích ý định mới mỗi buổi (P1.3; cache hit không trừ lượt; null = không giới hạn). */
   intentsPerSession: number | null;
+  /** Số câu Hỏi AI mỗi thư mục trong 24 giờ (P1.9 A1; 0 = khóa tính năng). */
+  folderChatPerDay: number;
+  /** Trần Hỏi AI thư mục mỗi giờ cho mỗi người dùng (P1.9 A1; 0 = khóa tính năng). */
+  folderChatPerHourPerUser: number;
 };
 
 /** Nguồn sự thật duy nhất cho hạn mức theo gói (không hard-code rải rác). */
@@ -54,6 +58,8 @@ export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
     mindmapPerSession: 3,
     outputsPerSession: 3,
     intentsPerSession: 3,
+    folderChatPerDay: 0,
+    folderChatPerHourPerUser: 0,
   },
   pro: {
     monthlyMinutes: 1200,
@@ -65,6 +71,8 @@ export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
     mindmapPerSession: null,
     outputsPerSession: null,
     intentsPerSession: null,
+    folderChatPerDay: 30,
+    folderChatPerHourPerUser: 20,
   },
 };
 

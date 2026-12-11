@@ -321,6 +321,10 @@ export function fakeFolderChatAnswer(
     throw new GeminiError("call", 500, "fake failure theo yêu cầu kiểm thử");
   }
   if (q.includes("[khong]")) return { answer: notFound, citations: [] };
+  if (q.includes("[inspect-context]")) {
+    const ids = ctx.blocks.map((b) => b.session_id).join(",");
+    return { answer: `CONTEXT_SESSIONS:[${ids}]`, citations: [] };
+  }
   const first = ctx.blocks[0];
   const cite: FolderChatCitations = first ? [{ session_id: first.session_id, timestamp_sec: clampSec(16, first.durationSec) }] : [];
   const answer: Record<Lang, string> = {
