@@ -220,7 +220,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                         out.status === "ready"
                           ? "rounded-control bg-surface-2 px-2 py-0.5 text-caption text-ink-2"
                           : out.status === "failed"
-                            ? "rounded-control bg-surface-2 px-2 py-0.5 text-caption text-danger"
+                            ? "rounded-control bg-surface-2 px-2 py-0.5 text-caption text-tag-risk"
                             : "rounded-control bg-surface-2 px-2 py-0.5 text-caption text-ink-3"
                       }
                     >
@@ -273,7 +273,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
               </div>
 
               {out.status === "failed" ? (
-                <div className="mt-3 flex items-start gap-2 text-small text-danger">
+                <div className="mt-3 flex items-start gap-2 text-small text-tag-risk">
                   <AlertTriangle aria-hidden={true} className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
                   <p>{t("failedDetail")}</p>
                 </div>
@@ -321,7 +321,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                           {item.needs_confirmation.includes("numbers") ? (
                             <span
                               data-testid="output-needs-confirmation-numbers"
-                              className="inline-flex items-center gap-1 rounded-control bg-surface-2 px-2 py-0.5 font-medium text-danger"
+                              className="inline-flex items-center gap-1 rounded-control bg-surface-2 px-2 py-0.5 font-medium text-tag-risk"
                             >
                               <AlertTriangle aria-hidden={true} className="size-3.5" strokeWidth={1.75} />
                               {t("numbersNeedConfirmation")}

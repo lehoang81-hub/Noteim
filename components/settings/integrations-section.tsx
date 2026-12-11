@@ -356,7 +356,7 @@ export function IntegrationsSection() {
           </label>
         </div>
         {formError ? (
-          <p className="text-caption text-danger" data-testid="integration-form-error">
+          <p className="text-caption text-tag-risk" data-testid="integration-form-error">
             {formError}
           </p>
         ) : null}
@@ -462,7 +462,7 @@ export function IntegrationsSection() {
                       disabled={busyId === item.id}
                       data-testid="integration-delete-btn"
                       onClick={() => setConfirmDelete(item)}
-                      className="text-danger"
+                      className="text-tag-risk"
                     >
                       <Trash2 aria-hidden={true} className="size-4" strokeWidth={1.75} />
                       {t("delete")}
@@ -501,7 +501,7 @@ export function IntegrationsSection() {
                     </span>
                   ) : null}
                   {d.last_error_code ? (
-                    <span className="rounded-control bg-surface-2 px-2 py-0.5 text-danger">
+                    <span className="rounded-control bg-surface-2 px-2 py-0.5 text-tag-risk">
                       {d.last_error_code}
                     </span>
                   ) : null}

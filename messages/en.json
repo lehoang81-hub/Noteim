@@ -2002,7 +2002,13 @@
     "colErrors": "Errors",
     "alertDailyCost": "Daily AI cost (${value}) has reached or exceeded the alert threshold (${threshold}).",
     "alertMonthlyCost": "30-day AI cost (${value}) has reached or exceeded the alert threshold (${threshold}).",
-    "alertDailyErrors": "Errors today ({value}) have reached or exceeded the alert threshold ({threshold})."
+    "alertDailyErrors": "Errors today ({value}) have reached or exceeded the alert threshold ({threshold}).",
+    "backupErrorLine": "Backup failed at {at}: {reason}",
+    "backupErrorKind_access_denied": "the R2 key cannot write to the backup bucket",
+    "backupErrorKind_timeout": "ran out of time",
+    "backupErrorKind_not_found": "backup bucket not found",
+    "backupErrorKind_not_configured": "backup key or bucket not configured",
+    "backupErrorKind_other": "other error, check the logs"
   },
   "offline": {
     "title": "You are offline",

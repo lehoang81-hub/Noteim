@@ -306,7 +306,7 @@ export function ImportScreen() {
                 icon={Trash2}
                 data-testid="shared-inbox-discard"
                 onClick={() => void handleDiscardShared()}
-                className="text-danger"
+                className="text-tag-risk"
               >
                 {t("sharedInboxDiscard")}
               </Button>

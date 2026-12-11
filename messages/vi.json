@@ -2002,7 +2002,13 @@
     "colErrors": "Lỗi",
     "alertDailyCost": "Chi phí AI hôm nay (${value}) đã chạm hoặc vượt ngưỡng cảnh báo (${threshold}).",
     "alertMonthlyCost": "Chi phí AI 30 ngày (${value}) đã chạm hoặc vượt ngưỡng cảnh báo (${threshold}).",
-    "alertDailyErrors": "Số lỗi hôm nay ({value}) đã chạm hoặc vượt ngưỡng cảnh báo ({threshold})."
+    "alertDailyErrors": "Số lỗi hôm nay ({value}) đã chạm hoặc vượt ngưỡng cảnh báo ({threshold}).",
+    "backupErrorLine": "Sao lưu lỗi lúc {at}: {reason}",
+    "backupErrorKind_access_denied": "khóa R2 không có quyền ghi vào bucket sao lưu",
+    "backupErrorKind_timeout": "hết thời gian chạy",
+    "backupErrorKind_not_found": "không tìm thấy bucket sao lưu",
+    "backupErrorKind_not_configured": "chưa cấu hình khóa hoặc bucket sao lưu",
+    "backupErrorKind_other": "lỗi khác, xem nhật ký"
   },
   "offline": {
     "title": "Đang ngoại tuyến",

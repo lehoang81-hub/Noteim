@@ -2002,7 +2002,13 @@
     "colErrors": "오류",
     "alertDailyCost": "오늘 AI 비용(${value})이 경고 기준(${threshold})에 도달했거나 초과했습니다.",
     "alertMonthlyCost": "30일 AI 비용(${value})이 경고 기준(${threshold})에 도달했거나 초과했습니다.",
-    "alertDailyErrors": "오늘 오류 수({value})가 경고 기준({threshold})에 도달했거나 초과했습니다."
+    "alertDailyErrors": "오늘 오류 수({value})가 경고 기준({threshold})에 도달했거나 초과했습니다.",
+    "backupErrorLine": "{at}에 백업 실패: {reason}",
+    "backupErrorKind_access_denied": "R2 키에 백업 버킷 쓰기 권한이 없습니다",
+    "backupErrorKind_timeout": "실행 시간이 초과되었습니다",
+    "backupErrorKind_not_found": "백업 버킷을 찾을 수 없습니다",
+    "backupErrorKind_not_configured": "백업 키 또는 버킷이 설정되지 않았습니다",
+    "backupErrorKind_other": "기타 오류, 로그를 확인하세요"
   },
   "offline": {
     "title": "오프라인 상태입니다",

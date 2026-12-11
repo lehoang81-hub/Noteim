@@ -302,7 +302,7 @@ export function NotificationsSection() {
         ) : null}
 
         {permissionDenied ? (
-          <p className="mt-3 text-caption text-danger" data-testid="push-denied-hint">
+          <p className="mt-3 text-caption text-tag-risk" data-testid="push-denied-hint">
             {t("permissionDenied")}
           </p>
         ) : null}

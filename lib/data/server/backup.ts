@@ -31,7 +31,7 @@ import {
   type BackupManifestTable,
 } from "@/lib/backup/crypto";
 import { getDb } from "@/lib/db";
-import { auditLog } from "@/lib/db/schema";
+import { appErrors, auditLog } from "@/lib/db/schema";
 
 import { recordAuditLog } from "./audit";
 import { recordAppError } from "./beta";
@@ -75,6 +75,20 @@ export function getFakeBackupStore(): Map<string, Buffer> {
   return fakeBackupMemory;
 }
 
+export { classifyBackupError, type BackupFailureKind } from "@/lib/backup/classify";
+import { type BackupFailureKind } from "@/lib/backup/classify";
+
+/** Chỉ cho test: giả lập R2 từ chối khi ghi. Khóa kép: R2_FAKE + AUTH_FAKE + không phải production. */
+function fakeBackupFailure(): Error | null {
+  const mode = process.env.BACKUP_FAKE_FAIL?.trim();
+  if (!mode || process.env.R2_FAKE !== "1" || process.env.AUTH_FAKE !== "1" || process.env.VERCEL_ENV === "production") {
+    return null;
+  }
+  const err = new Error(mode === "access_denied" ? "Access Denied" : "Simulated backup failure");
+  err.name = mode === "access_denied" ? "AccessDenied" : "Error";
+  return err;
+}
+
 function resolveBackupStorage(): { storage: BackupStorage; mode: "fake" | "real" } | null {
   if (process.env.R2_FAKE === "1" && process.env.VERCEL_ENV !== "production") {
     const fakeDir = process.env.BACKUP_FAKE_DIR?.trim();
@@ -83,6 +97,8 @@ function resolveBackupStorage(): { storage: BackupStorage; mode: "fake" | "real"
         mode: "fake",
         storage: {
           async put(key, body) {
+            const injected = fakeBackupFailure();
+            if (injected) throw injected;
             const full = path.join(fakeDir, key);
             await fs.mkdir(path.dirname(full), { recursive: true });
             await fs.writeFile(full, body);
@@ -448,4 +464,32 @@ export async function getLatestBackupStatus(): Promise<LatestBackupStatus | null
     total_rows: typeof meta.total_rows === "number" ? meta.total_rows : 0,
     at: row.at.toISOString(),
   };
+}
+
+export type LatestBackupFailure = {
+  code: "backup_failed" | "backup_not_configured";
+  kind: BackupFailureKind | "not_configured";
+  at: string;
+};
+
+/** Lỗi sao lưu gần nhất (app_errors). /admin hiện cảnh báo đỏ khi lỗi mới hơn lần sao lưu thành công. */
+export async function getLatestBackupFailure(): Promise<LatestBackupFailure | null> {
+  const db = getDb();
+  const rows = await db
+    .select({ code: appErrors.code, meta: appErrors.meta, createdAt: appErrors.createdAt })
+    .from(appErrors)
+    .where(inArray(appErrors.code, ["backup_failed", "backup_not_configured"]))
+    .orderBy(desc(appErrors.createdAt))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  const meta = (row.meta ?? {}) as Record<string, unknown>;
+  const kinds = ["access_denied", "timeout", "not_found", "other"] as const;
+  const kind =
+    row.code === "backup_not_configured"
+      ? ("not_configured" as const)
+      : (kinds as readonly string[]).includes(String(meta.kind))
+        ? (meta.kind as BackupFailureKind)
+        : ("other" as const);
+  return { code: row.code as LatestBackupFailure["code"], kind, at: row.createdAt.toISOString() };
 }

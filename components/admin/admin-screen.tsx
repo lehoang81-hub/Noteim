@@ -69,6 +69,11 @@ type MetricsPayload = {
   month_total_usd: number;
   alerts: AdminAlert[];
   days: DailyMetricRow[];
+  latest_backup_error?: {
+    code: string;
+    kind: "access_denied" | "timeout" | "not_found" | "other" | "not_configured";
+    at: string;
+  } | null;
   latest_backup?: {
     date: string;
     status: "completed" | "partial";
@@ -245,6 +250,18 @@ export function AdminScreen() {
             })
           : t("latestBackupEmpty")}
       </p>
+      {metrics?.latest_backup_error ? (
+        <p
+          data-testid="admin-backup-error"
+          role="alert"
+          className="mt-2 rounded-control border border-tag-risk bg-tag-risk-bg px-3.5 py-2 text-small font-medium text-tag-risk"
+        >
+          {t("backupErrorLine", {
+            at: new Date(metrics.latest_backup_error.at).toLocaleString(),
+            reason: t(`backupErrorKind_${metrics.latest_backup_error.kind}`),
+          })}
+        </p>
+      ) : null}
 
       {metrics && metrics.alerts.length > 0 ? (
         <div data-testid="admin-alerts" className="mt-4 flex flex-col gap-2">
