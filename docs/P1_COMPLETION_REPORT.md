@@ -815,3 +815,87 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
 
 - Khi tải `.docx` bản biên bản trên trình duyệt di động có đường truyền chậm, nút tải đang dùng `fetch` + `Blob` (để hiển thị đúng thông báo lỗi `429`/`413` thay vì trang JSON thô); cần thử thực tế trên iOS Safari xem tên file UTF-8 có dấu có giữ đúng không.
 - Nếu cuộc họp có rất nhiều mục công việc (15–20 dòng) khiến khối chữ ký bị tách sang trang sau một mình, có thể tinh chỉnh thêm `cantSplit` / `keepNext` sau khi Hoang mở thử bằng Word thật.
+
+---
+
+## Phase 1.11 — Hiểu tiền và ngày kiểu Việt (PR #118, nhánh `p1-11-tien-ngay-viet-nam`)
+
+### 1. Làm được gì
+
+- **Phần A — Bộ giải mã tiền tiếng Việt thuần (`lib/vi/money.ts`)**:
+  - Xây dựng bảng đơn vị data-driven (`VI_MONEY_UNITS`): `nghìn/ngàn/k` (1.000), `chục` (10.000), `trăm` (100.000), `lít` (100.000 — **chỉ nhận khi có ngữ cảnh tiền hoặc cụm ngắn độc lập, KHÔNG nhận `"hai lít nước"`, `"3 lít xăng"`, `"một lít dầu"`, `"2 lít sữa"`**), `triệu/tr/củ` (1.000.000), `tỷ/tỉ` (1.000.000.000).
+  - Xử lý số viết bằng chữ tiếng Việt (có và không dấu, `mốt`, `tư`, `lăm`, `linh/lẻ`, `rưỡi` = +0,5 đơn vị đứng trước), dạng viết tắt (`25k`, `1tr2`, `1,5tr`, `1.500.000đ`, `1,500,000`), và cụm mơ hồ (`"một cọc"`, `"vài củ"`, `"khoảng hai ba triệu"`, `"hai ba trăm"`, `"gần chục triệu"`, số trơn không đơn vị) trả `{ amount_vnd: null, ambiguous: true }`.
+  - Giới hạn an toàn: chuỗi đầu vào tối đa 200 ký tự, trần số tiền `1.000.000.000.000` đ (1.000 tỷ), không bao giờ ném lỗi.
+  - Tích hợp vào `lib/data/server/intents-ai.ts` thay thế hàm `extractMentionedAmountsVnd` cũ, hỗ trợ trường `amount_text` trong validator, và giữ nguyên thứ tự xuất hiện theo vị trí trong bản chữ. Giữ nguyên `stripMoneyLikeTokens` và toàn bộ 18 bài test `chiamoney-handoff.test.mjs`.
+- **Phần B — Bộ giải mã ngày tương đối & âm lịch UTC+7 (`lib/vi/lunar.ts`, `lib/vi/date.ts`)**:
+  - Tự cài đặt thuật toán chuyển đổi Âm lịch – Dương lịch Việt Nam múi giờ **UTC+7** (theo công thức thiên văn Meeus / Hồ Ngọc Đức, không thêm thư viện ngoài): `solarToLunarVN`, `lunarToSolarVN`, `getTetSolarDateVN`, `getTetEveSolarDateVN`.
+  - `toVnDateParts` luôn quy đổi mốc tham chiếu về **ngày Việt Nam (UTC+7)** — đã kiểm mốc 00:30 sáng giờ VN (= 17:30 UTC hôm trước) tính đúng là ngày mới ở Việt Nam.
+  - `resolveVietnameseDate(phrase, referenceDateVN)`:
+    - Ngày tuyệt đối đủ ngày/tháng (`15/12/2026`, `15/12`) → `needsConfirmation: false`.
+    - `"mùng 5"` / `"mồng năm"` không kèm tháng → lấy lần gần nhất sắp tới, gắn `needsConfirmation: true`.
+    - Ngày tương đối (`hôm nay`, `ngày mai`, `ngày kia`, `thứ Hai..Chủ nhật` + `tuần này/tuần sau/tuần tới`, `đầu tháng sau`, `cuối tháng` kể cả tháng 2 nhuận 2028) & Âm lịch (`15 âm`, `rằm`, `mùng 1 âm`, `rằm tháng Giêng`, `30 Tết`, `mùng 1 Tết`, `Trung thu`, `ngày D tháng M [nhuận] âm`) → trả ngày dương lịch đúng + `needsConfirmation: true`.
+    - Cụm mơ hồ (`"tuần sau"` không thứ, `"cuối tuần"`, `"trước Tết"`, `"sau Tết"`) và ngày không tồn tại (`31/04`, `30/02`, `29/02/2026`) → `{ date: null, ambiguous: true, needsConfirmation: true }`.
+- **Tích hợp Đầu ra (`action_items`), Lịch (`.ics` / Google Calendar) & Biên bản họp**:
+  - `lib/outputs/types.ts`: thêm trường tùy chọn `due_text` (≤ 80 ký tự) vào `ActionItemOutputEntrySchema` — tương thích ngược 100% với bản ghi cũ trong `jsonb`, **không cần migration DB**.
+  - `lib/data/server/outputs-ai.ts` & `lib/data/server/outputs.ts`: AI chỉ trích nguyên văn cụm hạn ngày vào `due_text`; code xác định gọi `resolveVietnameseDate(due_text, sessionRow.createdAt)` theo ngày VN của buổi ghi âm.
+  - Thêm API `PATCH /api/data/sessions/[id]/outputs/[outputId]` (`{ item_index, confirm_due_date: true }`, kiểm 401/403/404/400, ghi `audit_log` `"output_due_date_confirmed"` không lưu nội dung).
+  - Giao diện `components/session/detail/outputs-tab.tsx` (đủ `vi`/`en`/`ko`): khi `due_date` còn trong `needs_confirmation`, hiện chip `"<cụm gốc> → DD/MM/YYYY"` kèm nút **"Xác nhận ngày"**; nút xuất lịch (`.ics` / Google Calendar) bị **ẩn hoàn toàn** cho tới khi người dùng bấm xác nhận.
+  - Biên bản họp (`lib/export/docx/minutes.ts`): giữ nguyên in cột hạn (`viec_can_lam[].han`) đúng nguyên văn cụm người nói nếu chưa xác nhận, không tự đổi sang ngày dương.
+
+### 2. Bảng đối chiếu 16 mốc âm lịch 2025–2027 (nguồn độc lập & lưu ý sai khác)
+
+Thuật toán `lib/vi/lunar.ts` (Meeus / Hồ Ngọc Đức, **múi giờ Việt Nam UTC+7**) đã được đối chiếu vòng ngược (`lunarToSolarVN` ↔ `solarToLunarVN`) và kiểm chéo với lịch âm tích hợp ICU của Node.js (`Intl.DateTimeFormat("en-US-u-ca-chinese", { timeZone: "Asia/Ho_Chi_Minh" })`):
+
+| # | Mốc âm lịch | Ngày âm | Kết quả `lib/vi/lunar.ts` (VN UTC+7) | Đối chiếu ICU `u-ca-chinese` | Ghi chú |
+|---|---|---|---|---|---|
+| 1 | Tết Nguyên đán 2025 | 01/01/2025 | **29/01/2025** | 1/1/2025 | Khớp 100% |
+| 2 | Rằm tháng Giêng 2025 | 15/01/2025 | **12/02/2025** | 1/15/2025 | Khớp 100% |
+| 3 | Mùng 1 tháng 6 thường 2025 | 01/06/2025 | **25/06/2025** | 6/1/2025 | Khớp 100% |
+| 4 | Mùng 1 tháng 6 nhuận 2025 | 01/06N/2025 | **25/07/2025** | 6bis/1/2025 | Khớp 100% (tháng nhuận) |
+| 5 | Trung thu 2025 | 15/08/2025 | **06/10/2025** | 8/15/2025 | Khớp 100% |
+| 6 | Tất niên 2025 (29 Tết) | 29/12/2025 | **16/02/2026** | 12/29/2025 | Khớp 100% (năm thiếu) |
+| 7 | Tết Nguyên đán 2026 | 01/01/2026 | **17/02/2026** | 1/1/2026 | Khớp 100% |
+| 8 | Rằm tháng Giêng 2026 | 15/01/2026 | **03/03/2026** | 1/15/2026 | Khớp 100% |
+| 9 | Giỗ Tổ Hùng Vương 2026 | 10/03/2026 | **26/04/2026** | 3/10/2026 | Khớp 100% |
+| 10 | Tết Đoan Ngọ 2026 | 05/05/2026 | **19/06/2026** | 5/5/2026 | Khớp 100% |
+| 11 | Lễ Vu Lan 2026 | 15/07/2026 | **27/08/2026** | 7/15/2026 | Khớp 100% |
+| 12 | Trung thu 2026 | 15/08/2026 | **25/09/2026** | 8/15/2026 | Khớp 100% |
+| 13 | Ông Công ông Táo 2026 | 23/12/2026 | **30/01/2027** | 12/23/2026 | Khớp 100% |
+| 14 | Tất niên 2026 (29 Tết) | 29/12/2026 | **05/02/2027** | 12/29/2026 | Khớp 100% (năm thiếu, không có 30 Tết) |
+| 15 | Tết Nguyên đán 2027 | 01/01/2027 | **06/02/2027** | 12/30/2026 (*) | Khớp mốc lịch VN trong đề bài |
+| 16 | Rằm tháng Giêng 2027 | 15/01/2027 | **20/02/2027** | 1/14/2027 (*) | Khớp 14 ngày sau Tết 06/02/2027 |
+
+- **Lưu ý sai khác 1 (ví dụ trong đề bài dòng 75)**: Đề bài ở mục B có viết ví dụ minh họa `"rằm tháng Giêng → 05/02/2027"`, trong khi ở mục 4 nêu mốc chuẩn `"Tết Nguyên đán 2027 = 06/02/2027"`. Thực tế theo lịch âm Việt Nam UTC+7, ngày **05/02/2027 là 29 Tết (Tất niên năm Bính Ngọ)**, còn **Rằm tháng Giêng 2027 (15/01 âm) là ngày 20/02/2027** (sau Mùng 1 Tết `06/02/2027` đúng 14 ngày). Code giữ đúng kết quả thiên văn `20/02/2027` và ghi rõ sai khác này thay vì sửa im lặng.
+- **Lưu ý sai khác 2 (`*` trên bảng ICU)**: Điểm Sóc tháng Giêng năm Đinh Mùi 2027 rơi vào khoảng **22:56 ngày 06/02/2027 giờ Việt Nam (UTC+7)** (= 23:56 UTC+8). Do lệch xấp xỉ ở sát ranh giới nửa đêm của lịch Trung Quốc (`u-ca-chinese` tính theo UTC+8), ICU trong Node.js xếp sang `07/02/2027`, còn lịch Việt Nam UTC+7 (`lib/vi/lunar.ts`) tính chính xác là **06/02/2027**.
+
+### 3. Kết quả cổng (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| Unit tests (`node --test --experimental-strip-types tests/unit/*.test.mjs`) | **69/69 đạt** | Gồm `vi-money.test.mjs` (**79 ca tiền + trích thoại + 1.000 chuỗi thuộc tính**), `vi-date-lunar.test.mjs` (**47 ca ngày + 16 mốc âm lịch + 10 cụm âm lịch + 1.000 chuỗi thuộc tính**), `chiamoney-handoff.test.mjs` (18/18), `calendar.test.mjs` (15/15), `docx-minutes.test.mjs` (7/7) |
+| `pnpm lint` (ESLint + `check-rules.mjs`) | **Đạt (0 lỗi)** | `Bốn điều cấm: sạch` |
+| `pnpm typecheck` (`tsc --noEmit`) | **Đạt (0 lỗi)** | Đã bật `allowImportingTsExtensions: true` để chạy test đơn vị trực tiếp trên Node 22 |
+| `pnpm i18n:check` | **Đạt** | `vi/en/ko` cùng **2060 khóa** (thêm 4 khóa xác nhận ngày) |
+| `pnpm db:test` | **Đạt** | 16/16 migration, 36/36 bảng quyền `noteim_app`, toàn bộ 17 mục kiểm tra DB |
+| `pnpm build` | **Đạt** | `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote NEXT_PUBLIC_CHIAMONEY_URL=https://chiamoney.vercel.app` |
+| Playwright E2E (`p1-11`, `p1-02`, `p1-05`, `p1-06`, `p1-10`, `smoke`, `phone` + `desktop`) | **28/28 đạt** | 2 bỏ qua (vuốt/nhấn giữ chỉ trên phone); gồm `p1-11.spec.ts` **2/2 đạt** (phone 8,4s, desktop 6,9s), `p1-10.spec.ts` **4/4 đạt**, `p1-02/05/06/smoke` **22/22 đạt** |
+
+### 4. Quyết định khác kế hoạch / lưu ý kỹ thuật
+
+- **Không thêm migration DB và không thêm biến môi trường mới**: trường `due_text` lưu tùy chọn trong cột `jsonb` của `noteim.session_outputs`, tương thích ngược 100% với bản ghi cũ.
+- **Không sửa repo ChiaMoney**: toàn bộ quy đổi tiền Việt diễn ra ở phía Noteim trước khi xuất dòng sang ChiaMoney (`formatChiaMoneyLine`).
+- **Sắp xếp kết quả `extractMentionedAmountsVnd` theo vị trí xuất hiện trong bản chữ**: tránh trường hợp một con số ở đoạn cuối (ví dụ `"4,2 tỷ"`) đứng trước khoản chi ở đoạn đầu (`"hai củ rưỡi"`).
+
+### 5. CHƯA kiểm
+
+- Chất lượng nhận dạng tiếng lóng tiền và cụm ngày nói tự nhiên của **Soniox thật** và **Gemini thật** trên giọng nói thực tế 3 miền Bắc – Trung – Nam.
+- Trải nghiệm bấm chip **"Xác nhận ngày"** và tải file `.ics` mở trực tiếp vào ứng dụng Lịch trên **iPhone (Safari)** và **Android (Chrome)** thật.
+- Độ chính xác thiên văn của lịch âm Việt Nam ở các mốc xa trong tương lai (từ năm 2030 trở đi).
+
+### 6. Việc Hoàng tự thử trên điện thoại
+
+1. Ghi âm hoặc nhập một câu có tiếng lóng tiền và ngày tương đối, ví dụ: *"Anh Minh trả hai củ rưỡi tiền phòng, nhắc gửi báo cáo thứ Sáu tuần sau"* hoặc *"Đóng quỹ lớp ba lít trước rằm tháng Giêng"*.
+2. Mở tab **Đầu ra** → bấm **Tìm việc cần chuyển đi**: kiểm tra thẻ chi tiêu nhận đúng `2.500.000` (hoặc `300.000`), xác nhận và bấm **Gửi sang ChiaMoney** xem dòng gửi đi có đúng số tiền không.
+3. Thử một câu mơ hồ (*"chi vài củ"*, *"mua hai lít nước"*): kiểm tra Noteim **không** tự bịa số tiền.
+4. Bấm **Tạo danh sách việc cần làm**: kiểm tra hạn ngày hiện chip `<cụm gốc> → DD/MM/YYYY` kèm nút **Xác nhận ngày**, và nút **Thêm vào lịch** chưa hiện khi chưa bấm xác nhận.
+5. Bấm **Xác nhận ngày** → nút **Thêm vào lịch** hiện ra → tải `.ics` mở vào Lịch trên điện thoại kiểm tra đúng ngày dương lịch.

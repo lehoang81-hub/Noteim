@@ -406,10 +406,11 @@ export function extractMentionedAmountsVnd(rawText: string): Set<number> {
   if (typeof rawText !== "string" || !rawText.trim()) return amounts;
 
   const norm = foldViMoney(rawText);
-  const addCandidate = (chunk: string) => {
+  const found: Array<{ index: number; value: number }> = [];
+  const addCandidate = (chunk: string, index: number) => {
     const parsed = parseVietnameseMoney(chunk);
     if (parsed.amount_vnd !== null && !parsed.ambiguous) {
-      amounts.add(parsed.amount_vnd);
+      found.push({ index, value: parsed.amount_vnd });
     }
   };
 
@@ -437,22 +438,26 @@ export function extractMentionedAmountsVnd(rawText: string): Set<number> {
   for (const re of patterns) {
     for (const m of norm.matchAll(re)) {
       const span = m[0];
+      const matchIndex = m.index ?? 0;
       // Kiểm tra 2 từ ngay trước cụm để loại cụm có tiền tố mơ hồ ("khoảng 2 triệu", "vài củ")
-      const start = Math.max(0, (m.index ?? 0) - 24);
-      const before = norm.slice(start, m.index ?? 0);
+      const start = Math.max(0, matchIndex - 24);
+      const before = norm.slice(start, matchIndex);
       const lastTwoWords = before.trim().split(/\s+/).slice(-2).join(" ");
       if (AMBIGUOUS_PREFIX_RE.test(lastTwoWords) || RANGE_APPROX_RE.test(`${lastTwoWords} ${span}`)) {
         continue;
       }
-      // Nếu là số trơn >= 4 chữ số (vd "200000") trong bản chữ, truyền thêm "dong" nếu đứng độc lập không phải năm 19xx/20xx?
-      // Thực tế giữ tương thích cũ: số >= 4 chữ số không phải năm hoặc có dấu chấm/phẩy đều được addCandidate kiểm.
       if (/^\d{4,}$/.test(span)) {
         const val = Number.parseInt(span, 10);
-        if (val > 0 && val <= MAX_AMOUNT_VND) amounts.add(val);
+        if (val > 0 && val <= MAX_AMOUNT_VND) found.push({ index: matchIndex, value: val });
         continue;
       }
-      addCandidate(span);
+      addCandidate(span, matchIndex);
     }
+  }
+
+  found.sort((a, b) => a.index - b.index);
+  for (const item of found) {
+    amounts.add(item.value);
   }
 
   return amounts;

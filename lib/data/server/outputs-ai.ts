@@ -270,8 +270,6 @@ function buildFakeActionItems(segments: OutputTranscriptSegment[]): RawActionIte
     throw new Error("gemini_fake_failed");
   }
 
-  const dateMatch = joined.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
-  const viDatePhrase = extractFakeVietnameseDatePhrase(joined);
   const first = segments[0];
   const second = segments[1];
 
@@ -289,22 +287,26 @@ function buildFakeActionItems(segments: OutputTranscriptSegment[]): RawActionIte
 
   if (first) {
     const snippet = first.text.replace(/\[[^\]]+\]/g, "").trim().slice(0, 120);
+    const firstIso = first.text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+    const firstViDate = firstIso ? null : extractFakeVietnameseDatePhrase(first.text);
     items.push({
       task: snippet || "Rà soát nội dung buổi trao đổi và gửi biên bản",
       owner: null,
-      due_date: viDatePhrase ? null : dateMatch ? dateMatch[1] : null,
-      due_text: viDatePhrase,
+      due_date: firstIso ? firstIso[1] : null,
+      due_text: firstViDate,
       source_segment_ids: [first.id],
     });
   }
 
   if (second) {
     const snippet2 = second.text.replace(/\[[^\]]+\]/g, "").trim().slice(0, 120);
+    const secondIso = second.text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+    const secondViDate = secondIso ? null : extractFakeVietnameseDatePhrase(second.text);
     items.push({
       task: snippet2 || "Xác nhận lại lịch hẹn với nhóm liên quan",
       owner: null,
-      due_date: null,
-      due_text: null,
+      due_date: secondIso ? secondIso[1] : null,
+      due_text: secondViDate,
       source_segment_ids: [second.id],
     });
   }
