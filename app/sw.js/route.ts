@@ -231,6 +231,66 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// Web Push (P1 Phase 1.9 — M5): hiển thị thông báo trung tính và chỉ mở đường dẫn nội bộ cùng origin
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "Noteim",
+    body: "Buổi ghi âm đã xử lý xong",
+    url: "/",
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.title === "string" && parsed.title.trim()) payload.title = parsed.title.slice(0, 80);
+        if (typeof parsed.body === "string" && parsed.body.trim()) payload.body = parsed.body.slice(0, 200);
+        if (typeof parsed.url === "string" && parsed.url.startsWith("/") && !parsed.url.startsWith("//")) {
+          payload.url = parsed.url;
+        }
+      }
+    } catch {
+      // Bỏ qua payload không phải JSON, giữ nội dung mặc định trung tính
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const rawUrl = event.notification && event.notification.data ? event.notification.data.url : "/";
+  const safePath =
+    typeof rawUrl === "string" && rawUrl.startsWith("/") && !rawUrl.startsWith("//")
+      ? rawUrl
+      : "/";
+  const target = new URL(safePath, self.location.origin);
+  if (target.origin !== self.location.origin) return;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ("focus" in client) {
+          if (client.url === target.href) return client.focus();
+          if ("navigate" in client) {
+            return client.navigate(target.href).then((c) => (c ? c.focus() : undefined));
+          }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(target.href);
+      }
+      return undefined;
+    }),
+  );
+});
 `;
 
 export function GET() {

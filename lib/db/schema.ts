@@ -1077,6 +1077,34 @@ export const userTemplates = noteimSchema.table(
   (table) => [index("user_templates_user_idx").on(table.userId)],
 );
 
+/**
+ * push_subscriptions — đăng ký Web Push của từng thiết bị (P1 Phase 1.9 — M5).
+ * Tối đa 5 thiết bị/người; endpoint chỉ chấp nhận máy chủ push chính thức;
+ * xóa tài khoản tự động dọn theo (ON DELETE CASCADE).
+ */
+export const pushSubscriptions = noteimSchema.table(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    failureCount: integer("failure_count").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("push_subscriptions_endpoint_key").on(table.endpoint),
+    index("push_subscriptions_user_idx").on(table.userId),
+  ],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -1100,3 +1128,4 @@ export type IntentRow = typeof intents.$inferSelect;
 export type IntegrationRow = typeof integrations.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
 export type UserTemplateRow = typeof userTemplates.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

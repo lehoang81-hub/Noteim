@@ -346,7 +346,7 @@ export function TemplatesSection() {
                             sections: editor.sections.filter((x) => x.id !== sec.id),
                           })
                         }
-                        className="size-10 text-danger"
+                        className="size-10 text-tag-risk"
                       />
                     ) : null}
                   </li>
@@ -392,7 +392,7 @@ export function TemplatesSection() {
               ) : null}
 
               {customError ? (
-                <p className="text-caption text-danger" data-testid="user-template-error">
+                <p className="text-caption text-tag-risk" data-testid="user-template-error">
                   {customError}
                 </p>
               ) : null}
@@ -470,7 +470,7 @@ export function TemplatesSection() {
                           icon={Trash2}
                           data-testid="user-template-delete-btn"
                           onClick={() => setConfirmDelete(ut)}
-                          className="text-danger"
+                          className="text-tag-risk"
                         >
                           {t("delete")}
                         </Button>

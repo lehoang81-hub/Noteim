@@ -125,7 +125,7 @@ export function TrashSection() {
                     disabled={busyId === item.id}
                     data-testid="trash-hard-delete-btn"
                     onClick={() => setConfirmItem({ id: item.id, title: item.title })}
-                    className="text-danger"
+                    className="text-tag-risk"
                   >
                     <Trash2 aria-hidden={true} className="size-4" strokeWidth={1.75} />
                     {t("deleteNow")}

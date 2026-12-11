@@ -53,6 +53,7 @@ import {
   type SummarizeSegment,
   type SummaryPlan,
 } from "./summarize";
+import { notifySessionPush } from "./push";
 import { resolveTemplateForUser } from "./user-templates";
 import type { SemanticTag, Speaker, Topic } from "../types";
 
@@ -141,6 +142,11 @@ async function markFailed(row: SessionRec, code: string): Promise<void> {
     })
     .where(eq(sessions.id, row.id));
   logEvent(row.id, "failed", { code, attempts: row.asrAttempts });
+  try {
+    await notifySessionPush(row.userId, row.id, "failed");
+  } catch {
+    // Lỗi gửi push tuyệt đối không được làm hỏng xử lý buổi
+  }
 }
 
 async function setStage(row: SessionRec, stage: AsrStage, extra: Partial<typeof sessions.$inferInsert> = {}): Promise<void> {
@@ -579,6 +585,11 @@ async function stepSummarizing(row: SessionRec): Promise<void> {
     console.log(`[asr] ${JSON.stringify({ sessionId: row.id, event: "resummarized", count: row.resummarizeCount + 1, topics: topics.length, tasks: openTaskCount, ts: new Date().toISOString() })}`);
   }
   logEvent(row.id, "done", { topics: topics.length, tasks: openTaskCount });
+  try {
+    await notifySessionPush(row.userId, row.id, "done");
+  } catch {
+    // Lỗi gửi push tuyệt đối không được làm hỏng xử lý buổi
+  }
 }
 
 /* ---------- Đẩy một bước ---------- */

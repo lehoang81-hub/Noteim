@@ -19,7 +19,8 @@ import { pruneOldAppErrors } from "@/lib/data/server/beta";
 import { deleteObjectSafe, isAudioObjectKey, r2Mode } from "@/lib/data/server/r2";
 import { purgeExpiredTrashSessions } from "@/lib/data/server/trash-purge";
 import { retryDueWebhookDeliveries } from "@/lib/data/server/webhook-delivery";
-import { runDailyBackup } from "@/lib/data/server/backup";
+import { classifyBackupError, runDailyBackup } from "@/lib/data/server/backup";
+import { recordAppError } from "@/lib/data/server/beta";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -47,12 +48,21 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   // Sao lưu logic hằng ngày mã hóa AES-256-GCM (P1 Phase 1.8 M8 — bọc try/catch riêng)
-  let backup: Awaited<ReturnType<typeof runDailyBackup>> | { error: string };
+  let backup: Awaited<ReturnType<typeof runDailyBackup>> | { error: string; kind?: string };
   try {
     backup = await runDailyBackup();
   } catch (err) {
     console.error("[cron/audio-expiry] sao lưu hằng ngày lỗi", err instanceof Error ? err.message : err);
-    backup = { error: "backup_failed" };
+    const kind = classifyBackupError(err);
+    // Ghi app_errors để /admin cảnh báo (mã cố định, không kèm thông điệp thô hay dữ liệu).
+    await recordAppError({
+      source: "server",
+      route: "/api/cron/audio-expiry",
+      code: "backup_failed",
+      message: `Sao lưu hằng ngày thất bại (${kind}).`,
+      meta: { kind },
+    }).catch(() => undefined);
+    backup = { error: "backup_failed", kind };
   }
 
   if (r2Mode() === null) {

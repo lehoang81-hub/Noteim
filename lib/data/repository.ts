@@ -51,6 +51,8 @@ export type SearchResult = {
   sessions: Session[];
   segments: Array<{ session_id: string; segment: TranscriptSegment }>;
   tasks: ActionItem[];
+  /** True khi kết quả bị cắt theo trần hiển thị hoặc vượt 300 buổi mới nhất (P1.9 B2). */
+  has_more?: boolean;
 };
 
 export type RecordingDraft = {
