@@ -578,26 +578,58 @@ export const mockSource: DataSource = {
         await findFixture(sessionId);
         return { outputs: [], limit: 3, used_count: 0 };
       }),
-    createOutput: (sessionId, kind) =>
+    createOutput: (sessionId, kind, options) =>
       write(async () => {
         await sessionsReady();
         const fx = await findFixture(sessionId);
         assertOwnSession(fx.detail);
         const now = new Date().toISOString();
+        const data =
+          kind === "meeting_minutes"
+            ? {
+                template: options?.template ?? ("agency" as const),
+                meta: {
+                  governing_body: options?.meta?.governing_body ?? null,
+                  organization: options?.meta?.organization ?? null,
+                  document_number: options?.meta?.document_number ?? null,
+                  locality: options?.meta?.locality ?? null,
+                  date_iso: options?.meta?.date_iso ?? null,
+                  extra_unit: options?.meta?.extra_unit ?? null,
+                  school_year: options?.meta?.school_year ?? null,
+                },
+                content: {
+                  ten_cuoc_hop: fx.detail.title,
+                  thoi_gian: null,
+                  dia_diem: null,
+                  chu_tri: null,
+                  thu_ky: null,
+                  thanh_phan: [],
+                  vang_mat: [],
+                  noi_dung: [],
+                  ket_luan: [],
+                  viec_can_lam: [],
+                },
+              }
+            : {
+                items: fx.detail.action_items
+                  .slice(0, 3)
+                  .map((a) => ({
+                    task: a.task,
+                    owner: null,
+                    due_date: a.due_date ?? null,
+                    source_segment_ids: [],
+                    needs_confirmation: a.due_date
+                      ? (["owner"] as const)
+                      : (["owner", "due_date"] as const),
+                  }))
+                  .map((it) => ({ ...it, needs_confirmation: [...it.needs_confirmation] })),
+              };
         return {
           output: {
             id: `out-mock-${Date.now()}`,
             session_id: sessionId,
             kind,
-            data: {
-              items: fx.detail.action_items.slice(0, 3).map((a) => ({
-                task: a.task,
-                owner: null,
-                due_date: a.due_date ?? null,
-                source_segment_ids: [],
-                needs_confirmation: a.due_date ? (["owner"] as const) : (["owner", "due_date"] as const),
-              })).map((it) => ({ ...it, needs_confirmation: [...it.needs_confirmation] })),
-            },
+            data,
             version: 1,
             input_hash: "mock-hash",
             status: "ready" as const,

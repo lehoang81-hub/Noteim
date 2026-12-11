@@ -271,11 +271,14 @@ export const remoteSource: DataSource = {
       apiGet<import("@/lib/outputs/types").SessionOutputsListResult>(
         `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs`,
       ),
-    createOutput: async (sessionId, kind) => {
+    createOutput: async (sessionId, kind, options) => {
+      const payload: Record<string, unknown> = { kind };
+      if (options?.template) payload.template = options.template;
+      if (options?.meta) payload.meta = options.meta;
       const r = await apiSend<import("@/lib/outputs/types").CreateSessionOutputResult>(
         `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs`,
         "POST",
-        { kind },
+        payload,
       );
       notifyDataChanged();
       return r;

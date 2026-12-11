@@ -30,7 +30,8 @@ export type AuditAction =
   | "webhook_delivered"
   | "webhook_failed"
   | "backup_completed"
-  | "backup_partial";
+  | "backup_partial"
+  | "export_docx";
 
 export type AuditEntry = {
   workspaceId?: string | null;

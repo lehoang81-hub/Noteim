@@ -14,7 +14,12 @@ import {
   buildIcs,
   isActionItemDueDateConfirmed,
 } from "@/lib/outputs/calendar";
-import type { ActionItemsOutputData, OutputKind, SessionOutputRecord } from "@/lib/outputs/types";
+import {
+  isActionItemsData,
+  type ActionItemsOutputData,
+  type OutputKind,
+  type SessionOutputRecord,
+} from "@/lib/outputs/types";
 import { IntentsSection } from "./intents-section";
 
 function recordCalendarExport(sessionId: string, method: "ics" | "google", count = 1) {
@@ -82,7 +87,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
   }
 
   async function handleCopy(out: SessionOutputRecord) {
-    if (!out.data) return;
+    if (!isActionItemsData(out.kind, out.data)) return;
     const text = formatActionItemsAsText(out.data.items, {
       owner: t("ownerLabel"),
       dueDate: t("dueDateLabel"),
@@ -235,7 +240,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {out.status === "ready" && out.data && out.data.items.length > 0 ? (
+                  {out.status === "ready" && isActionItemsData(out.kind, out.data) && out.data.items.length > 0 ? (
                     <Button
                       variant="secondary"
                       data-testid="output-copy-btn"
@@ -277,7 +282,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                   <AlertTriangle aria-hidden={true} className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
                   <p>{t("failedDetail")}</p>
                 </div>
-              ) : out.status === "ready" && out.data ? (
+              ) : out.status === "ready" && isActionItemsData(out.kind, out.data) ? (
                 out.data.items.length === 0 ? (
                   <p className="mt-3 text-small text-ink-2">{t("noActionItemsFound")}</p>
                 ) : (

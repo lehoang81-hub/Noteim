@@ -6,7 +6,11 @@ import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
 import { createSessionOutput, listSessionOutputs } from "@/lib/data/server/outputs";
-import { OutputKindSchema } from "@/lib/outputs/types";
+import {
+  MeetingMinutesMetaSchema,
+  MeetingMinutesTemplateSchema,
+  OutputKindSchema,
+} from "@/lib/outputs/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +20,8 @@ export const maxDuration = 60;
 const postSchema = z
   .object({
     kind: OutputKindSchema,
+    template: MeetingMinutesTemplateSchema.optional(),
+    meta: MeetingMinutesMetaSchema.partial().optional(),
   })
   .strict();
 
@@ -40,6 +46,9 @@ export const POST = routeHandler(async (request: Request, { params }: Params) =>
       { status: 400 },
     );
   }
-  const result = await createSessionOutput(ctx, id, body.kind);
+  const result = await createSessionOutput(ctx, id, body.kind, {
+    template: body.template,
+    meta: body.meta,
+  });
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 });

@@ -19,8 +19,12 @@ import { getDb } from "@/lib/db";
 import { sessionOutputs, shareRateLimits, transcriptSegments, users, type SessionOutputRow } from "@/lib/db/schema";
 import {
   ActionItemsOutputDataSchema,
+  MeetingMinutesMetaSchema,
+  MeetingMinutesOutputDataSchema,
+  type CreateOutputOptions,
   type CreateSessionOutputResult,
   type OutputKind,
+  type SessionOutputData,
   type SessionOutputRecord,
   type SessionOutputsListResult,
 } from "@/lib/outputs/types";
@@ -36,12 +40,21 @@ export function computeOutputInputHash(
   segments: OutputTranscriptSegment[],
   kind: OutputKind,
   version: number,
+  options?: CreateOutputOptions,
 ): string {
-  const payload = JSON.stringify({
-    kind,
-    version,
-    segments: segments.map((s) => [s.id, s.speaker_id, s.text.trim()]),
-  });
+  const payload =
+    kind === "meeting_minutes"
+      ? JSON.stringify({
+          kind,
+          version,
+          template: options?.template ?? "agency",
+          segments: segments.map((s) => [s.id, s.speaker_id, s.text.trim()]),
+        })
+      : JSON.stringify({
+          kind,
+          version,
+          segments: segments.map((s) => [s.id, s.speaker_id, s.text.trim()]),
+        });
   return createHash("sha256").update(payload).digest("hex").slice(0, 32);
 }
 
@@ -94,13 +107,23 @@ function toRecord(row: SessionOutputRow): SessionOutputRecord {
   return toRecordRaw(row);
 }
 
+function parseOutputData(kind: OutputKind, raw: unknown): SessionOutputData | null {
+  if (!raw) return null;
+  if (kind === "meeting_minutes") {
+    const parsed = MeetingMinutesOutputDataSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+  const parsed = ActionItemsOutputDataSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 function toRecordRaw(row: SessionOutputRow): SessionOutputRecord {
-  const parsed = row.data ? ActionItemsOutputDataSchema.safeParse(row.data) : null;
+  const kind = row.kind as OutputKind;
   return {
     id: row.id,
     session_id: row.sessionId,
-    kind: row.kind as OutputKind,
-    data: parsed?.success ? parsed.data : null,
+    kind,
+    data: parseOutputData(kind, row.data),
     version: row.version,
     input_hash: row.inputHash,
     status: (row.status as SessionOutputRecord["status"]) ?? "pending",
@@ -141,6 +164,7 @@ export async function createSessionOutput(
   ctx: ServerContext,
   sessionId: string,
   kind: OutputKind,
+  options?: CreateOutputOptions,
 ): Promise<CreateSessionOutputResult> {
   await getOwnedSessionRow(ctx, sessionId);
   const db = getDb();
@@ -168,7 +192,7 @@ export async function createSessionOutput(
     throw new ApiError(400, "empty_transcript", "Buổi ghi âm chưa có bản chữ để tạo đầu ra.");
   }
 
-  const inputHash = computeOutputInputHash(segments, kind, spec.version);
+  const inputHash = computeOutputInputHash(segments, kind, spec.version, options);
   const limit = await getUserOutputLimit(ctx.userId);
 
   const existingRows = await db
@@ -189,6 +213,26 @@ export async function createSessionOutput(
       r.status === "ready",
   );
   if (cachedRow) {
+    // Với biên bản họp: nếu người dùng chỉ đổi thông tin hành chính tự nhập (meta),
+    // cập nhật meta trên bản cache mà không gọi lại Gemini và không trừ lượt.
+    if (kind === "meeting_minutes" && options?.meta) {
+      const parsedCached = MeetingMinutesOutputDataSchema.safeParse(cachedRow.data);
+      if (parsedCached.success) {
+        const nextMeta = MeetingMinutesMetaSchema.parse(options.meta);
+        const nextData = { ...parsedCached.data, meta: nextMeta };
+        const [refreshed] = await db
+          .update(sessionOutputs)
+          .set({ data: nextData, updatedAt: new Date() })
+          .where(eq(sessionOutputs.id, cachedRow.id))
+          .returning();
+        return {
+          output: toRecord(refreshed ?? cachedRow),
+          cached: true,
+          limit,
+          used_count: shownUsed(attemptsSoFar),
+        };
+      }
+    }
     return {
       output: toRecord(cachedRow),
       cached: true,
@@ -234,10 +278,38 @@ export async function createSessionOutput(
       createdAt: now,
       updatedAt: now,
     })
+    .onConflictDoNothing()
     .returning();
 
+  if (!inserted) {
+    const fallback = (
+      await db
+        .select()
+        .from(sessionOutputs)
+        .where(
+          and(
+            eq(sessionOutputs.sessionId, sessionId),
+            eq(sessionOutputs.userId, ctx.userId),
+            eq(sessionOutputs.kind, kind),
+            eq(sessionOutputs.inputHash, inputHash),
+          ),
+        )
+        .orderBy(desc(sessionOutputs.createdAt))
+        .limit(1)
+    )[0];
+    if (fallback) {
+      return {
+        output: toRecord(fallback),
+        cached: true,
+        limit,
+        used_count: shownUsed(usedAfter),
+      };
+    }
+    throw new ApiError(500, "ai_failed", "Không thể tạo đầu ra lúc này.");
+  }
+
   try {
-    const generated = await spec.generate(segments);
+    const generated = await spec.generate(segments, options);
     const validated = spec.schema.parse(generated);
     const [updated] = await db
       .update(sessionOutputs)
