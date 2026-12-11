@@ -23,6 +23,7 @@ export const ActionItemOutputEntrySchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable(),
+  due_text: z.string().max(80).nullable().optional(),
   source_segment_ids: z.array(z.string().min(1)).default([]),
   needs_confirmation: z.array(ConfirmationFieldSchema).default([]),
 });

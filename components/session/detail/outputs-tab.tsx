@@ -45,6 +45,12 @@ function formatActionItemsAsText(
     .join("\n");
 }
 
+function formatIsoDateDdMmYyyy(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return iso;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
 export function OutputsTab({ detail }: { detail: SessionDetail }) {
   const t = useTranslations("outputs");
   const locale = useLocale();
@@ -60,6 +66,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
   const [genError, setGenError] = useState<{ kind: "quota" | "generic"; message: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
 
   async function handleGenerate(kind: OutputKind) {
     if (generating || isSample) return;
@@ -115,6 +122,21 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
       toast.show({ tone: "error", message: t("deleteFailed") });
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleConfirmDueDate(outputId: string, itemIndex: number) {
+    const key = `${outputId}:${itemIndex}`;
+    if (confirmingKey) return;
+    setConfirmingKey(key);
+    try {
+      await data.sessions.confirmOutputItemDueDate(detail.id, outputId, itemIndex);
+      toast.show({ tone: "success", message: t("dueDateConfirmedToast") });
+      list.reload();
+    } catch {
+      toast.show({ tone: "error", message: t("dueDateConfirmFailed") });
+    } finally {
+      setConfirmingKey(null);
     }
   }
 
@@ -312,16 +334,42 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                             )}
                           </span>
 
-                          <span className="inline-flex items-center gap-1.5 text-ink-2">
+                          <span className="inline-flex flex-wrap items-center gap-1.5 text-ink-2">
                             <span className="text-ink-3">{t("dueDateLabel")}:</span>
-                            {item.due_date ? (
+                            {item.due_date && item.needs_confirmation.includes("due_date") ? (
+                              <span
+                                data-testid="output-due-date-confirm-chip"
+                                data-resolved-date={item.due_date}
+                                className="inline-flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-surface-2 px-2 py-0.5 text-caption text-ink"
+                              >
+                                <span className="font-medium">
+                                  {item.due_text
+                                    ? `${item.due_text} → ${formatIsoDateDdMmYyyy(item.due_date)}`
+                                    : formatIsoDateDdMmYyyy(item.due_date)}
+                                </span>
+                                <button
+                                  type="button"
+                                  data-testid="output-confirm-due-date-btn"
+                                  disabled={confirmingKey === `${out.id}:${idx}`}
+                                  onClick={() => void handleConfirmDueDate(out.id, idx)}
+                                  className="inline-flex min-h-7 items-center gap-1 rounded-control bg-sen px-2 py-0.5 text-caption font-medium text-on-sen hover:opacity-90 disabled:opacity-50"
+                                >
+                                  <Check aria-hidden={true} className="size-3.5" strokeWidth={2} />
+                                  {confirmingKey === `${out.id}:${idx}`
+                                    ? t("confirmingDueDate")
+                                    : t("confirmDueDate")}
+                                </button>
+                              </span>
+                            ) : item.due_date ? (
                               <span className="font-medium text-ink">{item.due_date}</span>
                             ) : (
                               <span
                                 data-testid="output-needs-confirmation"
                                 className="rounded-control bg-surface-2 px-2 py-0.5 font-medium text-ink-2"
                               >
-                                {t("needsConfirmation")}
+                                {item.due_text
+                                  ? `${item.due_text} (${t("needsConfirmation")})`
+                                  : t("needsConfirmation")}
                               </span>
                             )}
                           </span>

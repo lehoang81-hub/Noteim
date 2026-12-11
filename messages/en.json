@@ -2090,7 +2090,11 @@
     "docxDownloaded": "Word file (.docx) downloaded",
     "docxRateLimited": "Too many Word downloads. Please try again in a few minutes.",
     "docxTooLarge": "This session is too long to export as a Word file.",
-    "docxDownloadError": "Could not download the Word file right now. Please try again."
+    "docxDownloadError": "Could not download the Word file right now. Please try again.",
+    "confirmDueDate": "Confirm date",
+    "confirmingDueDate": "Confirming...",
+    "dueDateConfirmedToast": "Due date confirmed.",
+    "dueDateConfirmFailed": "Could not confirm date, please try again."
   },
   "intents": {
     "heading": "Transferable items",
