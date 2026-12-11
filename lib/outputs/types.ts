@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 /*
- * P1 Phase 1.2 — Khung đầu ra có cấu trúc (session_outputs).
- * Kiểu dùng chung cho cả máy chủ và giao diện. Dễ mở rộng thêm kind mới ở các phase sau.
+ * P1 Phase 1.2 + Phase 1.10 — Khung đầu ra có cấu trúc (session_outputs).
+ * Kiểu dùng chung cho cả máy chủ và giao diện.
  */
 
-export const OUTPUT_KINDS = ["action_items"] as const;
+export const OUTPUT_KINDS = ["action_items", "meeting_minutes"] as const;
 export const OutputKindSchema = z.enum(OUTPUT_KINDS);
 export type OutputKind = z.infer<typeof OutputKindSchema>;
 
@@ -33,11 +33,77 @@ export const ActionItemsOutputDataSchema = z.object({
 });
 export type ActionItemsOutputData = z.infer<typeof ActionItemsOutputDataSchema>;
 
+/* ---------- Phase 1.10: Biên bản họp mẫu Việt Nam (kind = "meeting_minutes") ---------- */
+
+export const MEETING_MINUTES_TEMPLATES = ["agency", "neighborhood", "parents"] as const;
+export const MeetingMinutesTemplateSchema = z.enum(MEETING_MINUTES_TEMPLATES);
+export type MeetingMinutesTemplate = z.infer<typeof MeetingMinutesTemplateSchema>;
+
+/** Thông tin hành chính người dùng tự điền trước khi tạo (AI không đụng). */
+export const MeetingMinutesMetaSchema = z
+  .object({
+    governing_body: z.string().trim().max(120).nullable().optional().default(null),
+    organization: z.string().trim().max(120).nullable().optional().default(null),
+    document_number: z.string().trim().max(60).nullable().optional().default(null),
+    locality: z.string().trim().max(80).nullable().optional().default(null),
+    date_iso: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional()
+      .default(null),
+    extra_unit: z.string().trim().max(80).nullable().optional().default(null),
+    school_year: z.string().trim().max(40).nullable().optional().default(null),
+  })
+  .strict();
+export type MeetingMinutesMeta = z.infer<typeof MeetingMinutesMetaSchema>;
+
+export const MeetingMinutesIssueSchema = z.object({
+  van_de: z.string().trim().min(1).max(300),
+  y_kien: z.array(z.string().trim().min(1).max(600)).max(15),
+});
+
+export const MeetingMinutesTaskSchema = z.object({
+  viec: z.string().trim().min(1).max(400),
+  nguoi_phu_trach: z.string().trim().max(120).nullable(),
+  han: z.string().trim().max(80).nullable(),
+});
+
+/** Nội dung biên bản họp do AI trích xuất từ bản chép lời (thiếu = null, không bịa). */
+export const MeetingMinutesContentSchema = z.object({
+  ten_cuoc_hop: z.string().trim().max(240).nullable(),
+  thoi_gian: z.string().trim().max(160).nullable(),
+  dia_diem: z.string().trim().max(200).nullable(),
+  chu_tri: z.string().trim().max(120).nullable(),
+  thu_ky: z.string().trim().max(120).nullable(),
+  thanh_phan: z.array(z.string().trim().min(1).max(120)).max(40),
+  vang_mat: z.array(z.string().trim().min(1).max(120)).max(40),
+  noi_dung: z.array(MeetingMinutesIssueSchema).max(12),
+  ket_luan: z.array(z.string().trim().min(1).max(500)).max(12),
+  viec_can_lam: z.array(MeetingMinutesTaskSchema).max(20),
+});
+export type MeetingMinutesContent = z.infer<typeof MeetingMinutesContentSchema>;
+
+export const MeetingMinutesOutputDataSchema = z.object({
+  template: MeetingMinutesTemplateSchema,
+  meta: MeetingMinutesMetaSchema,
+  content: MeetingMinutesContentSchema,
+});
+export type MeetingMinutesOutputData = z.infer<typeof MeetingMinutesOutputDataSchema>;
+
+export type CreateOutputOptions = {
+  template?: MeetingMinutesTemplate;
+  meta?: Partial<MeetingMinutesMeta>;
+};
+
+export type SessionOutputData = ActionItemsOutputData | MeetingMinutesOutputData;
+
 export type SessionOutputRecord = {
   id: string;
   session_id: string;
   kind: OutputKind;
-  data: ActionItemsOutputData | null;
+  data: SessionOutputData | null;
   version: number;
   input_hash: string;
   status: OutputStatus;
@@ -58,3 +124,17 @@ export type CreateSessionOutputResult = {
   limit: number | null;
   used_count: number;
 };
+
+export function isActionItemsData(
+  kind: OutputKind,
+  data: SessionOutputData | null,
+): data is ActionItemsOutputData {
+  return kind === "action_items" && data !== null && "items" in data;
+}
+
+export function isMeetingMinutesData(
+  kind: OutputKind,
+  data: SessionOutputData | null,
+): data is MeetingMinutesOutputData {
+  return kind === "meeting_minutes" && data !== null && "content" in data && "template" in data;
+}

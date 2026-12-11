@@ -754,3 +754,64 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
 2. **Web Push trên iPhone (iOS 16.4+)**: cài Noteim ra Màn hình chính (Chia sẻ → Thêm vào Màn hình chính), mở app từ biểu tượng ngoài màn hình chính → bật công tắc trong **Cài đặt > Thông báo** → thử tương tự.
 3. **Đăng xuất**: sau khi bật thông báo, vào **Cài đặt > Tài khoản > Đăng xuất**, đăng nhập lại vào **Cài đặt > Thông báo** xác nhận thiết bị cũ đã được gỡ sạch.
 4. **Tìm kiếm nhanh**: mở `/search`, gõ 1 ký tự (không chạy tìm), gõ từ khóa ≥ 2 ký tự kiểm tốc độ phản hồi mượt trên điện thoại.
+
+
+---
+
+## Phase 1.10 — Biên bản họp mẫu Việt Nam (3 mẫu) + Xuất Word (`.docx`)
+
+- **Nhánh**: `p1-10-bien-ban-viet-nam`
+- **PR nháp**: #117 (`https://github.com/lehoang81-hub/Noteim/pull/117`)
+- **Migration mới**: **Không có** (lưu nội dung biên bản trong bảng `noteim.session_outputs` sẵn có với `kind = "meeting_minutes"`).
+- **Biến môi trường mới**: **Không có**.
+
+### 1. Danh sách file đã thêm / sửa
+
+- **Thêm mới**:
+  - `lib/export/docx/filename.ts`: làm sạch tên file tiếng Việt có dấu (bỏ `/ \ : * ? " < > | & #` và ký tự điều khiển), dựng header `Content-Disposition` có cả `filename` (ASCII dự phòng) và `filename*` (RFC 5987 UTF-8).
+  - `lib/export/docx/minutes.ts`: bộ dựng Word `.docx` thuần JS (thư viện `docx`, khổ A4, lề trái 3 cm / phải-trên-dưới 2 cm, phông Times New Roman 13pt, bảng đầu trang quốc hiệu – tiêu ngữ, 3 mẫu `agency` / `neighborhood` / `parents`, bảng công việc 3 cột, 2 khối chữ ký đối xứng **THƯ KÝ** – **CHỦ TRÌ**, trường `null` hiển thị dòng chấm `……………`).
+  - `lib/export/docx/session-docs.ts`: bộ dựng Word `.docx` chung cho bản tóm tắt (`summary`) và bản chép lời (`transcript`, kèm lưu ý nhận dạng người nói chưa chắc và chặn phiên quá dài `export_too_large`).
+  - `lib/export/docx/download-client.ts`: trợ giúp tải `.docx` phía trình duyệt.
+  - `lib/outputs/minutes-prompt.ts`: prompt hệ thống theo từng mẫu (văn phong hành chính ngôi thứ ba, cấm bịa), khối `<transcript_data>` thoát `<` → `\u003c` và `>` → `\u003e`, và bộ chuẩn hóa/cắt mảng Zod (`noi_dung` ≤ 12, `ket_luan` ≤ 12, `viec_can_lam` ≤ 20).
+  - `app/api/data/sessions/[id]/export/docx/route.ts`: route `GET /api/data/sessions/[id]/export/docx?kind=summary|transcript|minutes&outputId=...` (401/403 điều khoản/404 người khác hoặc phiên đã xóa mềm, giới hạn mềm 30 lượt/giờ/người, `Cache-Control: private, no-store`, ghi `audit_log` `export_docx`).
+  - `components/session/detail/meeting-minutes-section.tsx`: giao diện chọn 3 mẫu, form hành chính tự nhập lưu `localStorage` (`try/catch`), nút **Tạo biên bản**, xem trước cuộn được kèm dòng nhắc đọc lại trước khi ký, và nút **Tải Word (.docx)**.
+  - `tests/unit/docx-minutes.test.mjs`: 7 bài kiểm thử đơn vị (giải nén ZIP + kiểm XML hợp lệ, dữ liệu `null`/rỗng, ký tự `& < > "` & emoji, tên file RFC 5987, cắt mảng Zod, thoát `<`/`>` chống injection, xuất tóm tắt/bản chép lời & `export_too_large`).
+  - `tests/e2e/p1-10.spec.ts`: kiểm thử E2E (`phone` + `desktop`) đủ 5 kịch bản bắt buộc.
+- **Chỉnh sửa**:
+  - `lib/outputs/types.ts`, `lib/data/server/outputs-ai.ts`, `lib/data/server/outputs.ts`, `app/api/data/sessions/[id]/outputs/route.ts` (tái dùng hoàn toàn `hitRateLimit` `out:s:` / `out:u:` từ `PLAN_LIMITS`, `maxDuration = 60`, `safeErrorCode`, `onConflictDoNothing().returning()`).
+  - `lib/data/repository.ts`, `lib/data/remote/index.ts`, `lib/data/mock/index.ts`, `lib/data/server/audit.ts` (thêm action `"export_docx"`).
+  - `components/session/detail/outputs-tab.tsx`, `components/session/detail/summary-tab.tsx`, `components/session/detail/transcript-tab.tsx`.
+  - `messages/vi.json`, `messages/en.json`, `messages/ko.json`, `package.json`, `pnpm-lock.yaml` (thêm `docx`).
+
+### 2. Kết quả từng cổng chất lượng (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+| --- | --- | --- |
+| Unit tests (`tests/unit/*.test.mjs`) | **58/58 đạt** | Gồm **7/7** bài mới trong `tests/unit/docx-minutes.test.mjs` |
+| `pnpm lint` (`eslint` + `check-rules`) | **0 lỗi** | `Bốn điều cấm: sạch` |
+| `pnpm typecheck` | **0 lỗi** | `tsc --noEmit` sạch |
+| `pnpm i18n:check` | **Đạt** | `vi`/`en`/`ko` khớp **2056 khóa** |
+| `pnpm db:test` | **Đạt** | Không thêm migration; 16/16 migration, **36/36 bảng** đủ quyền `noteim_app` |
+| `pnpm build` | **Đạt** | `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote NEXT_PUBLIC_CHIAMONEY_URL=https://chiamoney.vercel.app` |
+| Playwright E2E (`p1-10`, `p1-02`, `smoke`, `phone` + `desktop`) | **18/18 đạt** | 2 bỏ qua (vuốt/nhấn giữ chỉ trên phone); gồm `p1-10.spec.ts` **4/4 đạt** và `p1-02.spec.ts` **6/6 đạt** |
+| Chuyển `.docx` → PDF bằng LibreOffice (`soffice`) | **Chưa có `soffice`** | Sandbox không cài LibreOffice nên chưa chụp ảnh bố cục PDF |
+
+### 3. CHƯA kiểm
+
+- Chất lượng văn phong hành chính và độ chính xác trích xuất biên bản trên **Gemini API thật** với ghi âm cuộc họp tiếng Việt thực tế.
+- Mở và sửa file `.docx` xuất ra trên **Microsoft Word thật** (Windows/macOS/mobile).
+- Mở file `.docx` trên **Google Docs**.
+- Tải và mở file `.docx` tiếng Việt có dấu trên **iPhone (Safari)** và **Android (Chrome)**.
+- Bố cục in thật khổ A4 (căn lề 3-2-2-2 cm, ngắt trang bảng công việc và khối chữ ký; sandbox không có `soffice` để dựng PDF kiểm mắt).
+- Kích thước file và thời gian dựng `.docx` với phiên ghi âm thực tế rất dài (2–3 giờ).
+
+### 4. Quyết định tự đưa ra và lý do
+
+- **Không thêm migration DB**: lưu `meeting_minutes` vào `noteim.session_outputs` (`data = { template, meta, content }`) để giữ kiến trúc gọn, tự động hưởng cascade xóa buổi/tài khoản, export chính chủ, và cách ly khỏi trang chia sẻ công khai `/p/[shareId]`.
+- **Cache theo `(bản chữ, kind, template, version)` và cho phép cập nhật `meta` trên bản cache**: nếu người dùng đã tạo biên bản mẫu `agency` rồi chỉ sửa lại tên cơ quan/số văn bản trong form tay, bấm tạo lại sẽ cập nhật `meta` trên bản cache mà không gọi lại Gemini và không trừ thêm lượt.
+- **Đặt ngưỡng `export_too_large` cho bản chép lời ở 5.000 đoạn / 1,5 triệu ký tự**: dư sức cho phiên 3 giờ nhưng chặn được request bất thường gây hết RAM serverless trên Vercel.
+
+### 5. Việc còn nợ / rủi ro
+
+- Khi tải `.docx` bản biên bản trên trình duyệt di động có đường truyền chậm, nút tải đang dùng `fetch` + `Blob` (để hiển thị đúng thông báo lỗi `429`/`413` thay vì trang JSON thô); cần thử thực tế trên iOS Safari xem tên file UTF-8 có dấu có giữ đúng không.
+- Nếu cuộc họp có rất nhiều mục công việc (15–20 dòng) khiến khối chữ ký bị tách sang trang sau một mình, có thể tinh chỉnh thêm `cantSplit` / `keepNext` sau khi Hoang mở thử bằng Word thật.

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Check, ClipboardCopy, Ellipsis, Languages, Pencil, Plus, Quote, TriangleAlert, UserRoundCog, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ClipboardCopy, Download, Ellipsis, Languages, Pencil, Plus, Quote, TriangleAlert, UserRoundCog, X } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { speakerLabel } from "@/lib/data/localize";
 import { data, useData, type Lang, type SessionDetail, type Speaker, type TranscriptSegment } from "@/lib/data";
 import { LANG_BADGE } from "@/lib/data/types";
+import { downloadSessionDocx } from "@/lib/export/docx/download-client";
 import { wordStateAt, wordTimings, type WordTiming } from "@/lib/listening/words";
 import { useReducedMotionSafe } from "@/lib/use-reduced-motion";
 import { useCallback } from "react";
@@ -123,6 +124,7 @@ export function TranscriptTab({
   const ts = useTranslations("session");
   const toast = useToast();
 
+  const to = useTranslations("outputs");
   const transcript = useData(() => data.sessions.getTranscript(detail.id), [detail.id]);
   const glossary = useData(() => data.account.glossary(), []);
 
@@ -347,10 +349,39 @@ export function TranscriptTab({
         ) : null}
       </div>
 
-      {/* Ghi chú minh bạch cho Bản gọn (P0-04) */}
-      {mode === "clean" && segments.length > 0 ? (
-        <p className="mt-2 text-caption text-ink-3">{t("cleanAiNote")}</p>
-      ) : null}
+      {/* Ghi chú minh bạch cho Bản gọn (P0-04) + nút Tải Word (.docx) chung (P1.10) */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        {mode === "clean" && segments.length > 0 ? (
+          <p className="text-caption text-ink-3">{t("cleanAiNote")}</p>
+        ) : (
+          <span />
+        )}
+        {!detail.is_sample && segments.length > 0 ? (
+          <Button
+            variant="secondary"
+            data-testid="transcript-download-docx"
+            onClick={() => {
+              void downloadSessionDocx(detail.id, "transcript")
+                .then(() => toast.show({ tone: "success", message: to("docxDownloaded") }))
+                .catch((err) => {
+                  const code = err instanceof Error ? err.message : "export_failed";
+                  toast.show({
+                    tone: "error",
+                    message:
+                      code === "rate_limited"
+                        ? to("docxRateLimited")
+                        : code === "export_too_large"
+                          ? to("docxTooLarge")
+                          : to("docxDownloadError"),
+                  });
+                });
+            }}
+          >
+            <Download aria-hidden={true} className="size-4" strokeWidth={1.75} />
+            {to("downloadWord")}
+          </Button>
+        ) : null}
+      </div>
 
       {/* Gợi ý sửa lời (C1-09): lần đầu mở tab Lời của buổi thật, đóng là
           ẩn vĩnh viễn; link "Xem mẹo" tới trang /help */}

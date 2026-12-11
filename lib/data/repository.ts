@@ -127,6 +127,7 @@ export interface SessionRepository {
   createOutput(
     sessionId: string,
     kind: import("@/lib/outputs/types").OutputKind,
+    options?: import("@/lib/outputs/types").CreateOutputOptions,
   ): Promise<import("@/lib/outputs/types").CreateSessionOutputResult>;
   deleteOutput(sessionId: string, outputId: string): Promise<void>;
   /** P1-03: Intent Router (expense, poi, incident). */

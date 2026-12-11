@@ -14,8 +14,14 @@ import {
   buildIcs,
   isActionItemDueDateConfirmed,
 } from "@/lib/outputs/calendar";
-import type { ActionItemsOutputData, OutputKind, SessionOutputRecord } from "@/lib/outputs/types";
+import {
+  isActionItemsData,
+  type ActionItemsOutputData,
+  type OutputKind,
+  type SessionOutputRecord,
+} from "@/lib/outputs/types";
 import { IntentsSection } from "./intents-section";
+import { MeetingMinutesSection } from "./meeting-minutes-section";
 
 function recordCalendarExport(sessionId: string, method: "ics" | "google", count = 1) {
   void fetch(`/api/data/sessions/${encodeURIComponent(sessionId)}/outputs/calendar-export`, {
@@ -82,7 +88,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
   }
 
   async function handleCopy(out: SessionOutputRecord) {
-    if (!out.data) return;
+    if (!isActionItemsData(out.kind, out.data)) return;
     const text = formatActionItemsAsText(out.data.items, {
       owner: t("ownerLabel"),
       dueDate: t("dueDateLabel"),
@@ -144,6 +150,8 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
   }
 
   const outputs = list.data?.outputs ?? [];
+  const actionItemOutputs = outputs.filter((o) => o.kind === "action_items");
+  const minutesOutputs = outputs.filter((o) => o.kind === "meeting_minutes");
   const limit = list.data?.limit ?? null;
   const usedCount = list.data?.used_count ?? 0;
 
@@ -194,7 +202,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
         </Banner>
       ) : null}
 
-      {outputs.length === 0 ? (
+      {actionItemOutputs.length === 0 ? (
         <div
           className="rounded-card border border-line bg-surface p-6 text-center text-small text-ink-2"
           data-testid="outputs-empty"
@@ -203,7 +211,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
         </div>
       ) : (
         <div className="space-y-3">
-          {outputs.map((out) => (
+          {actionItemOutputs.map((out) => (
             <article
               key={out.id}
               data-testid="output-card"
@@ -235,7 +243,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {out.status === "ready" && out.data && out.data.items.length > 0 ? (
+                  {out.status === "ready" && isActionItemsData(out.kind, out.data) && out.data.items.length > 0 ? (
                     <Button
                       variant="secondary"
                       data-testid="output-copy-btn"
@@ -277,7 +285,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                   <AlertTriangle aria-hidden={true} className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
                   <p>{t("failedDetail")}</p>
                 </div>
-              ) : out.status === "ready" && out.data ? (
+              ) : out.status === "ready" && isActionItemsData(out.kind, out.data) ? (
                 out.data.items.length === 0 ? (
                   <p className="mt-3 text-small text-ink-2">{t("noActionItemsFound")}</p>
                 ) : (
@@ -346,6 +354,14 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
           ))}
         </div>
       )}
+
+      <MeetingMinutesSection
+        detail={detail}
+        minutesOutputs={minutesOutputs}
+        onChanged={list.reload}
+        onDelete={handleDelete}
+        deletingId={deletingId}
+      />
 
       <IntentsSection detail={detail} />
     </div>

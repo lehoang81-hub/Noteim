@@ -13,11 +13,23 @@ import { z, type ZodType } from "zod";
 
 import {
   ActionItemsOutputDataSchema,
+  MeetingMinutesMetaSchema,
+  MeetingMinutesOutputDataSchema,
   type ActionItemOutputEntry,
   type ActionItemsOutputData,
   type ConfirmationField,
+  type CreateOutputOptions,
+  type MeetingMinutesContent,
+  type MeetingMinutesOutputData,
+  type MeetingMinutesTemplate,
   type OutputKind,
+  type SessionOutputData,
 } from "@/lib/outputs/types";
+import {
+  buildMeetingMinutesSystemPrompt,
+  buildMeetingMinutesUserPrompt,
+  sanitizeMeetingMinutesContent,
+} from "@/lib/outputs/minutes-prompt";
 
 import { geminiJsonCall } from "./gemini";
 import { geminiFakeActive } from "./summarize";
@@ -28,13 +40,13 @@ export type OutputTranscriptSegment = {
   text: string;
 };
 
-export type OutputKindSpec<T = unknown> = {
+export type OutputKindSpec<T extends SessionOutputData = SessionOutputData> = {
   kind: OutputKind;
   version: number;
   schema: ZodType<T>;
   systemPrompt: string;
   responseSchema: Record<string, unknown>;
-  generate: (segments: OutputTranscriptSegment[]) => Promise<T>;
+  generate: (segments: OutputTranscriptSegment[], options?: CreateOutputOptions) => Promise<T>;
 };
 
 const RawActionItemSchema = z.object({
@@ -298,7 +310,156 @@ async function generateActionItems(
   throw new Error(lastErrorCode);
 }
 
-export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec<ActionItemsOutputData>> = {
+const MEETING_MINUTES_RESPONSE_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    ten_cuoc_hop: { type: "string", nullable: true },
+    thoi_gian: { type: "string", nullable: true },
+    dia_diem: { type: "string", nullable: true },
+    chu_tri: { type: "string", nullable: true },
+    thu_ky: { type: "string", nullable: true },
+    thanh_phan: { type: "array", items: { type: "string" } },
+    vang_mat: { type: "array", items: { type: "string" } },
+    noi_dung: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          van_de: { type: "string" },
+          y_kien: { type: "array", items: { type: "string" } },
+        },
+        required: ["van_de", "y_kien"],
+      },
+    },
+    ket_luan: { type: "array", items: { type: "string" } },
+    viec_can_lam: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          viec: { type: "string" },
+          nguoi_phu_trach: { type: "string", nullable: true },
+          han: { type: "string", nullable: true },
+        },
+        required: ["viec", "nguoi_phu_trach", "han"],
+      },
+    },
+  },
+  required: [
+    "ten_cuoc_hop",
+    "thoi_gian",
+    "dia_diem",
+    "chu_tri",
+    "thu_ky",
+    "thanh_phan",
+    "vang_mat",
+    "noi_dung",
+    "ket_luan",
+    "viec_can_lam",
+  ],
+};
+
+function buildFakeMeetingMinutes(
+  segments: OutputTranscriptSegment[],
+  template: MeetingMinutesTemplate,
+): MeetingMinutesContent {
+  const joined = segments.map((s) => s.text).join(" ");
+  if (joined.includes("[output-fail]")) {
+    throw new Error("gemini_fake_failed");
+  }
+  const snippet = (segments[0]?.text ?? "Trao đổi triển khai kế hoạch công tác")
+    .replace(/\[[^\]]+\]/g, "")
+    .trim()
+    .slice(0, 140);
+
+  const titleByTemplate: Record<MeetingMinutesTemplate, string> = {
+    agency: "Sơ kết công tác và thống nhất kế hoạch triển khai",
+    neighborhood: "Họp tổ dân phố lấy ý kiến các hộ dân về vệ sinh và trật tự khu phố",
+    parents: "Họp phụ huynh đầu học kỳ và tiếp thu kiến nghị của phụ huynh",
+  };
+  const opinionPrefix =
+    template === "neighborhood"
+      ? "Đại diện hộ dân phát biểu: "
+      : template === "parents"
+        ? "Phụ huynh kiến nghị và giáo viên chủ nhiệm trao đổi: "
+        : "Đại biểu tham dự nêu ý kiến: ";
+
+  return sanitizeMeetingMinutesContent({
+    ten_cuoc_hop: titleByTemplate[template],
+    thoi_gian: null,
+    dia_diem: null,
+    chu_tri: null,
+    thu_ky: null,
+    thanh_phan: [],
+    vang_mat: [],
+    noi_dung: [
+      {
+        van_de: "Nội dung trao đổi chính trong cuộc họp",
+        y_kien: [`${opinionPrefix}${snippet || "Các đại biểu thống nhất theo báo cáo."}`],
+      },
+    ],
+    ket_luan: ["Thống nhất triển khai các nội dung đã trao đổi theo đúng tiến độ."],
+    viec_can_lam: [
+      {
+        viec: "Tổng hợp ý kiến và thông báo tới các thành viên liên quan",
+        nguoi_phu_trach: null,
+        han: null,
+      },
+    ],
+  });
+}
+
+async function generateMeetingMinutes(
+  segments: OutputTranscriptSegment[],
+  options?: CreateOutputOptions,
+): Promise<MeetingMinutesOutputData> {
+  const template: MeetingMinutesTemplate = options?.template ?? "agency";
+  const meta = MeetingMinutesMetaSchema.parse(options?.meta ?? {});
+
+  if (geminiFakeActive()) {
+    const content = buildFakeMeetingMinutes(segments, template);
+    return MeetingMinutesOutputDataSchema.parse({ template, meta, content });
+  }
+
+  const systemPrompt = buildMeetingMinutesSystemPrompt(template);
+  const userPrompt = buildMeetingMinutesUserPrompt(segments);
+  let lastErrorCode = "ai_failed";
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const rawText = await geminiJsonCall({
+        system: systemPrompt,
+        user: userPrompt,
+        responseSchema: MEETING_MINUTES_RESPONSE_SCHEMA,
+        maxOutputTokens: 8192,
+        logTag: `output:meeting_minutes:${template}`,
+      });
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        lastErrorCode = "gemini_invalid_json";
+        continue;
+      }
+
+      try {
+        const content = sanitizeMeetingMinutesContent(parsedJson);
+        return MeetingMinutesOutputDataSchema.parse({ template, meta, content });
+      } catch {
+        lastErrorCode = "gemini_schema_invalid";
+        continue;
+      }
+    } catch (err) {
+      void err;
+      lastErrorCode = "gemini_call_failed";
+    }
+  }
+
+  throw new Error(lastErrorCode);
+}
+
+export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
   action_items: {
     kind: "action_items",
     version: 1,
@@ -307,8 +468,16 @@ export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec<ActionItemsOutpu
     responseSchema: ACTION_ITEMS_RESPONSE_SCHEMA,
     generate: generateActionItems,
   },
+  meeting_minutes: {
+    kind: "meeting_minutes",
+    version: 1,
+    schema: MeetingMinutesOutputDataSchema,
+    systemPrompt: buildMeetingMinutesSystemPrompt("agency"),
+    responseSchema: MEETING_MINUTES_RESPONSE_SCHEMA,
+    generate: generateMeetingMinutes,
+  },
 };
 
-export function getOutputSpec(kind: OutputKind): OutputKindSpec<ActionItemsOutputData> {
+export function getOutputSpec(kind: OutputKind): OutputKindSpec {
   return OUTPUT_REGISTRY[kind];
 }
