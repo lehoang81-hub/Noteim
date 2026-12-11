@@ -673,3 +673,84 @@ Tài liệu này tổng kết kết quả triển khai từng phase thuộc kế
    - Đăng nhập bằng tài khoản mới hoàn toàn (0 buổi) → đồng ý Điều khoản → kiểm hộp thoại hướng dẫn 3 bước tự hiện, bấm **Bỏ qua** hoặc đi hết 3 bước → tải lại trang xác nhận không hiện lại.
    - Vào **Cài đặt > Xem lại hướng dẫn lần đầu** → xác nhận mở lại được.
    - Đăng nhập bằng tài khoản cũ đã có buổi → xác nhận **không** tự hiện làm phiền.
+
+
+---
+
+## Phase 1.9 — Hỏi AI thư mục nguyên tử, Tăng tốc tìm kiếm gom & Báo khi xử lý xong (M5, Web Push)
+
+- **Nhánh**: `p1/09-thong-bao-tim-kiem`
+- **PR nháp**: #116 (`https://github.com/lehoang81-hub/Noteim/pull/116`)
+- **Migration mới**: `drizzle/0015_thin_jimmy_woo.sql` (**CHƯA áp lên prod**)
+
+### 1. Đã làm được gì
+
+- **A. Vá nợ Hỏi AI theo thư mục (`lib/data/server/folders.ts`, `monthly-quota.ts`, `chat-ai.ts`)**:
+  - Bổ sung giới hạn tập trung trong `PLAN_LIMITS` (`folderChatPerDay`: Free 0 / Pro 30; `folderChatPerHourPerUser`: Free 0 / Pro 20).
+  - Đếm nguyên tử **mọi lần gọi AI** (kể cả lỗi) trước khi gọi Gemini qua `share_rate_limits` (`fchat:u:<uid>` theo giờ + `fchat:f:<uid>:<fid>` theo ngày); trả mã lỗi cố định (`quota_exceeded`, `rate_limited`, `ai_unavailable`).
+  - Loại toàn bộ buổi đang ở thùng rác (`deleted_at IS NOT NULL`) khỏi danh sách buổi của thư mục và ngữ cảnh gửi AI; gom truy vấn `transcript_segments` bằng `inArray`.
+  - Chèn câu trả lời AI vào `folder_chat_messages` với `.onConflictDoNothing().returning()` (khắc phục lỗi 502 khi gửi song song câu hỏi có câu trả lời trùng).
+- **B. Tăng tốc tìm kiếm (`searchAll` trong `lib/data/server/sessions.ts`, `components/search/search-screen.tsx`)**:
+  - Câu tìm dưới 2 ký tự (sau `foldVi`) trả rỗng ngay (0 truy vấn DB).
+  - Bỏ vòng lặp N+1: lấy tối đa 300 buổi mới nhất chưa xóa mềm, sau đó chạy song song 4 truy vấn gom `inArray` cho `session_details`, `action_items`, `transcript_segments`, `summary_versions` (tổng cố định **5 truy vấn SELECT**, không tăng theo số buổi).
+  - Cắt kết quả theo trần (50 buổi, 200 đoạn, 100 việc) kèm cờ `has_more` và thông báo trên UI (`vi`/`en`/`ko`); áp trần tần suất 60 lần/phút/người qua `hitRateLimit`.
+- **C. Báo khi xử lý xong (M5, Web Push)**:
+  - Bảng `noteim.push_subscriptions` + migration `drizzle/0015_thin_jimmy_woo.sql` (có `GRANT SELECT, INSERT, UPDATE, DELETE` cho `noteim_app`, tối đa 5 thiết bị/người khóa bằng `SELECT ... FOR UPDATE` trên `noteim.users`).
+  - Dùng `web-push` với 3 biến `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:`). Thiếu bất kỳ biến nào → tắt hẳn (ẩn mục **Thông báo** trong Cài đặt, API trả `503 push_not_configured`), không dùng khóa mặc định.
+  - Chống SSRF bắt buộc ở `lib/push/endpoint.ts` (kiểm **lúc lưu** và **lần nữa lúc gửi**): chỉ `https` cổng 443, không `user:pass`, host thuộc danh sách trắng `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`. Khóa kép test cục bộ chỉ nới `127.0.0.1`/`localhost` khi đủ cả `PUSH_ALLOW_LOCAL_FOR_TESTS=1` VÀ `AUTH_FAKE=1` ngoài production.
+  - Gắn `notifySessionPush` trong `lib/data/server/asr-pipeline.ts` khi buổi chuyển `done` hoặc `failed` (bọc `try/catch` hai lớp, lỗi gửi không làm hỏng xử lý buổi). Nội dung thông báo **trung tính tuyệt đối** (*"Buổi ghi âm đã xử lý xong"* / *"Buổi ghi âm xử lý lỗi, mở app để thử lại"* + `/s/<id>`), không đưa tiêu đề, tên người nói hay nội dung buổi. Phản hồi `404`/`410` tự xóa đăng ký.
+  - Service Worker (`app/sw.js/route.ts`): xử lý sự kiện `push` và `notificationclick` (chỉ mở đường dẫn nội bộ cùng origin).
+  - UI **Cài đặt > Thông báo** (`components/settings/notifications-section.tsx`, đủ `vi`/`en`/`ko`): mặc định tắt, chỉ xin quyền `Notification.requestPermission()` khi người dùng bấm bật, ghi rõ lưu ý iPhone (chỉ nhận khi đã cài ra Màn hình chính, iOS 16.4+), danh sách thiết bị đang bật và nút gỡ.
+  - Đăng xuất (`components/auth/sign-out-button.tsx`, `lib/push/client.ts`): hủy đăng ký trên trình duyệt và xóa dòng trên máy chủ.
+
+### 2. Quyết định khác kế hoạch (nếu có)
+
+- Trong môi trường test cục bộ (`PUSH_ALLOW_LOCAL_FOR_TESTS=1` & `AUTH_FAKE=1` ngoài production), do `web-push@4.0.0` luôn mở TLS ngay cả với URL `http://`, nhánh gửi cục bộ dùng `webpush.generateRequestDetails` + `fetch` (vẫn ký VAPID JWT và mã hóa RFC 8291 `aes128gcm` thật), trong khi production luôn chạy `webpush.sendNotification` qua HTTPS.
+- Đặt cài đặt Web Push thành mục riêng **Cài đặt > Thông báo** (`/settings/thong-bao`) và tự ẩn khi `/api/data/push-subscriptions` trả `503` (giống mẫu **Cài đặt > Tích hợp** ở P1.4).
+
+### 3. Kết quả cổng (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+| --- | --- | --- |
+| Unit tests (`tests/unit/*.test.mjs`) | **47/47 đạt** | Gồm 4 bộ mới `tests/unit/push-endpoint.test.mjs` (whitelist, SSRF, khóa kép) |
+| `pnpm lint` (`eslint` + `check-rules`) | **Đạt (0 lỗi)** | `Bốn điều cấm: sạch` |
+| `pnpm typecheck` | **Đạt (0 lỗi)** | `tsc --noEmit` sạch |
+| `pnpm i18n:check` | **Đạt** | `vi`/`en`/`ko` khớp đúng **2015 khóa** |
+| `pnpm db:test` | **Đạt** | 16/16 migration (`0000`–`0015`), **36/36 bảng** đủ quyền `noteim_app`; mục `5p` khớp 100% mẫu + 150 buổi cố định **5 SELECT** trong **11ms** (cắt 50/200/100 + `has_more=true`); mục `5q` CRUD + unique endpoint + cascade user |
+| `pnpm build` | **Đạt** | Next.js 16.4.6 Turbopack + TypeScript sạch |
+| Playwright E2E `p1-09.spec.ts` (**3 lần liên tiếp**) | **6/6 đạt × 3 lần** | Lần 1: 24.5s, Lần 2: 23.4s, Lần 3: 22.7s (**0 chập chờn**); kiểm thiếu VAPID trả `503 push_not_configured` |
+| Playwright E2E hồi quy (`p0-*`, `p1-*`, `smoke`, `phone` + `desktop`) | **108/108 đạt** | 4 bỏ qua (`BETA_INVITE_ONLY=0` mặc định), **0 lỗi** |
+
+### 4. Migration & SQL hoàn tác (**CHƯA áp lên prod**)
+
+- **File**: `drizzle/0015_thin_jimmy_woo.sql`
+- **Tóm tắt**: Tạo bảng `noteim.push_subscriptions` (`id`, `user_id` FK `ON DELETE CASCADE`, `endpoint` UNIQUE, `p256dh`, `auth`, `user_agent`, `created_at`, `last_success_at`, `failure_count`), chỉ mục `push_subscriptions_endpoint_key` & `push_subscriptions_user_idx`, và cấp quyền `GRANT SELECT, INSERT, UPDATE, DELETE` cho `noteim_app`.
+- **Rủi ro**: Rất thấp — chỉ thêm bảng mới, không sửa bảng hiện có.
+- **SQL hoàn tác**:
+  ```sql
+  DROP TABLE IF EXISTS "noteim"."push_subscriptions";
+  ```
+
+### 5. Biến môi trường mới Hoang cần đặt trên Vercel (để bật Web Push)
+
+- `VAPID_PUBLIC_KEY`: khóa công khai VAPID (sinh bằng `npx web-push generate-vapid-keys`).
+- `VAPID_PRIVATE_KEY`: khóa bí mật VAPID (giữ bí mật, chỉ đặt phía server).
+- `VAPID_SUBJECT`: địa chỉ liên hệ dạng `mailto:admin@<ten-mien>`.
+- Lưu ý: Thiếu bất kỳ biến nào trong 3 biến trên thì tính năng Web Push tự tắt hoàn toàn (ẩn UI, API trả `503`), không ảnh hưởng các phần khác của app.
+
+### 6. CHƯA kiểm
+
+- Thông báo đẩy Web Push thật trên điện thoại **Android** (FCM) và **iPhone** (APNs sau khi cài ra Màn hình chính, iOS 16.4+).
+- Tốc độ tìm kiếm gom trên dữ liệu thật và kết nối mạng thật tới **Supabase** production.
+- Áp migration `0015_thin_jimmy_woo.sql` lên Supabase production.
+
+### 7. Quyết định cần Hoang
+
+- Sinh cặp khóa VAPID (`npx web-push generate-vapid-keys`) và đặt `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` trên Vercel nếu muốn bật Web Push cho đợt beta; nếu chưa đặt ngay thì app vẫn hoạt động bình thường với mục Thông báo được ẩn.
+
+### 8. Danh sách việc Hoang cần tự thử (sau khi merge, áp migration `0015` & đặt biến VAPID)
+
+1. **Web Push trên Android / máy tính**: vào **Cài đặt > Thông báo**, bật công tắc → trình duyệt hiện hộp xin quyền → bấm Cho phép → quay ra ghi âm hoặc nhập một file nhỏ → khóa màn hình hoặc chuyển sang tab khác → xác nhận nhận được thông báo *"Buổi ghi âm đã xử lý xong"* (không hiện tiêu đề buổi), chạm vào mở đúng `/s/<id>`.
+2. **Web Push trên iPhone (iOS 16.4+)**: cài Noteim ra Màn hình chính (Chia sẻ → Thêm vào Màn hình chính), mở app từ biểu tượng ngoài màn hình chính → bật công tắc trong **Cài đặt > Thông báo** → thử tương tự.
+3. **Đăng xuất**: sau khi bật thông báo, vào **Cài đặt > Tài khoản > Đăng xuất**, đăng nhập lại vào **Cài đặt > Thông báo** xác nhận thiết bị cũ đã được gỡ sạch.
+4. **Tìm kiếm nhanh**: mở `/search`, gõ 1 ký tự (không chạy tìm), gõ từ khóa ≥ 2 ký tự kiểm tốc độ phản hồi mượt trên điện thoại.

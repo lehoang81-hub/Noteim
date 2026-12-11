@@ -13,7 +13,7 @@ import * as webpush from "web-push";
 
 import { getDb } from "@/lib/db";
 import { pushSubscriptions, users } from "@/lib/db/schema";
-import { validatePushEndpoint } from "@/lib/push/endpoint";
+import { isLocalPushAllowedForTests, validatePushEndpoint } from "@/lib/push/endpoint";
 
 import { ApiError, type ServerContext } from "./context";
 
@@ -250,22 +250,40 @@ export async function notifySessionPush(
           return;
         }
         try {
-          await webpush.sendNotification(
-            {
-              endpoint: check.url,
-              keys: { p256dh: sub.p256dh, auth: sub.auth },
+          const subscription = {
+            endpoint: check.url,
+            keys: { p256dh: sub.p256dh, auth: sub.auth },
+          };
+          const options = {
+            vapidDetails: {
+              subject: cfg.subject,
+              publicKey: cfg.publicKey,
+              privateKey: cfg.privateKey,
             },
-            payload,
-            {
-              vapidDetails: {
-                subject: cfg.subject,
-                publicKey: cfg.publicKey,
-                privateKey: cfg.privateKey,
-              },
-              timeout: 8000,
-              TTL: 3600,
-            },
-          );
+            timeout: 8000,
+            TTL: 3600,
+          };
+          if (isLocalPushAllowedForTests() && check.url.startsWith("http://")) {
+            const details = webpush.generateRequestDetails(subscription, payload, options);
+            const headers: Record<string, string> = {};
+            for (const [k, v] of Object.entries(details.headers)) {
+              if (v !== undefined) headers[k] = String(v);
+            }
+            const res = await fetch(details.endpoint, {
+              method: details.method,
+              headers,
+              body: details.body ? new Uint8Array(details.body) : undefined,
+              redirect: "manual",
+              signal: AbortSignal.timeout(8000),
+            });
+            if (!res.ok) {
+              throw Object.assign(new Error(`Push local HTTP ${res.status}`), {
+                statusCode: res.status,
+              });
+            }
+          } else {
+            await webpush.sendNotification(subscription, payload, options);
+          }
           await db
             .update(pushSubscriptions)
             .set({ lastSuccessAt: new Date(), failureCount: 0 })
