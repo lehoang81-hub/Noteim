@@ -1331,6 +1331,7 @@
     "byTemplate": "By template",
     "emptyHint": "Type to search across all your sessions.",
     "noResult": "No results for \"{query}\". Try a person's name or a date.",
+    "hasMoreHint": "More results exist. Type a more specific keyword to narrow it down.",
     "groupSessions": "Sessions",
     "groupTranscript": "In spoken words",
     "groupTasks": "Tasks",

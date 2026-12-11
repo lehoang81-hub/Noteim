@@ -1331,6 +1331,7 @@
     "byTemplate": "템플릿별",
     "emptyHint": "입력하면 모든 세션에서 검색합니다.",
     "noResult": "\"{query}\"에 대한 결과가 없습니다. 사람 이름이나 날짜로 검색해 보세요.",
+    "hasMoreHint": "더 많은 결과가 있습니다. 더 구체적인 검색어를 입력해 주세요.",
     "groupSessions": "세션",
     "groupTranscript": "발언 내용",
     "groupTasks": "할 일",

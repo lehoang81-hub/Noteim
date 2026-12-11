@@ -1331,6 +1331,7 @@
     "byTemplate": "Theo mẫu",
     "emptyHint": "Gõ để tìm trong mọi buổi ghi của bạn.",
     "noResult": "Không tìm thấy \"{query}\". Thử tên người hoặc ngày.",
+    "hasMoreHint": "Còn thêm kết quả khác. Hãy gõ từ khóa cụ thể hơn để thu hẹp.",
     "groupSessions": "Buổi ghi",
     "groupTranscript": "Trong lời nói",
     "groupTasks": "Việc cần làm",

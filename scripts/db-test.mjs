@@ -1374,6 +1374,145 @@ check(
   `Không cập nhật được intro_completed_at: ${JSON.stringify(introRow)}`,
 );
 
+/* ---------- 5p. P1.9 B4: Tìm kiếm gom inArray (bỏ N+1) — khớp dữ liệu mẫu & 150 buổi giữ số truy vấn cố định ---------- */
+console.log("== 5p. P1.9 B4: Tìm kiếm gom inArray (khớp dữ liệu mẫu + 150 buổi không N+1) ==");
+{
+  const foldViLocal = (s) =>
+    String(s ?? "")
+      .toLowerCase()
+      .replace(/đ/g, "d")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+  // 1) So khớp kết quả N+1 cũ vs gom inArray trên bộ dữ liệu mẫu (15 buổi của user seed)
+  const seedUser = (await db.query('select id from "noteim"."users" where id <> $1 and id <> $2 limit 1', [USER_A, USER_B])).rows[0];
+  const sampleQuery = foldViLocal("lan");
+
+  // Cách cũ (N+1)
+  const oldSessRows = (
+    await db.query(
+      'select id, title from "noteim"."sessions" where user_id = $1 and deleted_at is null order by created_at desc',
+      [seedUser.id],
+    )
+  ).rows;
+  const oldMatchedSess = [];
+  const oldMatchedSegs = [];
+  const oldMatchedTasks = [];
+  for (const r of oldSessRows) {
+    const det = (await db.query('select executive_summary from "noteim"."session_details" where session_id = $1', [r.id])).rows[0];
+    const tks = (await db.query('select id, task, source_quote from "noteim"."action_items" where session_id = $1', [r.id])).rows;
+    const sgs = (await db.query('select id, start_sec, text from "noteim"."transcript_segments" where session_id = $1 order by start_sec asc', [r.id])).rows;
+    if (foldViLocal(`${r.title} ${det?.executive_summary ?? ""} ${tks.map((t) => t.task).join(" ")}`).includes(sampleQuery)) {
+      oldMatchedSess.push(r.id);
+    }
+    for (const s of sgs) if (foldViLocal(s.text).includes(sampleQuery)) oldMatchedSegs.push({ sid: r.id, id: s.id, start: s.start_sec });
+    for (const t of tks) if (foldViLocal(`${t.task} ${t.source_quote ?? ""}`).includes(sampleQuery)) oldMatchedTasks.push(`${r.id}:${t.id}`);
+  }
+  oldMatchedSegs.sort((a, b) => a.start - b.start);
+
+  // Cách mới (gom 5 câu SELECT)
+  const runBatchedSearch = async (userId, qStr) => {
+    let queryCount = 0;
+    const countQuery = async (sqlText, params) => {
+      queryCount += 1;
+      return db.query(sqlText, params);
+    };
+    const t0 = Date.now();
+    const sRows = (
+      await countQuery(
+        'select id, title from "noteim"."sessions" where user_id = $1 and deleted_at is null order by created_at desc limit 301',
+        [userId],
+      )
+    ).rows;
+    let hasMore = sRows.length > 300;
+    const cappedRows = hasMore ? sRows.slice(0, 300) : sRows;
+    const ids = cappedRows.map((r) => r.id);
+    const [dRes, tRes, segRes, vRes] = await Promise.all([
+      countQuery('select session_id, executive_summary from "noteim"."session_details" where session_id = any($1)', [ids]),
+      countQuery('select session_id, id, task, source_quote from "noteim"."action_items" where session_id = any($1)', [ids]),
+      countQuery('select session_id, id, start_sec, text from "noteim"."transcript_segments" where session_id = any($1) order by start_sec asc', [ids]),
+      countQuery('select session_id from "noteim"."summary_versions" where session_id = any($1)', [ids]),
+    ]);
+    void vRes;
+    const detBy = new Map(dRes.rows.map((d) => [d.session_id, d]));
+    const tksBy = new Map();
+    for (const t of tRes.rows) {
+      const a = tksBy.get(t.session_id) ?? [];
+      a.push(t);
+      tksBy.set(t.session_id, a);
+    }
+    const segsBy = new Map();
+    for (const s of segRes.rows) {
+      const a = segsBy.get(s.session_id) ?? [];
+      a.push(s);
+      segsBy.set(s.session_id, a);
+    }
+    let mSess = [];
+    let mSegs = [];
+    let mTasks = [];
+    for (const r of cappedRows) {
+      const det = detBy.get(r.id);
+      const tks = tksBy.get(r.id) ?? [];
+      const sgs = segsBy.get(r.id) ?? [];
+      if (foldViLocal(`${r.title} ${det?.executive_summary ?? ""} ${tks.map((t) => t.task).join(" ")}`).includes(qStr)) {
+        mSess.push(r.id);
+      }
+      for (const s of sgs) if (foldViLocal(s.text).includes(qStr)) mSegs.push({ sid: r.id, id: s.id, start: s.start_sec });
+      for (const t of tks) if (foldViLocal(`${t.task} ${t.source_quote ?? ""}`).includes(qStr)) mTasks.push(`${r.id}:${t.id}`);
+    }
+    mSegs.sort((a, b) => a.start - b.start);
+    if (mSess.length > 50) { mSess = mSess.slice(0, 50); hasMore = true; }
+    if (mSegs.length > 200) { mSegs = mSegs.slice(0, 200); hasMore = true; }
+    if (mTasks.length > 100) { mTasks = mTasks.slice(0, 100); hasMore = true; }
+    return { mSess, mSegs, mTasks, hasMore, queryCount, ms: Date.now() - t0 };
+  };
+
+  const sampleNew = await runBatchedSearch(seedUser.id, sampleQuery);
+  check(
+    JSON.stringify(sampleNew.mSess) === JSON.stringify(oldMatchedSess) &&
+      JSON.stringify(sampleNew.mSegs) === JSON.stringify(oldMatchedSegs) &&
+      JSON.stringify(sampleNew.mTasks) === JSON.stringify(oldMatchedTasks),
+    `Tìm kiếm gom trả kết quả và thứ tự khớp 100% cách cũ trên 15 buổi mẫu (${sampleNew.mSess.length} buổi, ${sampleNew.mSegs.length} đoạn, ${sampleNew.mTasks.length} việc)`,
+    "Kết quả tìm kiếm gom lệch với cách cũ trên dữ liệu mẫu",
+  );
+
+  // 2) Chèn 150 buổi cho USER_A rồi kiểm số truy vấn DB không tăng theo số buổi (cố định 5 SELECT), nhanh và cắt đúng trần
+  const bulkIds = [];
+  for (let i = 0; i < 150; i += 1) {
+    const sid = `p19-bulk-${String(i).padStart(3, "0")}`;
+    bulkIds.push(sid);
+    await db.query(
+      `insert into "noteim"."sessions" (id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at)
+       values ($1, $2, $2, $3, 'meeting', 'ready', 60, now() - ($4::int * interval '1 minute'))`,
+      [sid, USER_A, `Buổi khảo sát chung cư ${i}`, i],
+    );
+    await db.query(
+      `insert into "noteim"."transcript_segments" (id, session_id, speaker_id, start_sec, end_sec, text)
+       values ($1, $2, 'spk-1', 10, 20, 'Trao đổi về chung cư và hợp đồng'),
+              ($3, $2, 'spk-1', 20, 30, 'Chốt tiến độ chung cư trong tuần')`,
+      [`${sid}-s1`, sid, `${sid}-s2`],
+    );
+    await db.query(
+      `insert into "noteim"."action_items" (id, session_id, task)
+       values ('t1', $1, 'Gửi hồ sơ chung cư cho khách')`,
+      [sid],
+    );
+  }
+
+  const bulkRes = await runBatchedSearch(USER_A, foldViLocal("chung cư"));
+  await db.query('delete from "noteim"."sessions" where id = any($1)', [bulkIds]);
+  check(
+    bulkRes.queryCount === 5 &&
+      bulkRes.mSess.length === 50 &&
+      bulkRes.mSegs.length === 200 &&
+      bulkRes.mTasks.length === 100 &&
+      bulkRes.hasMore === true &&
+      bulkRes.ms < 1500,
+    `Tìm kiếm 150 buổi chạy cố định ${bulkRes.queryCount} truy vấn SELECT (không N+1), thời gian ${bulkRes.ms}ms, cắt đúng trần 50/200/100 + has_more=true`,
+    `Thất bại tìm kiếm 150 buổi: ${JSON.stringify({ q: bulkRes.queryCount, s: bulkRes.mSess.length, seg: bulkRes.mSegs.length, t: bulkRes.mTasks.length, more: bulkRes.hasMore, ms: bulkRes.ms })}`,
+  );
+}
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);

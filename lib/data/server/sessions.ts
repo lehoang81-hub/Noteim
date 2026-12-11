@@ -130,23 +130,23 @@ export function toSession(row: SessionRow): Session {
   };
 }
 
-export function toDetail(row: SessionRow, detail: DetailRow, tasks: ActionRow[]): SessionDetail {
+export function toDetail(row: SessionRow, detail: DetailRow | undefined, tasks: ActionRow[]): SessionDetail {
   const s = toSession(row);
   return {
     ...s,
-    executive_summary: detail.executiveSummary ?? "",
-    speakers: (detail.speakers as Speaker[]) ?? [],
-    topics: (detail.topics as Topic[]) ?? [],
+    executive_summary: detail?.executiveSummary ?? "",
+    speakers: (detail?.speakers as Speaker[]) ?? [],
+    topics: (detail?.topics as Topic[]) ?? [],
     action_items: tasks.map(toActionItem),
-    notes: (detail.notes as Note[]) ?? [],
-    bookmarks: (detail.bookmarks as BookmarkData[]) ?? [],
-    photos: (detail.photos as Photo[]) ?? [],
-    peaks: (detail.peaks as number[]) ?? [],
-    speaker_spans: (detail.speakerSpans as Array<{ speaker_id: string; start_sec: number; end_sec: number }>) ?? [],
-    send_history: (detail.sendHistory as Array<{ sent_at: string; recipient_count: number }>) ?? [],
-    gap_check: (detail.gapCheck as SavedGapCheck | null) ?? undefined,
-    gap_check_done: detail.gapCheckDone ?? [],
-    pending_ai_questions: detail.pendingAiQuestions ?? [],
+    notes: (detail?.notes as Note[]) ?? [],
+    bookmarks: (detail?.bookmarks as BookmarkData[]) ?? [],
+    photos: (detail?.photos as Photo[]) ?? [],
+    peaks: (detail?.peaks as number[]) ?? [],
+    speaker_spans: (detail?.speakerSpans as Array<{ speaker_id: string; start_sec: number; end_sec: number }>) ?? [],
+    send_history: (detail?.sendHistory as Array<{ sent_at: string; recipient_count: number }>) ?? [],
+    gap_check: (detail?.gapCheck as SavedGapCheck | null) ?? undefined,
+    gap_check_done: detail?.gapCheckDone ?? [],
+    pending_ai_questions: detail?.pendingAiQuestions ?? [],
     // C1-09 mục 4: băng "Tóm tắt lại" và hạn mức Free đếm phía máy chủ
     transcript_stale: row.transcriptStale,
     resummarize_count: row.resummarizeCount,
@@ -1398,22 +1398,81 @@ export async function chatAsk(ctx: ServerContext, sessionId: string, question: s
   }
 }
 
-/* ---------- Tìm kiếm xuyên buổi (M4-02) ---------- */
+/* ---------- Tìm kiếm xuyên buổi (M4-02 + P1.9 B1–B3 bỏ N+1) ---------- */
+
+export const SEARCH_MAX_SESSIONS_SCANNED = 300;
+export const SEARCH_MAX_RESULT_SESSIONS = 50;
+export const SEARCH_MAX_RESULT_SEGMENTS = 200;
+export const SEARCH_MAX_RESULT_TASKS = 100;
+export const SEARCH_RATE_LIMIT_PER_MIN = 60;
+const SEARCH_RATE_WINDOW_MS = 60 * 1000;
 
 export async function searchAll(ctx: ServerContext, query: string): Promise<SearchResult> {
-  const db = getDb();
   const q = foldVi(query.trim());
-  const out: SearchResult = { sessions: [], segments: [], tasks: [] };
-  if (!q) return out;
-  const rows = await db
+  const out: SearchResult = { sessions: [], segments: [], tasks: [], has_more: false };
+  // P1.9 B2: câu tìm dưới 2 ký tự (sau foldVi) trả rỗng ngay, không tốn truy vấn DB
+  if (q.length < 2) return out;
+
+  // P1.9 B3: trần tần suất tìm kiếm theo người dùng (60 lần/phút)
+  const allowed = await hitRateLimit(`search:u:${ctx.userId}`, SEARCH_RATE_LIMIT_PER_MIN, SEARCH_RATE_WINDOW_MS);
+  if (!allowed) {
+    throw new ApiError(429, "rate_limited", "Bạn đang tìm kiếm quá nhanh, vui lòng thử lại sau.");
+  }
+
+  const db = getDb();
+  // P1.9 B1: lấy tối đa 300 buổi mới nhất (+1 để biết có bị cắt hay không), sau đó gom inArray (không N+1)
+  const fetchedRows = await db
     .select()
     .from(sessions)
     .where(and(eq(sessions.userId, ctx.userId), isNull(sessions.deletedAt)))
-    .orderBy(desc(sessions.createdAt));
+    .orderBy(desc(sessions.createdAt))
+    .limit(SEARCH_MAX_SESSIONS_SCANNED + 1);
+
+  let hasMore = fetchedRows.length > SEARCH_MAX_SESSIONS_SCANNED;
+  const rows = hasMore ? fetchedRows.slice(0, SEARCH_MAX_SESSIONS_SCANNED) : fetchedRows;
+  if (rows.length === 0) return out;
+
+  const sessionIds = rows.map((r) => r.id);
+
+  // 4 truy vấn gom song song cho toàn bộ tối đa 300 buổi (tổng cố định 5 SELECT, không tăng theo số buổi)
+  const [detailRows, taskRows, segmentRows, versionRows] = await Promise.all([
+    db.select().from(sessionDetails).where(inArray(sessionDetails.sessionId, sessionIds)),
+    db.select().from(actionItems).where(inArray(actionItems.sessionId, sessionIds)),
+    db
+      .select()
+      .from(transcriptSegments)
+      .where(inArray(transcriptSegments.sessionId, sessionIds))
+      .orderBy(transcriptSegments.startSec),
+    db.select().from(summaryVersions).where(inArray(summaryVersions.sessionId, sessionIds)),
+  ]);
+
+  const detailById = new Map(detailRows.map((d) => [d.sessionId, d]));
+  const tasksBySession = new Map<string, (typeof taskRows)[number][]>();
+  for (const t of taskRows) {
+    const list = tasksBySession.get(t.sessionId) ?? [];
+    list.push(t);
+    tasksBySession.set(t.sessionId, list);
+  }
+  const segsBySession = new Map<string, (typeof segmentRows)[number][]>();
+  for (const seg of segmentRows) {
+    const list = segsBySession.get(seg.sessionId) ?? [];
+    list.push(seg);
+    segsBySession.set(seg.sessionId, list);
+  }
+  const versionsBySession = new Map<string, (typeof versionRows)[number][]>();
+  for (const v of versionRows) {
+    const list = versionsBySession.get(v.sessionId) ?? [];
+    list.push(v);
+    versionsBySession.set(v.sessionId, list);
+  }
+
   for (const row of rows) {
-    const [detail, tasks, segments] = await Promise.all([getDetailRow(row.id), getTasks(row.id), db.select().from(transcriptSegments).where(eq(transcriptSegments.sessionId, row.id)).orderBy(transcriptSegments.startSec)]);
+    const detail = detailById.get(row.id);
+    const tasks = tasksBySession.get(row.id) ?? [];
+    const segments = segsBySession.get(row.id) ?? [];
+    const versions = versionsBySession.get(row.id) ?? [];
+
     const d = toDetail(row, detail, tasks);
-    const versions = await db.select().from(summaryVersions).where(eq(summaryVersions.sessionId, row.id));
     const all: SummaryVersion[] = [originalVersion(d), ...versions.map(versionFromRow)];
     const hayTitle = foldVi(
       [
@@ -1427,7 +1486,6 @@ export async function searchAll(ctx: ServerContext, query: string): Promise<Sear
       ].join(" "),
     );
     if (hayTitle.includes(q)) {
-      // Tách phần việc cần làm: SearchResult.sessions nhận Session nhẹ
       const { action_items, ...rest } = d;
       void action_items;
       out.sessions.push(rest);
@@ -1444,7 +1502,22 @@ export async function searchAll(ctx: ServerContext, query: string): Promise<Sear
       if (foldVi(`${t.task} ${t.sourceQuote ?? ""}`).includes(q)) out.tasks.push(toActionItem(t));
     }
   }
+
   out.segments.sort((a, b) => a.segment.start_sec - b.segment.start_sec);
+
+  if (out.sessions.length > SEARCH_MAX_RESULT_SESSIONS) {
+    out.sessions = out.sessions.slice(0, SEARCH_MAX_RESULT_SESSIONS);
+    hasMore = true;
+  }
+  if (out.segments.length > SEARCH_MAX_RESULT_SEGMENTS) {
+    out.segments = out.segments.slice(0, SEARCH_MAX_RESULT_SEGMENTS);
+    hasMore = true;
+  }
+  if (out.tasks.length > SEARCH_MAX_RESULT_TASKS) {
+    out.tasks = out.tasks.slice(0, SEARCH_MAX_RESULT_TASKS);
+    hasMore = true;
+  }
+  out.has_more = hasMore;
   return out;
 }
 
