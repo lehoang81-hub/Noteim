@@ -243,7 +243,7 @@ export const GET = routeHandler(async (request: Request, { params }: Params) => 
     action: "export_docx",
     targetType: "session",
     targetId: sessionId,
-    meta: { kind, output_id: outputId ?? undefined },
+    meta: { kind, output_id: kind === "minutes" && outputId && UUID_RE.test(outputId) ? outputId : undefined },
   });
 
   return new Response(new Uint8Array(buf), {

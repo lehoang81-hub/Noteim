@@ -431,7 +431,7 @@ async function generateMeetingMinutes(
         system: systemPrompt,
         user: userPrompt,
         responseSchema: MEETING_MINUTES_RESPONSE_SCHEMA,
-        maxOutputTokens: 4096,
+        maxOutputTokens: 8192,
         logTag: `output:meeting_minutes:${template}`,
       });
 

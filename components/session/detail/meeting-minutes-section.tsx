@@ -50,7 +50,8 @@ function readStoredMeta(): StoredMeta {
     return {
       governing_body: typeof parsed.governing_body === "string" ? parsed.governing_body.slice(0, 120) : "",
       organization: typeof parsed.organization === "string" ? parsed.organization.slice(0, 120) : "",
-      document_number: typeof parsed.document_number === "string" ? parsed.document_number.slice(0, 60) : "",
+      // Số văn bản mỗi buổi một khác: KHÔNG nhớ từ lần trước.
+      document_number: "",
       locality: typeof parsed.locality === "string" ? parsed.locality.slice(0, 80) : "",
       extra_unit: typeof parsed.extra_unit === "string" ? parsed.extra_unit.slice(0, 80) : "",
       school_year: typeof parsed.school_year === "string" ? parsed.school_year.slice(0, 40) : "",
@@ -63,7 +64,7 @@ function readStoredMeta(): StoredMeta {
 function writeStoredMeta(next: StoredMeta): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(META_STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(META_STORAGE_KEY, JSON.stringify({ ...next, document_number: "" }));
   } catch {
     // Bỏ qua khi bộ nhớ trình duyệt bị chặn hoặc đầy
   }
@@ -112,7 +113,7 @@ export function MeetingMinutesSection({
       organization: form.organization.trim() || null,
       document_number: form.document_number.trim() || null,
       locality: form.locality.trim() || null,
-      date_iso: detail.created_at ? detail.created_at.slice(0, 10) : null,
+      date_iso: null, // máy chủ tự điền ngày theo giờ Việt Nam (UTC+7)
       extra_unit: form.extra_unit.trim() || null,
       school_year: template === "parents" ? form.school_year.trim() || null : null,
     };
