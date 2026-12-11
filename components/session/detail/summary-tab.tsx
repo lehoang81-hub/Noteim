@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ClipboardCopy, Ellipsis, Languages, Link2, Pencil, Quote, Scissors, ListPlus, Loader2, X } from "lucide-react";
+import { Check, ClipboardCopy, Download, Ellipsis, Languages, Link2, Pencil, Quote, Scissors, ListPlus, Loader2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { SummaryBullet, UserNote } from "@/components/session/summary-bullet";
@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { formatClock } from "@/components/ribbon/draw";
 import { data, DataError, type Lang, type SessionDetail, type SummaryVersion, type Template } from "@/lib/data";
 import { footerNote, sectionTitle, speakerLabel } from "@/lib/data/localize";
+import { downloadSessionDocx } from "@/lib/export/docx/download-client";
 import { decimal } from "@/lib/format";
 import type { ShareIntent } from "./share-sheet";
 import { cn } from "@/lib/cn";
@@ -97,6 +98,7 @@ export function SummaryTab({
 }) {
   const t = useTranslations("session");
   const ts = useTranslations("summary");
+  const to = useTranslations("outputs");
   const tl = useTranslations(); // nhãn hệ thống + tên ngôn ngữ ở cấp gốc
   const locale = useLocale(); // tên phần template theo ngôn ngữ giao diện
   const toast = useToast();
@@ -329,7 +331,29 @@ export function SummaryTab({
         </div>
       ) : null}
 
-      <h2 className="mt-6 text-small font-semibold text-ink-2">{t("keyPoints")}</h2>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-small font-semibold text-ink-2">{t("keyPoints")}</h2>
+        {!detail.is_sample ? (
+          <Button
+            variant="secondary"
+            data-testid="summary-download-docx"
+            onClick={() => {
+              void downloadSessionDocx(detail.id, "summary")
+                .then(() => toast.show({ tone: "success", message: to("docxDownloaded") }))
+                .catch((err) => {
+                  const code = err instanceof Error ? err.message : "export_failed";
+                  toast.show({
+                    tone: "error",
+                    message: code === "rate_limited" ? to("docxRateLimited") : to("docxDownloadError"),
+                  });
+                });
+            }}
+          >
+            <Download aria-hidden={true} className="size-4" strokeWidth={1.75} />
+            {to("downloadWord")}
+          </Button>
+        ) : null}
+      </div>
       {/* Nội dung bản tóm tắt theo ngôn ngữ của bản đang xem: lang để chữ Hàn
           không ngắt giữa từ và trình đọc màn hình đọc đúng giọng (Mục 2 review #52) */}
       <p lang={verLang} className="mt-1 text-body text-ink">{version.executive_summary}</p>
