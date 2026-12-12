@@ -1039,3 +1039,85 @@ Nhánh: `p1-12-mcp` (PR nháp **#119**). **Không merge, CHƯA áp migration `00
 4. Hỏi Claude thử 1 câu mẫu tiếng Việt (ví dụ: *"Tìm các ghi chú gần đây của tôi và liệt kê việc còn mở"*), xác nhận Claude gọi được công cụ chỉ đọc và trả lời đúng dữ liệu.
 5. Quay lại **Cài đặt → Kết nối AI (MCP)** trên Noteim: thấy kết nối vừa tạo có mốc "lần dùng gần nhất" → bấm **Thu hồi** → hỏi lại trên Claude xác nhận bị từ chối truy cập ngay lập tức.
 
+---
+
+## Phase 1.13 — Lời hứa đúng người, đúng chỗ (xử lý nhiều người nói chồng nhau)
+
+Nhánh: `p1-13-loi-hua-nguoi-noi` (PR nháp **#122**, tách từ `main` commit `d7efb3b`). **Không tự merge, KHÔNG có migration DB, KHÔNG có biến môi trường mới, không đụng repo ChiaMoney/Duongrung360.**
+
+### 1. Tóm tắt 4 việc đã làm
+
+- **Việc 1 — Giữ đúng người nhận khi trích việc cần làm (`lib/outputs/recipient-validator.ts`, `lib/data/server/summarize.ts`, `lib/data/server/outputs-ai.ts`, `lib/outputs/types.ts`, `components/session/detail/outputs-tab.tsx`)**:
+  - Cập nhật system prompt trong `summarize.ts` (mục `action_items`) và `ACTION_ITEMS_SYSTEM_PROMPT` trong `outputs-ai.ts`: bắt buộc giữ nguyên người nhận/đối tượng đúng như lời nói (`"cho em"`, `"cho anh Nam"`, `"cho chị"`, `"cho khách"`), cấm thay bằng từ khái quát (`"mọi người"`, `"cả nhóm"`, `"các bạn"`, `"tất cả"`, `"team"`, `"khách hàng"`) và không tự thêm người nhận khi lời nói không nêu.
+  - Tạo bộ kiểm tra xác định thuần `sanitizeActionRecipient(task, sourceQuote)` (`lib/outputs/recipient-validator.ts`, dùng `normalizeForMatch` bỏ dấu/không phân biệt hoa thường): nếu `task` chứa `"cho <khái quát>"` mà cụm đó không xuất hiện trong `sourceQuote` thì cắt bỏ khỏi `task` (tránh cắt nhầm từ ghép như `"khách sạn"`, `"khách quan"`); thiếu `sourceQuote` thì giữ nguyên, không đoán.
+  - Gắn vào `normalizePlan` của `summarize.ts` và `validateActionItemsOutput` của `outputs-ai.ts` (thêm `"recipient"` tùy chọn vào `ConfirmationFieldSchema` và badge *"Người nhận cần xác nhận"* ở tab Đầu ra). Bổ sung ca giả `GEMINI_FAKE=1` để E2E chạm đúng nhánh cắt `"cho mọi người"`.
+- **Việc 2 — MCP gộp đoạn vụn, gắn cờ đoạn bất ổn & dặn Claude cách trả lời (`lib/transcript/merge.ts`, `lib/transcript/stability.ts`, `lib/mcp/tools.ts`)**:
+  - Module thuần `lib/transcript/merge.ts` (`MERGE_CONFIG = { maxGapSec: 2, maxMergedChars: 600 }`): gộp các đoạn liền nhau, cùng người nói, cách nhau ≤ 2 giây (chỉ áp cho đầu ra MCP và tính độ ổn định, không sửa DB gốc). Nối không nuốt chữ: mảnh trước là 1 chữ cái đơn (`"C"`) + mảnh sau không bắt đầu bằng khoảng trắng và mở đầu bằng chữ cái (`"ó thể"`) → `"Có thể"`, ngược lại nối bằng dấu cách; trần 600 ký tự; cung cấp `paginateMergedTranscript` để phân trang `offset`/`next_offset`/`total_segments` nhất quán trên danh sách đã gộp.
+  - Module thuần `lib/transcript/stability.ts` (`STABILITY_CONFIG = { windowSec: 10, minSpeakerSwitches: 4, maxShortSegmentWords: 3, minAlternatingShortSegments: 3, lowReliabilityRatio: 0.25, actionWindowSec: 10 }`): chạy `O(n)` **sau khi gộp**, đánh dấu mọi đoạn trong cửa sổ trượt 10 giây có ≥ 4 lần đổi người nói hoặc ≥ 3 đoạn ≤ 3 từ xen kẽ giữa các người nói khác nhau; không ném lỗi với đầu vào rỗng/1 đoạn/`start_sec` âm, NaN, lộn xộn/10.000 đoạn.
+  - Tích hợp vào 4 công cụ MCP (`lib/mcp/tools.ts`):
+    - `get_transcript`: trả danh sách đã gộp, chỉ gắn `speaker_unstable: true` trên đoạn bất ổn (không thêm trường cho đoạn ổn), chỉ trả `speaker_notice` (chuỗi tĩnh do code sinh, không chứa nội dung người dùng) khi trang hiện tại có ít nhất một đoạn bất ổn.
+    - `search_notes`: chỉ truy vấn đoạn cho đúng các buổi có hit transcript trong kết quả (tối đa `limit ≤ 10`), gắn `speaker_unstable: true` khi đúng.
+    - `get_session`: thêm `speaker_reliability: "ok" | "low"` (`"low"` khi tỉ lệ đoạn bất ổn > 25%), kèm `source_quote`, `timestamp_sec`, `speaker_unstable` cho `action_items`.
+    - `list_action_items`: thêm `source_quote`, `timestamp_sec`, `speaker_unstable: true | false | null` (`null` khi không có `timestamp_sec`), tính theo cửa sổ ±10 giây chỉ cho các buổi nằm trong ≤ 100 mục kết quả (không đọc cả kho).
+    - Cập nhật `description` của `get_transcript`, `list_action_items`, `search_notes`: nhắc AI trích nguyên câu nói kèm mốc giây khi nêu ai hứa/làm gì, và ghi `'chưa rõ ai nói'` nếu đoạn có cờ `speaker_unstable`.
+- **Việc 3 — App: dấu *"Cần xác nhận người làm"* & banner buổi nhiều người nói chồng (`lib/data/types.ts`, `lib/data/server/sessions.ts`, `lib/data/server/tasks.ts`, `components/session/task-row.tsx`, `components/session/detail/{tasks-tab,task-sheet,session-detail}.tsx`, `messages/{vi,en,ko}.json`)**:
+  - Thêm `assignee_uncertain?: boolean | null` vào `ActionItem` và `speaker_reliability?: "ok" | "low" | null` vào `SessionDetail` (tính lúc đọc bằng cùng `merge.ts` + `stability.ts`, **không lưu DB**).
+  - Tab Việc trong chi tiết buổi: mục có người phụ trách (kể cả `c-me` từ `speaker_index === 0`) và `timestamp_sec` rơi vào đoạn bất ổn hiện nhãn bấm được **"Cần xác nhận người làm"** → bấm vào mở đúng `TaskSheet` sẵn có; sau khi lưu xác nhận/đổi người phụ trách qua `PUT /api/data/tasks`, cờ biến mất ngay và giữ trạng thái sau khi tải lại trang.
+  - Đầu chi tiết buổi: khi `speaker_reliability === "low"`, hiện banner một dòng *"Buổi này có nhiều người nói chồng nhau, nhãn người nói có thể chưa đúng. Lần sau đặt máy gần người chính."* kèm nút tắt lưu cục bộ theo riêng từng buổi (`localStorage`).
+  - Bổ sung fallback hiển thị/chọn `"c-me"` (*"Bạn"*) trong `TasksTab` và `TaskSheet` khi tài khoản mới chưa có dòng `"c-me"` trong bảng `contacts`.
+- **Việc 4 — MCP `owner` của `c-me` không còn rỗng (`lib/mcp/speakers.ts`, `lib/mcp/oauth.ts`, `lib/mcp/tools.ts`)**:
+  - Thêm hàm thuần `resolveOwnerLabel` trong `lib/mcp/speakers.ts`: khi `assigneeContactId === "c-me"`, dùng đúng quy tắc `ME_SUFFIX` (`"<Tên> (chủ tài khoản Noteim)"` nếu có tên trên speaker `is_me` hoặc `users.display_name`, ngược lại `"Tôi (chủ tài khoản Noteim)"`); liên hệ khác tra `contactNames`; mã lạ trả `null` (không bịa).
+  - Đọc thêm `users.displayName` ngay trong câu `SELECT` của `authenticateMcpBearer` (0 truy vấn DB thêm) và áp dụng cho cả `get_session` lẫn `list_action_items`.
+
+### 2. Migration & Biến môi trường
+
+- **Migration DB**: **KHÔNG có** (không thêm bảng, không thêm cột; `speaker_reliability`, `speaker_unstable`, `assignee_uncertain` đều tính lúc đọc; các trường mới trong `ActionItem`/`SessionDetail` và giá trị `"recipient"` trong `ConfirmationFieldSchema` hoàn toàn tương thích ngược với dữ liệu cũ).
+- **Biến môi trường mới**: **KHÔNG có**.
+
+### 3. Kết quả cổng chất lượng (số liệu thật)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| Unit tests (`node --test --experimental-strip-types tests/unit/*.test.mjs`) | **92/92 đạt** | Gồm **10 bài mới**: `transcript-merge-stability.test.mjs` (5 bài: gộp `"C"+"ó thể"`, giới hạn 2s/600 ký tự, phân trang nhiều trang không mất/không lặp, buổi sạch vs buổi 20 đoạn xen kẽ 3 người trong 10s, đầu vào rỗng/1 đoạn/`start_sec` âm/NaN/lộn xộn & 10.000 đoạn chạy ~113ms), `recipient-validator.test.mjs` (4 bài: cắt `"cho mọi người"` & cụm khái quát khác, giữ khi có trong lời gốc, giữ khi thiếu `source_quote`, không cắt nhầm `"khách sạn"`), `mcp-speakers.test.mjs` (+1 bài `resolveOwnerLabel`: `c-me` có tên, không tên, liên hệ hợp lệ, mã lạ → `null`) |
+| `pnpm lint` (ESLint + `check-rules.mjs`) | **Đạt (0 lỗi)** | `Bốn điều cấm: sạch` |
+| `pnpm typecheck` (`tsc --noEmit`) | **Đạt (0 lỗi)** | Không lỗi kiểu |
+| `pnpm i18n:check` | **Đạt** | `vi/en/ko` cùng **2111 khóa** (thêm 4 khóa mới) |
+| `pnpm db:test` | **Đạt** | 17/17 migration, 39/39 bảng đủ quyền `noteim_app`, toàn bộ mục 1–5r đạt |
+| `pnpm build` | **Đạt** | `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote NEXT_PUBLIC_CHIAMONEY_URL=https://chiamoney.vercel.app` |
+| `tests/e2e/p1-13.spec.ts` (DB sạch, `phone` + `desktop`) | **2/2 đạt** | `phone` 13,8s + `desktop` 13,5s (31,5s): buổi sạch vs buổi nhiễu `[overlap-noisy]`; validator cắt `"cho mọi người"` cả ở tóm tắt lẫn Đầu ra; MCP SDK gộp `"C"+"ó thể"` → `"Có thể"`, gắn `speaker_unstable` + `speaker_notice`, phân trang nhiều trang, `owner` `"Hoàng (chủ tài khoản Noteim)"`; App hiện/tắt banner & bấm *"Cần xác nhận người làm"* → mở `TaskSheet` → Lưu → cờ biến mất sau reload |
+| `tests/e2e/p1-12.spec.ts` (DB sạch, `phone` + `desktop`) | **2/2 đạt** | `phone` 14,0s + `desktop` 11,4s (31,1s), đã bổ sung kiểm `speaker_reliability`, `owner` `c-me`, `speaker_unstable: false` và vắng `speaker_notice` trên buổi sạch |
+| `tests/e2e/p1-11.spec.ts` (DB sạch, `phone` + `desktop`) | **2/2 đạt** | 18,6s |
+| `tests/e2e/smoke.spec.ts` (DB sạch, `phone` + `desktop`) | **8/8 đạt** | 2 bỏ qua đúng thiết kế (cử chỉ chỉ-phone trên desktop); 37,5s |
+| **Tổng E2E (4 spec, mỗi file trên 1 DB sạch)** | **14/14 đạt** | 2 bỏ qua, **0 lỗi** |
+
+### 4. Các quyết định kỹ thuật tự đưa ra & lý do
+
+1. **Hằng số & điều kiện xen kẽ trong `lib/transcript/stability.ts`**:
+   - Dùng đúng ngưỡng đề bài (`windowSec = 10`, `minSpeakerSwitches = 4`, `maxShortSegmentWords = 3`, `minAlternatingShortSegments = 3`, `lowReliabilityRatio = 0.25`, `actionWindowSec = 10`) gom trong `STABILITY_CONFIG`.
+   - Với điều kiện (b) *"≥ 3 đoạn ≤ 3 từ xen kẽ giữa các người nói khác nhau"*: chỉ đếm các đoạn ngắn có ít nhất một láng giềng ngắn liền kề khác người nói (ví dụ `A-B-A` hoặc `A-B-C` = 3 → bất ổn; còn `A-A-A` = 0 và `A-A-B` = 2 → không báo giả).
+   - Cài thuật toán cửa sổ trượt hai con trỏ + mảng hiệu (`O(n)`) nên 10.000 đoạn xử lý dưới 120ms, an toàn trên Vercel Hobby.
+2. **Cách xác nhận người làm không cần migration (và đề xuất cho phase sau)**:
+   - Khi bấm nhãn *"Cần xác nhận người làm"* → mở `TaskSheet` sẵn có → bấm **Lưu** gọi `PUT /api/data/tasks` như cũ. Nếu người dùng chuyển về *"Chưa giao"*, server tự hết gắn `assignee_uncertain` vì không còn người phụ trách; nếu người dùng đổi sang người khác hoặc xác nhận giữ nguyên, trình duyệt lưu `taskId` vào `localStorage` theo riêng buổi (`noteim-task-assignee-confirmed:<sessionId>`) bằng `useSyncExternalStore` để cờ biến mất ngay và giữ qua reload trên máy đó mà không cần thêm cột DB.
+   - **Đề xuất khi muốn đồng bộ trạng thái "đã xác nhận người làm" xuyên thiết bị (phase sau)**: thêm cột nullable `assignee_confirmed_at timestamptz` vào `noteim.action_items` (migration nhỏ, không phá dữ liệu cũ), đặt `now()` mỗi lần người dùng lưu qua `PUT /api/data/tasks`, và bỏ cờ `assignee_uncertain` khi `assignee_confirmed_at IS NOT NULL`.
+3. **Validator người nhận (`lib/outputs/recipient-validator.ts`)**:
+   - Đặt danh sách `GENERIC_RECIPIENT_PHRASES` sắp từ cụm dài đến ngắn (`"mọi người"`, `"cả nhóm"`, `"các bạn"`, `"tất cả"`, `"khách hàng"`, `"team"`, `"khách"`), so khớp bỏ dấu/không phân biệt hoa thường trên ranh giới từ và có ngoại lệ cho từ ghép không chỉ người nhận (`"khách sạn"`, `"khách quan"`).
+   - Giữ nguyên dấu và chữ hoa/thường phần còn lại của `task` nhờ ánh xạ chỉ số ký tự gốc (`foldWithIndexMap`), không viết lại câu bằng AI.
+4. **Sửa lỗi phụ phát hiện qua E2E (`fakeCleanLine` trong `lib/data/server/summarize.ts`)**:
+   - `fakeCleanLine` trước đây viết hoa ký tự đầu của mọi đoạn ngay cả khi không cắt tiếng đệm nào, khiến mảnh `"ó thể..."` bị đổi thành `"Ó thể..."` → gộp thành `"CÓ thể..."`. Đã trả nguyên `raw` khi không có tiếng đệm nào bị cắt.
+
+### 5. Tự rà bảo mật, CHƯA kiểm & rủi ro còn lại
+
+- **Tự rà bảo mật**:
+  - `MCP_SPEAKER_UNSTABLE_NOTICE` là hằng chuỗi tĩnh trong code, không nội suy dữ liệu người dùng; các cờ `speaker_unstable` / `assignee_uncertain` chỉ là boolean/null.
+  - Không có `console.log`/`console.error` ghi đoạn thoại ở các file mới/sửa.
+  - Ngày hiển thị trong MCP tiếp tục dùng `toVnDateParts` (giờ Việt Nam UTC+7), không lộ sai lệch UTC.
+- **CHƯA kiểm**:
+  - Kiểm thử trên bản ghi thật nhiều người nói chồng nhau (như buổi 09:26 của Hoàng) qua **Claude / ChatGPT thật** nối vào MCP production để đánh giá độ tuân thủ câu nhắc `'chưa rõ ai nói'` và độ nhạy của ngưỡng `lowReliabilityRatio = 25%`.
+  - Chất lượng thực tế của prompt giữ người nhận trên **Gemini thật** với nhiều kiểu câu nói tự nhiên tiếng Việt (ví dụ AI dùng giới từ khác `"cho"` như `"gửi tới mọi người"` hoặc `"báo cả nhóm"` — xem rủi ro bên dưới).
+  - Trải nghiệm banner và nút *"Cần xác nhận người làm"* trên màn hình **iPhone/Android thật**.
+- **Rủi ro còn lại**:
+  - Validator người nhận hiện cắt mẫu `"cho <khái quát>"` đúng theo đề bài; nếu Gemini thật viết `"gửi tới mọi người"` hoặc `"gửi tất cả"` (không có chữ `"cho"`), validator sẽ chưa tự cắt dù system prompt đã cấm — có thể mở rộng danh sách giới từ sau khi quan sát log thực tế.
+  - Trạng thái *"đã xác nhận người làm"* khi giữ nguyên/đổi sang người phụ trách khác hiện lưu ở `localStorage` của trình duyệt (do luật không migration), nên mở trên thiết bị khác vẫn thấy nhãn nhắc lại cho tới khi áp đề xuất cột `assignee_confirmed_at`.
+  - `get_transcript` nạp tối đa 10.000 đoạn của một buổi để gộp và tính cửa sổ bất ổn; với buổi cực dài (nhiều giờ nói liên tục > 10.000 đoạn thô), phần sau mốc 10.000 sẽ bị chặn theo trần an toàn bộ nhớ.
+
+

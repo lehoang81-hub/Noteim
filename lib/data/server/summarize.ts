@@ -471,7 +471,7 @@ function fakeCleanLine(raw: string): string {
   const stripped = raw
     .replace(/^(?:Dạ\s+em\s+chào\s+anh,\s*|Ừ\s+em,\s*|Dạ\s+em\s+|Dạ\s+|Ờ,\s*|À,\s*|Ừm,\s*)/i, "")
     .trim();
-  if (!stripped) return raw;
+  if (!stripped || stripped === raw.trim()) return raw;
   return stripped.charAt(0).toLocaleUpperCase("vi") + stripped.slice(1);
 }
 
