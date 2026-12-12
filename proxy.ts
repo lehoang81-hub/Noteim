@@ -21,18 +21,29 @@ import { getToken } from "next-auth/jwt";
 
 import { getSessionCookieName } from "@/lib/auth/session-cookie";
 
-/** Đường ghi mở cho người ẩn danh: Gap Check, link chia sẻ công khai, góp ý và báo lỗi (P0). */
+/** Đường ghi mở cho người ẩn danh hoặc tự xác thực OAuth 2.1 / Bearer token (P0 + P1.12 MCP). */
 function isAnonymousWriteAllowed(pathname: string): boolean {
   return (
     /^\/api\/sessions\/[^/]+\/gap-check\/?$/.test(pathname) ||
     /^\/api\/public\/share\/[^/]+(?:\/view)?\/?$/.test(pathname) ||
     pathname === "/api/feedback" ||
-    pathname === "/api/errors"
+    pathname === "/api/errors" ||
+    pathname === "/api/mcp" ||
+    pathname === "/api/oauth/register" ||
+    pathname === "/api/oauth/token"
   );
 }
 
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (pathname === "/authorize" || pathname.startsWith("/authorize/")) {
+    const res = NextResponse.next();
+    res.headers.set("X-Frame-Options", "DENY");
+    res.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
 
   if (request.method === "GET" || request.method === "HEAD") {
     return NextResponse.next();
@@ -61,5 +72,5 @@ export default async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*"],
+  matcher: ["/api/:path*", "/authorize"],
 };

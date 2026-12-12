@@ -35,6 +35,8 @@ function isNeverCachePath(pathname) {
     pathname.startsWith("/p/") ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/join/") ||
+    pathname.startsWith("/authorize") ||
+    pathname.startsWith("/.well-known/") ||
     pathname === "/share-target"
   );
 }
