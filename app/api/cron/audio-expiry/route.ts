@@ -21,6 +21,7 @@ import { purgeExpiredTrashSessions } from "@/lib/data/server/trash-purge";
 import { retryDueWebhookDeliveries } from "@/lib/data/server/webhook-delivery";
 import { classifyBackupError, runDailyBackup } from "@/lib/data/server/backup";
 import { recordAppError } from "@/lib/data/server/beta";
+import { cleanupExpiredMcpOAuth } from "@/lib/mcp/oauth";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -37,6 +38,15 @@ export async function GET(request: Request): Promise<Response> {
 
   // Dọn nhật ký lỗi ứng dụng cũ hơn 30 ngày (P0 Phase 0.4) — luôn chạy kể cả khi chưa nối R2
   const prunedErrors = await pruneOldAppErrors(30).catch(() => 0);
+
+  // Dọn mã ủy quyền MCP hết hạn quá 1 ngày và client không có token quá 7 ngày (P1.12 B10)
+  let mcpCleanup: Awaited<ReturnType<typeof cleanupExpiredMcpOAuth>> | { error: string };
+  try {
+    mcpCleanup = await cleanupExpiredMcpOAuth();
+  } catch (err) {
+    console.error("[cron/audio-expiry] dọn dẹp MCP OAuth lỗi", err instanceof Error ? err.message : err);
+    mcpCleanup = { error: "mcp_cleanup_failed" };
+  }
 
   // Thử lại webhook đến hạn (P1 Phase 1.4 — tối đa 5 lần, bọc try/catch để không chặn phần khác)
   let webhooks: Awaited<ReturnType<typeof retryDueWebhookDeliveries>> | { error: string };
@@ -67,7 +77,7 @@ export async function GET(request: Request): Promise<Response> {
 
   if (r2Mode() === null) {
     return Response.json(
-      { error: "storage_not_configured", message: "Chưa cấu hình kho R2", prunedErrors, webhooks, backup },
+      { error: "storage_not_configured", message: "Chưa cấu hình kho R2", prunedErrors, mcpCleanup, webhooks, backup },
       { status: 503 },
     );
   }
@@ -112,5 +122,5 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  return Response.json({ swept, failed, checked: due.length, prunedErrors, trash, webhooks, backup });
+  return Response.json({ swept, failed, checked: due.length, prunedErrors, mcpCleanup, trash, webhooks, backup });
 }

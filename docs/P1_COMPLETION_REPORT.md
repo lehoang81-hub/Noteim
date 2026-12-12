@@ -899,3 +899,143 @@ Thuật toán `lib/vi/lunar.ts` (Meeus / Hồ Ngọc Đức, **múi giờ Việt
 3. Thử một câu mơ hồ (*"chi vài củ"*, *"mua hai lít nước"*): kiểm tra Noteim **không** tự bịa số tiền.
 4. Bấm **Tạo danh sách việc cần làm**: kiểm tra hạn ngày hiện chip `<cụm gốc> → DD/MM/YYYY` kèm nút **Xác nhận ngày**, và nút **Thêm vào lịch** chưa hiện khi chưa bấm xác nhận.
 5. Bấm **Xác nhận ngày** → nút **Thêm vào lịch** hiện ra → tải `.ics` mở vào Lịch trên điện thoại kiểm tra đúng ngày dương lịch.
+
+---
+
+## Phase 1.12 — Noteim MCP (chỉ đọc, OAuth 2.1 + PKCE S256, Streamable HTTP)
+
+Nhánh: `p1-12-mcp` (PR nháp **#119**). **Không merge, CHƯA áp migration `0016` lên production, không sửa repo ChiaMoney/Duongrung360, không thêm biến môi trường mới.**
+
+### 1. Làm được gì (đã tích hợp đủ góp ý giữa chừng A1–A6 & B7–B10)
+
+- **Việc A — Máy chủ MCP Streamable HTTP stateless (`app/api/mcp/route.ts`, `lib/mcp/tools.ts`, `lib/mcp/security.ts`)**:
+  - Cài SDK chính thức `@modelcontextprotocol/sdk` (`1.32.2`), chạy chế độ **stateless** (`WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined })`), `runtime = "nodejs"`, `maxDuration = 60`, không lưu phiên trong RAM (tương thích Vercel Hobby).
+  - Kiểm tra header `Origin` chống DNS rebinding (chấp nhận không có `Origin`, cùng origin máy chủ, `https://claude.ai`, `https://chatgpt.com`, loopback; ngoài ra trả `403 { error: "invalid_origin" }`).
+  - Thiếu / sai / hết hạn / bị thu hồi / thiếu phạm vi token → trả `401` kèm `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource", scope="notes:read", error="..."`.
+  - Đúng **6 công cụ chỉ đọc** (`annotations: { readOnlyHint: true, openWorldHint: false }`), tên và mô tả tiếng Anh, nội dung trả về tiếng Việt, đầu vào kiểm bằng Zod, mọi phản hồi giới hạn **≤ 40.000 ký tự** (`capMcpJsonPayload` kèm `truncated: true`) và gắn `content_notice` cố định:
+    1. `list_folders()` — danh sách thư mục và số buổi hợp lệ (loại thùng rác + buổi mẫu).
+    2. `list_sessions({ folder_id?, since?, until?, limit ≤ 30, cursor? })` — siêu dữ liệu buổi, ngày giờ Việt Nam, đường dẫn mở trong Noteim.
+    3. `search_notes({ query, folder_id?, since?, until?, limit ≤ 10 })` — tái sử dụng `searchAll` gom `inArray` (không N+1), trích đoạn ≤ 300 ký tự kèm mốc giây và tên người nói.
+    4. `get_session({ session_id })` — siêu dữ liệu, tóm tắt, việc cần làm (đã giải mã tên người phụ trách từ `contacts.name`, không trả mã nội bộ), ý định/biên bản nếu có; **không** trả toàn bộ bản chép, **không** trả `audio_path`/URL âm thanh.
+    5. `get_transcript({ session_id, offset?, limit_chars ≤ 12000 })` — phân trang bằng `next_offset`, có `speaker`, `start_sec`, `text`.
+    6. `list_action_items({ status?: "open"|"all", due_before? })` — truy vấn `INNER JOIN sessions` (không cắt ngầm 200 buổi), khử trùng giữa `action_items` và `session_outputs` theo `(session_id, văn bản chuẩn hóa)`, giải mã tên người phụ trách từ `contacts`, trả `truncated: true, truncated_reason: "limit_100"` nếu vượt 100 mục, chỉ trả việc có ngày đã xác nhận hoặc không có ngày kèm `needs_confirmation`.
+  - **Nhất quán lọc trên cả 6 công cụ**: lọc `user_id = caller.userId`, `deleted_at IS NULL`, và `is_sample = false`. Buổi của người khác và buổi không tồn tại đều trả cùng mã lỗi `not_found`.
+  - **Hạn mức MCP (`lib/data/server/monthly-quota.ts` — `PLAN_LIMITS`)**: không gọi Gemini, không dùng hạn mức AI; dùng `hitRateLimit` khóa theo token (đợt **20 lượt/phút**) và theo người dùng (**Free 60 lượt/giờ**, **Pro 300 lượt/giờ**), vượt trả `429 { error: "rate_limited" }` kèm `Retry-After`.
+- **Việc B — Máy chủ ủy quyền OAuth 2.1 (`lib/mcp/oauth.ts`, `app/.well-known/*`, `app/api/oauth/*`, `app/authorize/page.tsx`, `components/mcp/authorize-screen.tsx`)**:
+  - Metadata RFC 9728 (`/.well-known/oauth-protected-resource`) và RFC 8414 + RFC 9207 (`/.well-known/oauth-authorization-server` có `authorization_response_iss_parameter_supported: true`).
+  - Đăng ký client động RFC 7591 (`POST /api/oauth/register`) với danh sách trắng `redirect_uri` chặt và giới hạn 20 client/giờ/IP; ghi `redirect_uris` bằng `sql\`...::jsonb\`` tường minh (giữ lớp đọc phòng thủ thứ hai).
+  - Trang đồng ý `GET /authorize` + `POST /api/oauth/authorize`: bắt buộc đăng nhập NextAuth (chưa đăng nhập → `/login?callbackUrl=...`), `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `Cache-Control: no-store`, kiểm `state`, PKCE `S256` (từ chối `plain`), kiểm `resource` RFC 8707 (`invalid_target` nếu khác `<origin>/api/mcp`). Hiển thị tên client gắn nhãn **"Tên do ứng dụng tự khai"**, **tên miền đích sẽ nhận mã** (`claude.ai`, `chatgpt.com`, hoặc ứng dụng trên máy bạn `localhost`), và **cảnh báo chống lừa đảo gửi link** trước nút Cho phép.
+  - Đổi mã & xoay vòng `POST /api/oauth/token`: giới hạn **60 lượt/10 phút/IP** (`rate_limited`), chỉ lưu **SHA-256** của `code`/access/refresh token (token ≥ 256 bit), `code` dùng một lần nguyên tử (`used_at IS NULL`, hết hạn 10 phút), access token 1 giờ, refresh token 60 ngày **xoay vòng trong một `db.transaction`**, phát hiện dùng lại refresh token cũ → thu hồi toàn bộ chuỗi `family_id`.
+  - Cập nhật `last_used_at` bằng `await` có điều tiết (chỉ ghi khi chưa có hoặc cũ hơn 5 phút, bọc `try/catch` không làm hỏng lượt đọc).
+  - Quản lý kết nối (`GET /api/data/mcp/connections`, `DELETE /api/data/mcp/connections/[familyId]`): thu hồi ngay cả access + refresh token theo `family_id`, ghi `audit_log` (`mcp_authorized`, `mcp_revoked`).
+  - Dọn dẹp định kỳ gắn vào cron hằng ngày `/api/cron/audio-expiry` (bọc `try/catch` riêng, **không thêm lịch cron mới**): xóa `mcp_auth_codes` hết hạn quá 1 ngày và `mcp_clients` quá 7 ngày chưa từng có token/code.
+  - Xóa tài khoản (`lib/data/server/account.ts`): `ON DELETE CASCADE` xóa sạch `mcp_auth_codes` + `mcp_tokens` và bước dọn bổ sung xóa luôn `mcp_clients` mồ côi gắn với người dùng bị xóa (sạch cả 3 bảng MCP).
+  - `app/sw.js/route.ts`: không bao giờ cache `/authorize`, `/.well-known/*`, `/api/*`.
+  - `lib/data/server/backup.ts`: bỏ qua 3 bảng MCP (`mcp_clients`, `mcp_auth_codes`, `mcp_tokens`) khỏi bản sao lưu hằng ngày để không đưa băm token/client tạm vào R2.
+- **Việc C — Giao diện (`components/settings/mcp-section.tsx`, `components/settings/settings-screen.tsx`, `components/session/detail/ai-tab.tsx`, `components/library/folder-detail.tsx`)**:
+  - Mục **Cài đặt → "Kết nối AI (MCP)"** (`/settings/ket-noi-ai`): hiện địa chỉ máy chủ tự lấy từ origin hiện tại + nút sao chép, 3 bước ngắn cho Claude + ghi chú thận trọng cho ChatGPT ("tùy gói của OpenAI, xem hướng dẫn của họ"), danh sách kết nối đang hoạt động (tên client, ngày kết nối, lần dùng gần nhất, nút **Thu hồi**), 4 câu hỏi mẫu tiếng Việt bấm sao chép (ôn thi/nghiên cứu + đi làm), và dòng nhắc quyền riêng tư.
+  - Nút phụ **"Hỏi tiếp bằng Claude/ChatGPT của bạn"** dẫn tới `/settings/ket-noi-ai` tại vị trí báo hết/khóa lượt Hỏi AI ở chi tiết buổi (`ai-tab.tsx`) và thư mục (`folder-detail.tsx`).
+  - Đủ chuỗi `vi`/`en`/`ko`, không dùng `text-danger` (dùng `text-tag-risk`), không tràn ngang trên 390px và 1280px.
+
+### 2. Nguyên nhân gốc lỗi `/authorize` trong E2E (trả lời góp ý A1)
+
+- **Kiểm chứng `jsonb`**: đã kiểm tra trực tiếp Drizzle + `postgres.js` + PGlite — cột `redirect_uris` **không** bị mã hóa chuỗi hai lần (`jsonb_typeof(redirect_uris)` là `'array'`). Tuy vậy vẫn bổ sung cast tường minh `sql\`${JSON.stringify(redirectUris)}::jsonb\`` ở phía ghi (lớp 1), giữ đoạn đọc phòng thủ (lớp 2), và thêm kiểm tra SQL thô `SELECT jsonb_typeof(redirect_uris)` = `'array'` trong `scripts/db-test.mjs` mục `5r`.
+- **Nguyên nhân gốc thực sự**:
+  1. `lib/db/index.ts` trước đây giữ biến singleton `let cached` ở phạm vi module. Trong bản build **Next.js 16 + Turbopack** (`next start`), Server Component trang `/authorize/page.tsx` (trang RSC đầu tiên của Noteim gọi trực tiếp `getDb()`) và các API Route (`/api/oauth/register`, `/api/oauth/authorize`) bị đóng gói vào **hai server chunk khác nhau**, nên mỗi chunk khởi tạo một pool `postgres.js` riêng.
+  2. `scripts/pglite-server.mjs` dùng `PGLiteSocketServer` với mặc định **`maxConnections = 1`**. Khi API chunk mở kết nối #1 và giữ nhàn rỗi (`idle_timeout: 20`), trang `/authorize` (RSC chunk) mở kết nối #2 và bị PGlite từ chối (`"Too many connections"`), khiến `validateAuthorizeRequest` ném lỗi DB bị bắt thành `invalid_request` / `500`.
+- **Khác biệt giữa PGlite và Postgres thật (Supabase)**:
+  - Postgres thật cho phép nhiều kết nối song song nên không lập tức lỗi ở kết nối thứ 2 như PGlite (`maxConnections = 1`).
+  - Tuy nhiên, chuyển singleton sang `globalThis.__noteimDb` trong `lib/db/index.ts` là **cải tiến thật cho cả production trên Vercel + Supabase**, vì tránh rò rỉ mở nhiều pool `postgres.js` song song trong cùng một tiến trình Node giữa các chunk RSC và API.
+  - Bằng chứng: sau khi đưa `cached` lên `globalThis.__noteimDb` và **giữ nguyên `scripts/pglite-server.mjs` ở mặc định `maxConnections = 1`**, toàn bộ E2E `p1-12.spec.ts` đạt 2/2 (`phone` + `desktop`).
+
+### 3. Danh sách `redirect_uri` đã cho phép & nguồn tài liệu xác minh
+
+| `redirect_uri` / Mẫu | Trạng thái | Nguồn tài liệu chính thức đã xác minh |
+|---|---|---|
+| `https://claude.ai/api/mcp/auth_callback` | **Cho phép** | Tài liệu Anthropic Custom Connectors (*Get started with custom connectors using remote MCP*, `support.claude.com/en/articles/11175166`) và yêu cầu Phase 1.12 |
+| `https://chatgpt.com/connector_platform_oauth_redirect` | **Cho phép** | Tài liệu OpenAI Developers (`developers.openai.com/plugins/build/auth`, đã đối chiếu trực tiếp) |
+| `https://chatgpt.com/connector/oauth/<callback_id>` | **Cho phép** (đúng 1 phân đoạn ký tự `[A-Za-z0-9._-]`) | Tài liệu OpenAI Developers (`developers.openai.com/plugins/build/auth`) |
+| `http://127.0.0.1:<port>/...` và `http://localhost:<port>/...` | **Cho phép** (bắt buộc có cổng, cấm `..`, `#`, `user:pass`) | RFC 8252 §7.3 (loopback redirect cho client MCP trên máy như Claude Code, Cursor cục bộ, `mcp-remote`) |
+| `https://claude.com/api/mcp/auth_callback` | **ĐÃ BỎ (từ chối 400)** | Chỉ thấy trên bài viết bên thứ ba, chưa xác minh được trên tài liệu chính thức của Anthropic (xử lý theo góp ý B9) |
+| Client web khác (Cursor web, v.v.) | **Chưa cho phép** | Chưa xác minh được callback chính thức; ghi nhận ở mục CHƯA kiểm để Hoàng bổ sung sau khi cần |
+
+### 4. Danh sách file đổi, Migration & Biến môi trường
+
+- **Thêm mới (15 file)**:
+  - `drizzle/0016_wild_wolverine.sql`, `drizzle/meta/0016_snapshot.json`
+  - `lib/mcp/security.ts`, `lib/mcp/oauth.ts`, `lib/mcp/tools.ts`
+  - `app/.well-known/oauth-protected-resource/route.ts`, `app/.well-known/oauth-authorization-server/route.ts`
+  - `app/api/oauth/register/route.ts`, `app/api/oauth/authorize/route.ts`, `app/api/oauth/token/route.ts`
+  - `app/authorize/page.tsx`, `components/mcp/authorize-screen.tsx`
+  - `app/api/mcp/route.ts`, `app/api/data/mcp/connections/route.ts`, `app/api/data/mcp/connections/[familyId]/route.ts`
+  - `components/settings/mcp-section.tsx`
+  - `tests/unit/mcp-security.test.mjs`, `tests/e2e/p1-12.spec.ts`
+- **Cập nhật (16 file)**:
+  - `package.json`, `pnpm-lock.yaml` (thêm `@modelcontextprotocol/sdk`)
+  - `lib/db/schema.ts`, `lib/db/index.ts`, `drizzle/meta/_journal.json`
+  - `lib/data/server/monthly-quota.ts`, `lib/data/server/audit.ts`, `lib/data/server/backup.ts`, `lib/data/server/account.ts`
+  - `app/api/cron/audio-expiry/route.ts`, `proxy.ts`, `app/sw.js/route.ts`
+  - `components/settings/settings-screen.tsx`, `components/session/detail/ai-tab.tsx`, `components/library/folder-detail.tsx`
+  - `messages/vi.json`, `messages/en.json`, `messages/ko.json`
+  - `scripts/db-test.mjs`, `docs/P1_COMPLETION_REPORT.md`, `docs/LOG.md`
+- **Migration**: `drizzle/0016_wild_wolverine.sql` (**CHƯA áp lên prod**):
+  - Tạo 3 bảng mới `noteim.mcp_clients`, `noteim.mcp_auth_codes`, `noteim.mcp_tokens` với khóa ngoại `ON DELETE CASCADE` theo `users(id)` và `mcp_clients(client_id)`, các chỉ mục duy nhất theo `access_token_hash` / `refresh_token_hash`, và khối `GRANT SELECT, INSERT, UPDATE, DELETE ... TO "noteim_app"` cho cả 3 bảng.
+  - **Rủi ro**: rất thấp (chỉ thêm bảng mới, không sửa bảng hiện có).
+  - **SQL hoàn tác (rollback)**:
+    ```sql
+    DROP TABLE IF EXISTS "noteim"."mcp_tokens";
+    DROP TABLE IF EXISTS "noteim"."mcp_auth_codes";
+    DROP TABLE IF EXISTS "noteim"."mcp_clients";
+    DELETE FROM "noteim"."__drizzle_migrations" WHERE hash = (SELECT hash FROM "noteim"."__drizzle_migrations" ORDER BY id DESC LIMIT 1);
+    ```
+- **Biến môi trường mới**: **KHÔNG có** (dùng lại `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL` sẵn có).
+
+### 5. Kết quả cổng (số liệu thật, mỗi file E2E chạy trên DB PGlite sạch riêng)
+
+| Cổng | Kết quả | Chi tiết |
+|---|---|---|
+| Unit tests (`node --test --experimental-strip-types tests/unit/*.test.mjs`) | **78/78 đạt** | Gồm **8 bài mới** trong `tests/unit/mcp-security.test.mjs`: token 256-bit + SHA-256 + timing-safe; PKCE S256 (đúng, sai verifier, từ chối `plain`); allowlist `redirect_uri` (Claude, ChatGPT, loopback, từ chối `claude.com` & biến thể lạ); kiểm `resource` RFC 8707 & tên miền đích; kiểm `Origin`; cắt trần 40.000 ký tự + `truncated` + `content_notice`; scope/mã lỗi/`WWW-Authenticate`; hằng số TTL OAuth |
+| `pnpm lint` (ESLint + `check-rules.mjs`) | **Đạt (0 lỗi)** | `Bốn điều cấm: sạch` |
+| `pnpm typecheck` (`tsc --noEmit`) | **Đạt (0 lỗi)** | Không lỗi kiểu |
+| `pnpm i18n:check` | **Đạt** | `vi/en/ko` cùng **2107 khóa** |
+| `pnpm db:test` | **Đạt** | 17/17 migration, **39/39 bảng** đủ `GRANT SELECT, INSERT, UPDATE, DELETE` cho `noteim_app`; mục `5r`: `jsonb_typeof(redirect_uris)='array'`, loại token hết hạn (`expires_at < now()`), dọn code > 1 ngày & client mồ côi > 7 ngày, xóa tài khoản sạch cả 3 bảng MCP; mục `5n`: sao lưu/khôi phục 38 bảng (445 dòng) khớp 100% |
+| `pnpm build` | **Đạt** | Build với `NEXT_PUBLIC_AUTH_FAKE=1 NEXT_PUBLIC_DATA_SOURCE=remote NEXT_PUBLIC_CHIAMONEY_URL=https://chiamoney.vercel.app` |
+| `tests/e2e/p1-12.spec.ts` (DB sạch, `phone` + `desktop`) | **2/2 đạt** | `phone` 13,7s + `desktop` 12,5s (32,1s); chạy qua SDK chính thức `@modelcontextprotocol/sdk` (`Client` + `StreamableHTTPClientTransport`): đủ 11 kịch bản + `resource` RFC 8707 hợp lệ & `invalid_target` + cảnh báo chống lừa đảo & tên miền đích ở `/authorize` + từ chối `claude.com` + chấp nhận `chatgpt.com` + cô lập user B trên **cả 6 công cụ** (`get_session`/`get_transcript` trả đúng cùng lỗi `not_found` như id không tồn tại) + buổi thùng rác biến mất ở mọi công cụ + xoay vòng refresh & dùng lại thu hồi cả chuỗi + chèn lệnh đi kèm `content_notice` + phân trang `get_transcript` + `Origin` lạ 403 + 24 lượt song song vượt trần 20/phút trả 429 `rate_limited` + UI Cài đặt & Thu hồi → 401 + nút phụ Hỏi AI → `/settings/ket-noi-ai` + xóa tài khoản → 401 |
+| `tests/e2e/p1-02.spec.ts` (DB sạch, `phone` + `desktop`) | **6/6 đạt** | 28,0s |
+| `tests/e2e/p1-10.spec.ts` (DB sạch, `phone` + `desktop`) | **4/4 đạt** | 22,1s |
+| `tests/e2e/p1-11.spec.ts` (DB sạch, `phone` + `desktop`) | **2/2 đạt** | 18,7s |
+| `tests/e2e/smoke.spec.ts` (DB sạch, `phone` + `desktop`) | **8/8 đạt** | 2 bỏ qua (cử chỉ chỉ-phone trên desktop); 39,5s |
+| **Tổng E2E hồi quy + mới (5 file trên 5 DB sạch)** | **22/22 đạt** | 2 bỏ qua đúng thiết kế, **0 lỗi** |
+
+### 6. Quyết định tự đưa ra (ngoài phần prompt chốt cứng) và lý do
+
+1. **Dùng SDK `@modelcontextprotocol/sdk` trực tiếp thay vì `mcp-handler`**: ít lớp trung gian hơn, kiểm soát chặt `Origin`, `WWW-Authenticate` chuẩn RFC 9728, `hitRateLimit` và mã lỗi cố định ngay trong `app/api/mcp/route.ts`.
+2. **Nhóm kết nối trên UI theo `family_id`**: vì refresh token xoay vòng tạo dòng mới cùng `family_id`, gom theo `family_id` giúp mỗi ứng dụng kết nối hiện đúng 1 dòng và bấm **Thu hồi** vô hiệu ngay toàn bộ dòng thuộc chuỗi đó.
+3. **Dọn luôn `mcp_clients` mồ côi khi người dùng xóa tài khoản**: bảng `mcp_clients` không chứa `user_id` (vì tạo ở bước DCR trước khi đăng nhập), nên ngoài `ON DELETE CASCADE` ở `mcp_auth_codes`/`mcp_tokens`, `deleteAccount` chủ động xóa thêm các `client_id` thuộc người dùng đó nếu không còn user nào khác tham chiếu — đảm bảo xóa tài khoản dọn sạch cả 3 bảng MCP.
+4. **Hợp nhất nguồn việc cần làm trong `list_action_items`**: đọc cả bảng `action_items` lẫn `session_outputs(kind='action_items')` bằng `INNER JOIN sessions`, khử trùng theo `(session_id, văn bản chuẩn hóa)` và giải mã tên liên hệ từ `contacts.name` để AI đọc được tên thật thay vì UUID nội bộ.
+
+### 7. Rủi ro và việc nợ cho giai đoạn sau
+
+- **Chưa có công cụ ghi / `resources` / `prompts`**: v1 cố ý giữ chỉ đọc để giới hạn thiệt hại nếu prompt injection xảy ra; có thể bổ sung "bản đồ thư mục tóm tắt sẵn" hoặc MCP `prompts` mẫu ở phase sau.
+- **Tài khoản có hàng nghìn buổi**: `search_notes` tái dùng `searchAll` đang quét tối đa 300 buổi mới nhất; với người dùng lâu năm có > 300 buổi, cần cân nhắc chỉ mục full-text (`tsvector` + GIN) ở Postgres trong giai đoạn mở rộng.
+- **Dọn token cũ đã thu hồi/hết hạn**: cron hằng ngày hiện dọn `mcp_auth_codes` (> 1 ngày) và `mcp_clients` mồ côi (> 7 ngày); dòng `mcp_tokens` đã `revoked_at` hoặc `refresh_expires_at` quá 90 ngày cũng nên thêm quy tắc dọn ở đợt bảo trì sau để bảng gọn.
+- **Thêm `redirect_uri` của client mới**: nếu sau này muốn hỗ trợ thêm client web khác (ví dụ Cursor web hoặc Gemini web khi họ hỗ trợ MCP OAuth), chỉ cần xác minh URL chính thức rồi bổ sung 1 dòng vào `lib/mcp/security.ts`.
+
+### 8. CHƯA kiểm
+
+- Kết nối thật từ **claude.ai** (web và app điện thoại iOS/Android) sau khi áp migration `0016` lên production.
+- Kết nối thật từ **ChatGPT** (tùy gói của OpenAI) và xác nhận thực tế ChatGPT chấp nhận luồng `resource` + DCR của Noteim.
+- Xác nhận thực tế **Claude chấp nhận định dạng metadata RFC 9728 / RFC 8414** và luồng PKCE S256 của Noteim ngoài Internet.
+- Độ trễ thực tế của endpoint `POST /api/mcp` và `GET /authorize` trên **Vercel Hobby** (cold start + nối Supabase Singapore).
+- Chất lượng câu trả lời thực tế của Claude/ChatGPT khi gọi chuỗi công cụ `search_notes` → `get_session` → `get_transcript` trên ghi chú tiếng Việt thật.
+- Chi phí truy vấn DB với tài khoản thực tế có hàng nghìn buổi ghi âm.
+- Chưa áp migration `drizzle/0016_wild_wolverine.sql` lên Supabase production.
+
+### 9. Việc Hoàng tự thử sau khi duyệt PR và áp migration `0016`
+
+1. Áp `drizzle/0016_wild_wolverine.sql` lên Supabase production (không cần thêm biến môi trường mới trên Vercel).
+2. Mở Noteim trên điện thoại → **Cài đặt → Kết nối AI (MCP)**: kiểm tra địa chỉ máy chủ hiển thị đúng tên miền prod (không tràn ngang), sao chép địa chỉ.
+3. Mở **Claude** (web hoặc app) → **Customize → Connectors → Add custom connector** → dán địa chỉ máy chủ → đăng nhập Noteim trên trang `/authorize` (kiểm tra có dòng tên miền đích `claude.ai`, nhãn "tên do ứng dụng tự khai" và cảnh báo chống gửi link lạ) → bấm **Cho phép**.
+4. Hỏi Claude thử 1 câu mẫu tiếng Việt (ví dụ: *"Tìm các ghi chú gần đây của tôi và liệt kê việc còn mở"*), xác nhận Claude gọi được công cụ chỉ đọc và trả lời đúng dữ liệu.
+5. Quay lại **Cài đặt → Kết nối AI (MCP)** trên Noteim: thấy kết nối vừa tạo có mốc "lần dùng gần nhất" → bấm **Thu hồi** → hỏi lại trên Claude xác nhận bị từ chối truy cập ngay lập tức.
+

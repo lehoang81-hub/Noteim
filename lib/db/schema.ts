@@ -1105,6 +1105,80 @@ export const pushSubscriptions = noteimSchema.table(
   ],
 );
 
+/**
+ * mcp_clients — OAuth 2.1 clients đăng ký động cho Noteim MCP (P1 Phase 1.12).
+ * Chỉ chấp nhận redirect_uris thuộc danh sách cho phép chính thức.
+ */
+export const mcpClients = noteimSchema.table("mcp_clients", {
+  clientId: text("client_id").primaryKey(),
+  clientName: text("client_name").notNull(),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * mcp_auth_codes — mã ủy quyền OAuth 2.1 dùng một lần gắn PKCE S256 (P1 Phase 1.12).
+ * Chỉ lưu SHA-256 của mã; xóa tài khoản tự động dọn theo (ON DELETE CASCADE).
+ */
+export const mcpAuthCodes = noteimSchema.table(
+  "mcp_auth_codes",
+  {
+    codeHash: text("code_hash").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => mcpClients.clientId, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    codeChallenge: text("code_challenge").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    scope: text("scope").notNull(),
+    resource: text("resource"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("mcp_auth_codes_user_idx").on(table.userId),
+    index("mcp_auth_codes_expires_idx").on(table.expiresAt),
+  ],
+);
+
+/**
+ * mcp_tokens — access token & refresh token OAuth 2.1 cho Noteim MCP (P1 Phase 1.12).
+ * Chỉ lưu SHA-256 của token; xoay vòng refresh token theo family_id (phát hiện dùng lại -> thu hồi cả chuỗi);
+ * xóa tài khoản tự động dọn sạch (ON DELETE CASCADE).
+ */
+export const mcpTokens = noteimSchema.table(
+  "mcp_tokens",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    accessTokenHash: text("access_token_hash").notNull(),
+    refreshTokenHash: text("refresh_token_hash").notNull(),
+    familyId: uuid("family_id").notNull(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => mcpClients.clientId, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    scope: text("scope").notNull(),
+    resource: text("resource"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    refreshExpiresAt: timestamp("refresh_expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    rotatedAt: timestamp("rotated_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("mcp_tokens_access_hash_key").on(table.accessTokenHash),
+    uniqueIndex("mcp_tokens_refresh_hash_key").on(table.refreshTokenHash),
+    index("mcp_tokens_family_idx").on(table.familyId),
+    index("mcp_tokens_user_idx").on(table.userId),
+  ],
+);
+
 /* ---------- Kiểu dòng dùng lại ở repository (PR 03 trở đi) ---------- */
 
 export type UserRow = typeof users.$inferSelect;
@@ -1129,3 +1203,6 @@ export type IntegrationRow = typeof integrations.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
 export type UserTemplateRow = typeof userTemplates.$inferSelect;
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+export type McpClientRow = typeof mcpClients.$inferSelect;
+export type McpAuthCodeRow = typeof mcpAuthCodes.$inferSelect;
+export type McpTokenRow = typeof mcpTokens.$inferSelect;

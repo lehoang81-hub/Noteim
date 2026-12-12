@@ -44,6 +44,10 @@ export type PlanLimits = {
   folderChatPerDay: number;
   /** Trần Hỏi AI thư mục mỗi giờ cho mỗi người dùng (P1.9 A1; 0 = khóa tính năng). */
   folderChatPerHourPerUser: number;
+  /** Trần lượt gọi MCP mỗi giờ theo người dùng (P1.12; không dùng hạn mức AI). */
+  mcpRequestsPerHour: number;
+  /** Trần đợt ngắn lượt gọi MCP mỗi phút theo token (P1.12). */
+  mcpRequestsPerMinute: number;
 };
 
 /** Nguồn sự thật duy nhất cho hạn mức theo gói (không hard-code rải rác). */
@@ -60,6 +64,8 @@ export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
     intentsPerSession: 3,
     folderChatPerDay: 0,
     folderChatPerHourPerUser: 0,
+    mcpRequestsPerHour: 60,
+    mcpRequestsPerMinute: 20,
   },
   pro: {
     monthlyMinutes: 1200,
@@ -73,6 +79,8 @@ export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
     intentsPerSession: null,
     folderChatPerDay: 30,
     folderChatPerHourPerUser: 20,
+    mcpRequestsPerHour: 300,
+    mcpRequestsPerMinute: 20,
   },
 };
 

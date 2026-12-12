@@ -6,10 +6,17 @@
  * (users.profession null) — trả "other" và mẫu tương ứng để màn hình làm
  * quen tự điền khi người dùng bấm chọn; không ghi đè giá trị null trong DB.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { sessions, termsAcceptances, users } from "@/lib/db/schema";
+import {
+  mcpAuthCodes,
+  mcpClients,
+  mcpTokens,
+  sessions,
+  termsAcceptances,
+  users,
+} from "@/lib/db/schema";
 import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 import type { Lang, ListeningPrefs, Profession, Quota, User } from "../types";
 
@@ -283,7 +290,34 @@ export async function deleteAccount(ctx: ServerContext): Promise<{
     },
   });
 
+  // Thu danh sách client MCP gắn với người dùng này để dọn client mồ côi sau khi CASCADE xóa token/code
+  const [tokClients, codeClients] = await Promise.all([
+    db
+      .selectDistinct({ clientId: mcpTokens.clientId })
+      .from(mcpTokens)
+      .where(eq(mcpTokens.userId, ctx.userId)),
+    db
+      .selectDistinct({ clientId: mcpAuthCodes.clientId })
+      .from(mcpAuthCodes)
+      .where(eq(mcpAuthCodes.userId, ctx.userId)),
+  ]);
+  const candidateClientIds = Array.from(
+    new Set([...tokClients.map((r) => r.clientId), ...codeClients.map((r) => r.clientId)]),
+  );
+
   await db.delete(users).where(eq(users.id, ctx.userId));
+
+  if (candidateClientIds.length > 0) {
+    await db
+      .delete(mcpClients)
+      .where(
+        and(
+          inArray(mcpClients.clientId, candidateClientIds),
+          sql`NOT EXISTS (SELECT 1 FROM "noteim"."mcp_tokens" t WHERE t.client_id = ${mcpClients.clientId})`,
+          sql`NOT EXISTS (SELECT 1 FROM "noteim"."mcp_auth_codes" c WHERE c.client_id = ${mcpClients.clientId})`,
+        ),
+      );
+  }
 
   return {
     deleted_sessions: userSessions.length,

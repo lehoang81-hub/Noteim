@@ -39,7 +39,13 @@ import { recordAppError } from "./beta";
 export const BACKUP_BATCH_SIZE = 1000;
 export const BACKUP_RETENTION_DAYS = 14;
 export const BACKUP_DEFAULT_BUDGET_MS = 45_000;
-const SKIPPED_TABLES = new Set(["share_rate_limits", "__drizzle_migrations"]);
+const SKIPPED_TABLES = new Set([
+  "share_rate_limits",
+  "__drizzle_migrations",
+  "mcp_clients",
+  "mcp_auth_codes",
+  "mcp_tokens",
+]);
 const SAFE_IDENT_RE = /^[a-z_][a-z0-9_]*$/;
 
 export type BackupRunResult =
