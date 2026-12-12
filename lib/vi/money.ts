@@ -54,7 +54,7 @@ const LIQUID_NOUN_RE =
 
 /** Từ khóa mơ hồ -> KHÔNG đoán, trả ambiguous = true. */
 const AMBIGUOUS_PREFIX_RE =
-  /\b(?:khoang|tam|gan|hon|chung|do|vai|may|doi|dăm|dam|it nhat|toi thieu|loanh quanh|xap xi|uoc chung)\b/;
+  /\b(?:khoang|gan|hon|chung|do|vai|may|doi|dăm|dam|it nhat|toi thieu|loanh quanh|xap xi|uoc chung)\b/;
 
 const AMBIGUOUS_SLANG_RE = /\b(?:mot coc|vai coc|may coc|xap tien|bo tien)\b/;
 
@@ -240,6 +240,12 @@ export function parseVietnameseMoney(rawPhrase: string): MoneyParseResult {
     if (!norm) {
       return { amount_vnd: null, ambiguous: true, reason: "empty" };
     }
+    // "tầm" (khoảng) và "tám" (8) trùng nhau khi bỏ dấu. Phân biệt trên bản còn dấu;
+    // văn bản không dấu thì chỉ coi là "khoảng" khi liền sau là chữ số ("tam 2 trieu").
+    const lowerOriginal = trimmed.toLowerCase().normalize("NFC");
+    const approxTam =
+      /(?:^|\s)tầm(?:\s|$)/.test(lowerOriginal) ||
+      (/^[\x00-\x7f]*$/.test(trimmed) && /\btam\s+\d/.test(lowerOriginal));
 
     // Ngoại tệ: giữ nguyên hành vi hiện tại (không tự đổi sang VND)
     if (FOREIGN_CURRENCY_RE.test(norm)) {
@@ -248,6 +254,7 @@ export function parseVietnameseMoney(rawPhrase: string): MoneyParseResult {
 
     // Cụm mơ hồ -> tuyệt đối không đoán
     if (
+      approxTam ||
       AMBIGUOUS_SLANG_RE.test(norm) ||
       AMBIGUOUS_PREFIX_RE.test(norm) ||
       RANGE_APPROX_RE.test(norm)
@@ -262,7 +269,14 @@ export function parseVietnameseMoney(rawPhrase: string): MoneyParseResult {
 
     // 1. Dạng viết tắt dính liền: "1tr2", "2tr5", "1,5tr", "2.5tr", "25k", "1,5k", "2ty5"
     const compactTy = /\b(\d+(?:[.,]\d+)?)\s*(?:ty|ti)(\d)?\b/.exec(norm);
-    if (compactTy && (compactTy[2] || /^\d+(?:[.,]\d+)?$/.test(compactTy[1]))) {
+    // Còn số ở phía sau ("1 ty 2", "2 ty ruoi") thì để bước 2 xử lý phần đuôi, KHÔNG bỏ rơi chữ số.
+    const compactTyHasTail =
+      !!compactTy &&
+      !compactTy[2] &&
+      /\b(?:\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi|tram|ruoi)\b/.test(
+        norm.slice(compactTy.index + compactTy[0].length),
+      );
+    if (compactTy && !compactTyHasTail && (compactTy[2] || /^\d+(?:[.,]\d+)?$/.test(compactTy[1]))) {
       const base = Number(compactTy[1].replace(",", "."));
       const frac = compactTy[2] ? Number(compactTy[2]) * 100_000_000 : 0;
       if (Number.isFinite(base)) {
@@ -294,6 +308,17 @@ export function parseVietnameseMoney(rawPhrase: string): MoneyParseResult {
       }
     }
 
+    // 2b. "<n> chục triệu/củ": "hai chục triệu" = 20.000.000, "ba chục củ rưỡi" = 35.000.000
+    const chucBig = new RegExp(
+      `\\b(${SINGLE_DIGIT_WORD})\\s+chuc\\s+(?:trieu|tr|cu)(?:\\s+(ruoi))?\\b`,
+    ).exec(norm);
+    if (chucBig) {
+      const n = parseVietnameseSmallNumber(chucBig[1]);
+      if (n !== null && n >= 1 && n <= 9) {
+        return clampVnd(n * 10_000_000 + (chucBig[2] ? 5_000_000 : 0));
+      }
+    }
+
     // 3. Dạng triệu / tr / củ: "hai củ rưỡi", "một triệu hai", "hai triệu hai trăm", "1,5 triệu"
     const trRe = new RegExp(
       `\\b(${NUM_WORD})\\s*(?:trieu|tr|cu)(?:\\s+(ruoi|${SINGLE_DIGIT_WORD}\\s+tram(?:\\s+ruoi)?(?:\\s*(?:nghin|ngan|k))?|${NUM_WORD}\\s*(?:nghin|ngan|k)|${SINGLE_DIGIT_WORD}))?\\b`,
@@ -315,6 +340,14 @@ export function parseVietnameseMoney(rawPhrase: string): MoneyParseResult {
     const nghinM = nghinRe.exec(norm);
     if (nghinM) {
       const base = parseVietnameseSmallNumber(nghinM[1]);
+      const nghinRest = norm.slice(nghinM.index + nghinM[0].length);
+      if (
+        base !== null &&
+        !nghinM[2] &&
+        /^\s*(?:linh|le|\d|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi|lam)\b/.test(nghinRest)
+      ) {
+        return { amount_vnd: null, ambiguous: true, reason: "trailing_number" };
+      }
       if (base !== null) {
         const extra = nghinM[2] ? 500 : 0;
         return clampVnd(base * 1_000 + extra);

@@ -164,3 +164,24 @@ test("Thuộc tính: 1000 chuỗi ngẫu nhiên không ném lỗi, không trả 
     }
   }
 });
+
+test("Review P1.11: không bỏ rơi chữ số phía sau, không nhầm tầm/tám", () => {
+  const cases = [
+    ["hai chục triệu", 20_000_000, false],
+    ["ba chục củ rưỡi", 35_000_000, false],
+    ["1 tỷ 2", 1_200_000_000, false],
+    ["một tỷ hai", 1_200_000_000, false],
+    ["hai củ tám", 2_800_000, false],
+    ["tám triệu", 8_000_000, false],
+    ["tám mươi nghìn", 80_000, false],
+    ["tám trăm rưỡi nghìn", 850_000, false],
+    ["tầm hai triệu", null, true],
+    ["tầm 2 củ", null, true],
+    ["hai trăm nghìn lẻ năm", null, true],
+  ];
+  for (const [phrase, amount, ambiguous] of cases) {
+    const r = parseVietnameseMoney(phrase);
+    assert.equal(r.amount_vnd, amount, `${phrase} -> ${JSON.stringify(r)}`);
+    assert.equal(r.ambiguous, ambiguous, `${phrase} ambiguous`);
+  }
+});
