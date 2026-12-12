@@ -47,6 +47,7 @@ export function AiTab({
 }) {
   const t = useTranslations("ai");
   const ts = useTranslations("session");
+  const tm = useTranslations("mcp");
   const locale = useLocale();
   const history = useData(() => data.chat.history(detail.id), [detail.id]);
   const quota = useData(() => data.account.quota(), []);
@@ -258,9 +259,18 @@ export function AiTab({
       {quotaLocked || quotaBlocked ? (
         <div className="mt-1 rounded-block border border-line bg-surface p-3">
           <p className="text-small text-ink-2">{t("quotaOut")}</p>
-          <Link href="/upgrade" className="mt-2 inline-flex min-h-11 items-center rounded-control bg-ink px-3 text-small font-semibold text-bg">
-            {t("seePro")}
-          </Link>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Link href="/upgrade" className="inline-flex min-h-11 items-center rounded-control bg-ink px-3 text-small font-semibold text-bg">
+              {t("seePro")}
+            </Link>
+            <Link
+              href="/settings/ket-noi-ai"
+              data-testid="mcp-upsell-link"
+              className="inline-flex min-h-11 items-center rounded-control border border-line bg-surface-2 px-3 text-small font-medium text-ink hover:bg-bg"
+            >
+              {tm("askOwnAiCta")}
+            </Link>
+          </div>
         </div>
       ) : null}
 

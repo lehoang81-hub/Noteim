@@ -312,6 +312,7 @@ function FolderTemplateSheet({
 function FolderAiChat({ folder, sessions }: { folder: Folder; sessions: Session[] }) {
   const t = useTranslations("folders");
   const ta = useTranslations("ai");
+  const tm = useTranslations("mcp");
   const router = useRouter();
   const me = useData(() => data.account.me(), []);
   const flags = useDebugFlags();
@@ -382,9 +383,18 @@ function FolderAiChat({ folder, sessions }: { folder: Folder; sessions: Session[
     return (
       <div className="rounded-block border border-line bg-surface p-4">
         <p className="text-body text-ink-2">{t("aiProHint")}</p>
-        <Link href="/upgrade" className="mt-3 inline-flex min-h-11 items-center rounded-control bg-ink px-4 text-small font-semibold text-bg">
-          {t("aiSeePro")}
-        </Link>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Link href="/upgrade" className="inline-flex min-h-11 items-center rounded-control bg-ink px-4 text-small font-semibold text-bg">
+            {t("aiSeePro")}
+          </Link>
+          <Link
+            href="/settings/ket-noi-ai"
+            data-testid="mcp-upsell-link"
+            className="inline-flex min-h-11 items-center rounded-control border border-line bg-surface-2 px-3.5 text-small font-medium text-ink hover:bg-bg"
+          >
+            {tm("askOwnAiCta")}
+          </Link>
+        </div>
       </div>
     );
   }
