@@ -2090,7 +2090,11 @@
     "docxDownloaded": "Đã tải file Word (.docx)",
     "docxRateLimited": "Bạn tải file Word quá nhanh. Vui lòng thử lại sau ít phút.",
     "docxTooLarge": "Nội dung buổi quá dài để xuất file Word.",
-    "docxDownloadError": "Không thể tải file Word lúc này. Hãy thử lại."
+    "docxDownloadError": "Không thể tải file Word lúc này. Hãy thử lại.",
+    "confirmDueDate": "Xác nhận ngày",
+    "confirmingDueDate": "Đang xác nhận...",
+    "dueDateConfirmedToast": "Đã xác nhận hạn ngày.",
+    "dueDateConfirmFailed": "Không thể xác nhận ngày, vui lòng thử lại."
   },
   "intents": {
     "heading": "Việc cần chuyển đi",

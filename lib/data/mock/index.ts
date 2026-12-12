@@ -648,6 +648,25 @@ export const mockSource: DataSource = {
         const fx = await findFixture(sessionId);
         assertOwnSession(fx.detail);
       }),
+    confirmOutputItemDueDate: (sessionId, outputId) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+        const now = new Date().toISOString();
+        return {
+          id: outputId,
+          session_id: sessionId,
+          kind: "action_items",
+          data: { items: [] },
+          version: 1,
+          input_hash: "mock",
+          status: "ready",
+          error_code: null,
+          created_at: now,
+          updated_at: now,
+        };
+      }),
     listIntents: (sessionId) =>
       read(async () => {
         await sessionsReady();

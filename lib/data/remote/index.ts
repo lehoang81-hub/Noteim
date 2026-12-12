@@ -290,6 +290,15 @@ export const remoteSource: DataSource = {
       );
       notifyDataChanged();
     },
+    confirmOutputItemDueDate: async (sessionId, outputId, itemIndex) => {
+      const r = await apiSend<{ output: import("@/lib/outputs/types").SessionOutputRecord }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs/${encodeURIComponent(outputId)}`,
+        "PATCH",
+        { item_index: itemIndex, confirm_due_date: true },
+      );
+      notifyDataChanged();
+      return r.output;
+    },
     listIntents: async (sessionId) =>
       apiGet<import("@/lib/intents/types").SessionIntentsListResult>(
         `/api/data/sessions/${encodeURIComponent(sessionId)}/intents`,

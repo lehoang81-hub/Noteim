@@ -26,8 +26,15 @@ import {
   type PoiIntentData,
 } from "@/lib/intents/types";
 
+import {
+  extractMentionedAmountsVnd,
+  parseVietnameseMoney,
+} from "@/lib/vi/money";
+
 import { geminiJsonCall } from "./gemini";
 import { geminiFakeActive } from "./summarize";
+
+export { extractMentionedAmountsVnd };
 
 export const INTENT_ROUTER_VERSION = 1;
 
@@ -108,6 +115,7 @@ const INTENT_ROUTER_RESPONSE_SCHEMA: Record<string, unknown> = {
             type: "object",
             properties: {
               amount_vnd: { type: "integer", nullable: true },
+              amount_text: { type: "string", nullable: true },
               currency: { type: "string", nullable: true },
               payer: { type: "string", nullable: true },
               participants: { type: "array", items: { type: "string" } },
@@ -139,8 +147,8 @@ const INTENT_ROUTER_SYSTEM_PROMPT = [
   "Chỉ phát hiện các ý định thuộc đúng 3 loại sau:",
   ...INTENT_TYPES.map((k) => `- ${k}: ${INTENT_REGISTRY[k].promptHint}`),
   "Quy tắc bắt buộc:",
-  "1. KHÔNG đoán bất kỳ trường nào không được nói rõ trong đoạn bản chữ. Nếu mơ hồ (ví dụ 'vài trăm', 'hôm bữa', 'đâu đó') -> BẮT BUỘC đặt null.",
-  "2. Với expense: amount_vnd chỉ điền khi có con số cụ thể (ví dụ '200 nghìn' -> 200000, '1,5 triệu' -> 1500000). Nếu không rõ số -> null.",
+  "1. KHÔNG đoán bất kỳ trường nào không được nói rõ trong đoạn bản chữ. Nếu mơ hồ (ví dụ 'vài trăm', 'vài củ', 'hôm bữa', 'đâu đó') -> BẮT BUỘC đặt null.",
+  "2. Với expense: giữ cụm tiền gốc trong amount_text (ví dụ 'hai củ rưỡi', '200 nghìn', '1tr2') và chỉ điền amount_vnd khi có số cụ thể. Nếu mơ hồ -> null.",
   "3. Với poi: KHÔNG tự đoán tọa độ. Chỉ đặt use_session_geo = true nếu người nói muốn lưu điểm tại chỗ ghi âm.",
   "4. Giữ nguyên tên người, tên địa điểm đúng như bản chữ gốc.",
   "5. Điền source_segment_ids bằng đúng mã [id] của các đoạn liên quan.",
@@ -163,91 +171,6 @@ function isValidIsoDate(value: string): boolean {
   if (!y || !m || !d || m < 1 || m > 12 || d < 1 || d > 31) return false;
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
-
-const VI_WORD_DIGITS: Record<string, number> = {
-  mot: 1,
-  hai: 2,
-  ba: 3,
-  bon: 4,
-  tu: 4,
-  nam: 5,
-  sau: 6,
-  bay: 7,
-  tam: 8,
-  chin: 9,
-  muoi: 10,
-};
-
-function parseSmallNumberToken(tok: string): number | null {
-  const cleaned = tok.replace(/,/g, ".");
-  if (/^\d+(?:\.\d+)?$/.test(cleaned)) {
-    const n = Number(cleaned);
-    return Number.isFinite(n) ? n : null;
-  }
-  const w = VI_WORD_DIGITS[cleaned];
-  return w !== undefined ? w : null;
-}
-
-/**
- * Trích xuất tất cả số tiền VND có căn cứ trong đoạn bản chữ gốc.
- * Hỗ trợ:
- * - Số nguyên / phân cách dấu chấm/phẩy: "200.000", "200,000", "200000"
- * - "200 nghìn", "200 ngàn", "200k", "200 k" -> 200000
- * - "2 trăm nghìn", "2 trăm ngàn", "2 trăm k", "hai trăm k", "2 trăm" (trong ngữ cảnh tiền) -> 200000
- * - "1,5 triệu", "1.5 trieu", "1 triệu 5", "1tr5", "2tr" -> 1500000, 2000000
- */
-export function extractMentionedAmountsVnd(rawText: string): Set<number> {
-  const amounts = new Set<number>();
-  const norm = normalizeForMatch(rawText);
-
-  // 1. Dạng "1 trieu 5" / "1tr5" / "1,5 trieu" / "2 trieu" / "2tr"
-  const trieuRe =
-    /\b(\d+(?:[.,]\d+)?|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)\s*(?:trieu|tr)(?:\s*(\d))?\b/g;
-  for (const m of norm.matchAll(trieuRe)) {
-    const base = parseSmallNumberToken(m[1]);
-    if (base === null) continue;
-    const fracDigit = m[2] ? Number(m[2]) : 0;
-    const val = Math.round(base * 1_000_000 + fracDigit * 100_000);
-    if (val > 0) amounts.add(val);
-  }
-
-  // 2. Dạng "2 tram nghin" / "2 tram ngan" / "2 tram k" / "hai tram k" / "2 tram"
-  const tramRe =
-    /\b(\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin)\s*tram(?:\s*(?:nghin|ngan|k))?\b/g;
-  for (const m of norm.matchAll(tramRe)) {
-    const base = parseSmallNumberToken(m[1]);
-    if (base === null) continue;
-    const val = Math.round(base * 100_000);
-    if (val > 0) amounts.add(val);
-  }
-
-  // 3. Dạng "200 nghin" / "200 ngan" / "200k" / "200 k" / "50,5k"
-  const nghinRe = /\b(\d+(?:[.,]\d+)?)\s*(?:nghin|ngan|k)\b/g;
-  for (const m of norm.matchAll(nghinRe)) {
-    const base = parseSmallNumberToken(m[1]);
-    if (base === null) continue;
-    const val = Math.round(base * 1_000);
-    if (val > 0) amounts.add(val);
-  }
-
-  // 4. Số đầy đủ có dấu phân cách nghìn hoặc >= 1000 (vd: "200.000", "200,000", "200000", "500 dong")
-  const fullNumRe = /\b\d{1,3}(?:[.,]\d{3})+\b|\b\d{4,}\b/g;
-  for (const m of norm.matchAll(fullNumRe)) {
-    const digits = m[0].replace(/[.,]/g, "");
-    const val = Number.parseInt(digits, 10);
-    if (Number.isFinite(val) && val > 0) amounts.add(val);
-  }
-
-  // 5. Số kèm chữ "dong" / "vnd"
-  const dongRe = /\b(\d+(?:[.,]\d{3})*)\s*(?:dong|vnd)\b/g;
-  for (const m of norm.matchAll(dongRe)) {
-    const digits = m[1].replace(/[.,]/g, "");
-    const val = Number.parseInt(digits, 10);
-    if (Number.isFinite(val) && val > 0) amounts.add(val);
-  }
-
-  return amounts;
 }
 
 function isGroundedText(candidate: string | null | undefined, normalizedTranscript: string): string | null {
@@ -289,8 +212,19 @@ export function validateDetectedIntents(
       const rawAmount = typeof d.amount_vnd === "number" && Number.isFinite(d.amount_vnd) ? Math.round(d.amount_vnd) : null;
       let amountVnd: number | null = rawAmount && rawAmount > 0 ? rawAmount : null;
       if (amountVnd === null || !groundedAmounts.has(amountVnd)) {
-        amountVnd = null;
-        needs.add("amount_vnd");
+        const rawAmountText = typeof d.amount_text === "string" ? d.amount_text.trim() : "";
+        const parsedPhrase = rawAmountText ? parseVietnameseMoney(rawAmountText) : null;
+        if (
+          parsedPhrase &&
+          !parsedPhrase.ambiguous &&
+          parsedPhrase.amount_vnd !== null &&
+          groundedAmounts.has(parsedPhrase.amount_vnd)
+        ) {
+          amountVnd = parsedPhrase.amount_vnd;
+        } else {
+          amountVnd = null;
+          needs.add("amount_vnd");
+        }
       }
 
       const rawPayer = typeof d.payer === "string" ? d.payer : null;
@@ -459,8 +393,12 @@ function buildFakeIntents(
   }
 
   // 1. Expense detection
-  if (/(chi|tra|tien|nghin|ngan|trieu|tram|vnd|dong|\d+k\b)/.test(norm)) {
-    const amounts = Array.from(extractMentionedAmountsVnd(joined));
+  const fakeAmounts = Array.from(extractMentionedAmountsVnd(joined));
+  if (
+    fakeAmounts.length > 0 ||
+    /(chi|tra|tien|nghin|ngan|trieu|tram|chuc|cu|vnd|dong|\d+k\b)/.test(norm)
+  ) {
+    const amounts = fakeAmounts;
     const dateMatch = joined.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
     const payerMatch = joined.match(/\b(Minh|Lan|An|Bình|Hoàng|Nam|Huy)\b/i);
     const participants: string[] = [];

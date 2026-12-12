@@ -18,6 +18,7 @@ export type AuditAction =
   | "share_revoked"
   | "geo_setting_changed"
   | "output_created"
+  | "output_due_date_confirmed"
   | "output_deleted"
   | "trash_purged"
   | "intent_created"

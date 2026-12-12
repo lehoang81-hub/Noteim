@@ -31,6 +31,8 @@ import {
   sanitizeMeetingMinutesContent,
 } from "@/lib/outputs/minutes-prompt";
 
+import { resolveVietnameseDate } from "@/lib/vi/date";
+
 import { geminiJsonCall } from "./gemini";
 import { geminiFakeActive } from "./summarize";
 
@@ -40,19 +42,25 @@ export type OutputTranscriptSegment = {
   text: string;
 };
 
+export type OutputGenerateOptions = CreateOutputOptions & {
+  /** Thời điểm gốc của buổi ghi âm (quy về ngày Việt Nam UTC+7 khi giải mã hạn ngày). */
+  referenceDateVN?: Date | string;
+};
+
 export type OutputKindSpec<T extends SessionOutputData = SessionOutputData> = {
   kind: OutputKind;
   version: number;
   schema: ZodType<T>;
   systemPrompt: string;
   responseSchema: Record<string, unknown>;
-  generate: (segments: OutputTranscriptSegment[], options?: CreateOutputOptions) => Promise<T>;
+  generate: (segments: OutputTranscriptSegment[], options?: OutputGenerateOptions) => Promise<T>;
 };
 
 const RawActionItemSchema = z.object({
   task: z.string().min(1).max(600),
   owner: z.string().max(160).nullable().optional(),
   due_date: z.string().max(32).nullable().optional(),
+  due_text: z.string().max(120).nullable().optional(),
   source_segment_ids: z.array(z.string()).optional().default([]),
 });
 
@@ -83,7 +91,12 @@ const ACTION_ITEMS_RESPONSE_SCHEMA: Record<string, unknown> = {
           due_date: {
             type: "string",
             nullable: true,
-            description: "Hạn chót định dạng YYYY-MM-DD nếu bản chữ nói rõ ngày cụ thể; nếu không rõ để null",
+            description: "Hạn chót định dạng YYYY-MM-DD nếu bản chữ nêu rõ ngày dương lịch đầy đủ; nếu là ngày tương đối/âm lịch hoặc không rõ để null",
+          },
+          due_text: {
+            type: "string",
+            nullable: true,
+            description: "Cụm từ chỉ thời hạn nguyên văn trong bản chữ (ví dụ 'thứ Sáu tuần sau', 'rằm tháng Giêng', 'mùng 5', '15/12/2026'); nếu không nêu để null",
           },
           source_segment_ids: {
             type: "array",
@@ -91,7 +104,7 @@ const ACTION_ITEMS_RESPONSE_SCHEMA: Record<string, unknown> = {
             description: "Danh sách mã đoạn [id] trong bản chữ làm căn cứ cho việc này",
           },
         },
-        required: ["task", "owner", "due_date", "source_segment_ids"],
+        required: ["task", "owner", "due_date", "due_text", "source_segment_ids"],
       },
     },
   },
@@ -103,10 +116,11 @@ const ACTION_ITEMS_SYSTEM_PROMPT = [
   "Quy tắc bắt buộc:",
   "1. Chỉ trích xuất các việc thực sự được nhắc tới trong bản chữ. Không bịa thêm việc.",
   "2. Trường owner (người phụ trách): chỉ điền tên đúng như xuất hiện trong bản chữ. Nếu bản chữ không nói rõ ai làm, BẮT BUỘC đặt null. KHÔNG đoán.",
-  "3. Trường due_date (hạn chót): chỉ điền định dạng ISO YYYY-MM-DD nếu bản chữ nêu rõ ngày cụ thể. Nếu chỉ nói mơ hồ (ví dụ 'tuần sau', 'sớm nhé') hoặc không nêu, BẮT BUỘC đặt null.",
-  "4. Giữ nguyên số liệu, mốc tiền, phần trăm đúng như bản chữ gốc. Không tự làm tròn hay suy diễn số mới.",
-  "5. Điền source_segment_ids bằng đúng mã đoạn [id] tương ứng trong bản chữ.",
-  "6. Trả về duy nhất JSON hợp lệ theo schema đã khai báo.",
+  "3. Trường due_text: chép nguyên văn cụm thời hạn trong bản chữ (ví dụ 'thứ Sáu tuần sau', 'rằm tháng Giêng', 'cuối tháng', '15/12/2026'). KHÔNG tự tính ngày tương đối hay đổi âm lịch — hệ thống sẽ tự quy đổi xác định.",
+  "4. Trường due_date: chỉ điền định dạng ISO YYYY-MM-DD nếu bản chữ nêu rõ ngày dương lịch đầy đủ. Nếu là cụm tương đối/âm lịch/mơ hồ -> đặt null ở due_date và điền cụm gốc vào due_text.",
+  "5. Giữ nguyên số liệu, mốc tiền, phần trăm đúng như bản chữ gốc. Không tự làm tròn hay suy diễn số mới.",
+  "6. Điền source_segment_ids bằng đúng mã đoạn [id] tương ứng trong bản chữ.",
+  "7. Trả về duy nhất JSON hợp lệ theo schema đã khai báo.",
 ].join("\n");
 
 function normalizeForMatch(input: string): string {
@@ -142,6 +156,7 @@ function isValidIsoDate(value: string): boolean {
 export function validateActionItemsOutput(
   raw: RawActionItemsResponse,
   segments: OutputTranscriptSegment[],
+  referenceDateVN: Date | string = new Date(),
 ): ActionItemsOutputData {
   const validSegmentIds = new Set(segments.map((s) => s.id));
   const combinedRaw = segments.map((s) => `${s.speaker_id} ${s.text}`).join(" ");
@@ -171,8 +186,23 @@ export function validateActionItemsOutput(
       }
     }
 
+    const rawDueText = entry.due_text?.trim() ? entry.due_text.trim().slice(0, 80) : null;
     let dueDate: string | null = entry.due_date?.trim() ? entry.due_date.trim() : null;
-    if (!dueDate || !isValidIsoDate(dueDate)) {
+    let dueText: string | null = null;
+
+    if (rawDueText) {
+      const resolved = resolveVietnameseDate(rawDueText, referenceDateVN);
+      dueText = rawDueText;
+      if (resolved.date) {
+        dueDate = resolved.date;
+        if (resolved.needsConfirmation) {
+          needs.add("due_date");
+        }
+      } else {
+        dueDate = null;
+        needs.add("due_date");
+      }
+    } else if (!dueDate || !isValidIsoDate(dueDate)) {
       dueDate = null;
       needs.add("due_date");
     }
@@ -194,6 +224,7 @@ export function validateActionItemsOutput(
       task,
       owner,
       due_date: dueDate,
+      ...(dueText ? { due_text: dueText } : {}),
       source_segment_ids: sourceIds,
       needs_confirmation: Array.from(needs),
     });
@@ -210,13 +241,35 @@ function formatTranscriptForPrompt(segments: OutputTranscriptSegment[]): string 
     .join("\n");
 }
 
+/** Trích cụm ngày kiểu Việt phổ biến cho chế độ GEMINI_FAKE=1 (kiểm thử). */
+function extractFakeVietnameseDatePhrase(text: string): string | null {
+  const patterns: RegExp[] = [
+    /(?:thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ\s+nhật|cn)\s+(?:tuần\s+(?:này|sau|tới))/i,
+    /\brằm\s+tháng\s+(?:giêng|chạp|một|hai|ba|tư|năm|sáu|bảy|tám|chín|mười|mười\s+một|mười\s+hai|\d{1,2})\b/i,
+    /\bm(?:ù|ồ)ng\s+(?:1|một)\s+tết\b/i,
+    /\b(?:30|ba\s+mươi)\s+tết\b/i,
+    /\btrung\s+thu\b/i,
+    /\bngày\s+\d{1,2}\s+tháng\s+\d{1,2}(?:\s+nhuận)?\s+âm(?:\s+lịch)?\b/i,
+    /\b\d{1,2}\s+âm(?:\s+lịch)?\b/i,
+    /\bđầu\s+tháng\s+(?:sau|tới)\b/i,
+    /\bcuối\s+tháng(?:\s+(?:này|sau|tới))?\b/i,
+    /\b(?:hôm\s+nay|ngày\s+mai|ngày\s+kia)\b/i,
+    /\bm(?:ù|ồ)ng\s+(?:\d{1,2}|một|hai|ba|tư|năm|sáu|bảy|tám|chín|mười)\b/i,
+    /\b(?:trước\s+tết|sau\s+tết|cuối\s+tuần|tuần\s+sau)\b/i,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m?.[0]) return m[0].trim();
+  }
+  return null;
+}
+
 function buildFakeActionItems(segments: OutputTranscriptSegment[]): RawActionItemsResponse {
   const joined = segments.map((s) => s.text).join(" ");
   if (joined.includes("[output-fail]")) {
     throw new Error("gemini_fake_failed");
   }
 
-  const dateMatch = joined.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
   const first = segments[0];
   const second = segments[1];
 
@@ -227,26 +280,33 @@ function buildFakeActionItems(segments: OutputTranscriptSegment[]): RawActionIte
       task: "Gửi báo giá 999999 USD cho khách hàng",
       owner: "NguoiKhongTonTai",
       due_date: "invalid-date",
+      due_text: null,
       source_segment_ids: first ? [first.id, "seg-khong-ton-tai"] : [],
     });
   }
 
   if (first) {
     const snippet = first.text.replace(/\[[^\]]+\]/g, "").trim().slice(0, 120);
+    const firstIso = first.text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+    const firstViDate = firstIso ? null : extractFakeVietnameseDatePhrase(first.text);
     items.push({
       task: snippet || "Rà soát nội dung buổi trao đổi và gửi biên bản",
       owner: null,
-      due_date: dateMatch ? dateMatch[1] : null,
+      due_date: firstIso ? firstIso[1] : null,
+      due_text: firstViDate,
       source_segment_ids: [first.id],
     });
   }
 
   if (second) {
     const snippet2 = second.text.replace(/\[[^\]]+\]/g, "").trim().slice(0, 120);
+    const secondIso = second.text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+    const secondViDate = secondIso ? null : extractFakeVietnameseDatePhrase(second.text);
     items.push({
       task: snippet2 || "Xác nhận lại lịch hẹn với nhóm liên quan",
       owner: null,
-      due_date: null,
+      due_date: secondIso ? secondIso[1] : null,
+      due_text: secondViDate,
       source_segment_ids: [second.id],
     });
   }
@@ -256,6 +316,7 @@ function buildFakeActionItems(segments: OutputTranscriptSegment[]): RawActionIte
       task: "Rà soát và chốt danh sách việc cần làm sau buổi trao đổi",
       owner: null,
       due_date: null,
+      due_text: null,
       source_segment_ids: [],
     });
   }
@@ -265,10 +326,12 @@ function buildFakeActionItems(segments: OutputTranscriptSegment[]): RawActionIte
 
 async function generateActionItems(
   segments: OutputTranscriptSegment[],
+  options?: OutputGenerateOptions,
 ): Promise<ActionItemsOutputData> {
+  const refDate = options?.referenceDateVN ?? new Date();
   if (geminiFakeActive()) {
     const rawFake = buildFakeActionItems(segments);
-    return validateActionItemsOutput(rawFake, segments);
+    return validateActionItemsOutput(rawFake, segments, refDate);
   }
 
   const userPrompt = `Bản chữ buổi ghi âm:\n${formatTranscriptForPrompt(segments)}`;
@@ -299,7 +362,7 @@ async function generateActionItems(
         continue;
       }
 
-      return validateActionItemsOutput(parsed.data, segments);
+      return validateActionItemsOutput(parsed.data, segments, refDate);
     } catch (err) {
       // Không lưu thông điệp lỗi nội bộ của Gemini (có thể lộ chi tiết hệ thống ra client).
       void err;

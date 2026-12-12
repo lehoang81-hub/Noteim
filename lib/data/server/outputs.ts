@@ -166,7 +166,7 @@ export async function createSessionOutput(
   kind: OutputKind,
   options?: CreateOutputOptions,
 ): Promise<CreateSessionOutputResult> {
-  await getOwnedSessionRow(ctx, sessionId);
+  const sessionRow = await getOwnedSessionRow(ctx, sessionId);
   const db = getDb();
   const spec = getOutputSpec(kind);
 
@@ -309,7 +309,10 @@ export async function createSessionOutput(
   }
 
   try {
-    const generated = await spec.generate(segments, options);
+    const generated = await spec.generate(segments, {
+      ...options,
+      referenceDateVN: sessionRow.createdAt,
+    });
     const validated = spec.schema.parse(generated);
     const [updated] = await db
       .update(sessionOutputs)
@@ -358,6 +361,85 @@ export async function createSessionOutput(
   }
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * P1 Phase 1.11 — Xác nhận hạn ngày (`due_date`) đã quy đổi từ cụm tương đối/âm lịch trên một việc cần làm.
+ * Gỡ `"due_date"` khỏi `needs_confirmation` để mở khóa nút xuất lịch (.ics / Google Calendar).
+ */
+export async function confirmOutputItemDueDate(
+  ctx: ServerContext,
+  sessionId: string,
+  outputId: string,
+  itemIndex: number,
+): Promise<SessionOutputRecord> {
+  await getOwnedSessionRow(ctx, sessionId);
+  if (!UUID_REGEX.test(outputId)) {
+    throw new ApiError(404, "not_found", "Không tìm thấy đầu ra này.");
+  }
+
+  const db = getDb();
+  const row = (
+    await db
+      .select()
+      .from(sessionOutputs)
+      .where(
+        and(
+          eq(sessionOutputs.id, outputId),
+          eq(sessionOutputs.sessionId, sessionId),
+          eq(sessionOutputs.userId, ctx.userId),
+        ),
+      )
+      .limit(1)
+  )[0];
+
+  if (!row) {
+    throw new ApiError(404, "not_found", "Không tìm thấy đầu ra này.");
+  }
+  if (row.kind !== "action_items" || row.status !== "ready") {
+    throw new ApiError(400, "invalid_output_kind", "Đầu ra này không hỗ trợ xác nhận hạn ngày.");
+  }
+
+  const parsed = ActionItemsOutputDataSchema.safeParse(row.data);
+  if (!parsed.success) {
+    throw new ApiError(400, "invalid_output_data", "Dữ liệu đầu ra không hợp lệ.");
+  }
+  const target = parsed.data.items[itemIndex];
+  if (!target) {
+    throw new ApiError(404, "item_not_found", "Không tìm thấy mục công việc này.");
+  }
+  if (!target.due_date) {
+    throw new ApiError(400, "missing_due_date", "Mục công việc chưa có ngày hợp lệ để xác nhận.");
+  }
+
+  const nextItems = parsed.data.items.map((item, idx) =>
+    idx === itemIndex
+      ? {
+          ...item,
+          needs_confirmation: item.needs_confirmation.filter((f) => f !== "due_date"),
+        }
+      : item,
+  );
+  const nextData = ActionItemsOutputDataSchema.parse({ items: nextItems });
+
+  const [updated] = await db
+    .update(sessionOutputs)
+    .set({ data: nextData, updatedAt: new Date() })
+    .where(eq(sessionOutputs.id, row.id))
+    .returning();
+
+  await recordAuditLog({
+    workspaceId: ctx.workspaceId,
+    actorUserId: ctx.userId,
+    action: "output_due_date_confirmed",
+    targetType: "session_output",
+    targetId: row.id,
+    meta: { session_id: sessionId, item_index: itemIndex },
+  });
+
+  return toRecord(updated ?? row);
+}
+
 export async function deleteSessionOutput(
   ctx: ServerContext,
   sessionId: string,
@@ -365,8 +447,7 @@ export async function deleteSessionOutput(
 ): Promise<void> {
   await getOwnedSessionRow(ctx, sessionId);
   const db = getDb();
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(outputId)) {
+  if (!UUID_REGEX.test(outputId)) {
     throw new ApiError(404, "not_found", "Không tìm thấy đầu ra này.");
   }
   const [deleted] = await db
