@@ -100,7 +100,9 @@ test("Kiểm tra tham số resource (RFC 8707) và đích gửi mã ủy quyền
   assert.equal(isValidMcpResource(undefined, origin), true);
   assert.equal(isValidMcpResource("", origin), true);
   assert.equal(isValidMcpResource("https://noteim.vercel.app/api/mcp", origin), true);
-  assert.equal(isValidMcpResource("https://noteim.vercel.app/api/mcp/", origin), false);
+  assert.equal(isValidMcpResource("https://noteim.vercel.app/api/mcp/", origin), true);
+  assert.equal(isValidMcpResource("https://noteim.vercel.app/api/mcp/x", origin), false);
+  assert.equal(isValidMcpResource("http://noteim.vercel.app/api/mcp", origin), false);
   assert.equal(isValidMcpResource("https://noteim.vercel.app/api/other", origin), false);
   assert.equal(isValidMcpResource("https://evil.example.com/api/mcp", origin), false);
 

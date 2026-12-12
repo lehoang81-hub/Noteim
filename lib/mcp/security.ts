@@ -158,8 +158,9 @@ export function isValidMcpResource(resource: string | null | undefined, serverOr
   if (resource === null || resource === undefined || resource === "") return true;
   const trimmed = resource.trim();
   if (!trimmed) return true;
+  // Chấp nhận có hoặc không có dấu "/" cuối (người dùng có thể dán URL máy chủ kèm "/")
   const expected = `${serverOrigin.replace(/\/+$/, "")}/api/mcp`;
-  return trimmed === expected;
+  return trimmed.replace(/\/+$/, "") === expected;
 }
 
 export type RedirectDestinationKind =

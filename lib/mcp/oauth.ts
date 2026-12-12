@@ -11,7 +11,7 @@
  * - Không ghi token, mã code, hay nội dung buổi vào log / audit_log.
  */
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 import { getDb, isDatabaseConfigured } from "@/lib/db";
 import { mcpAuthCodes, mcpClients, mcpTokens, users } from "@/lib/db/schema";
@@ -641,8 +641,9 @@ export async function revokeUserMcpConnection(ctx: ServerContext, familyId: stri
 export async function cleanupExpiredMcpOAuth(): Promise<{
   deletedCodes: number;
   deletedClients: number;
+  deletedTokens: number;
 }> {
-  if (!isDatabaseConfigured()) return { deletedCodes: 0, deletedClients: 0 };
+  if (!isDatabaseConfigured()) return { deletedCodes: 0, deletedClients: 0, deletedTokens: 0 };
   const db = getDb();
   const now = Date.now();
   const codeCutoff = new Date(now - 24 * 60 * 60 * 1000);
@@ -664,8 +665,23 @@ export async function cleanupExpiredMcpOAuth(): Promise<{
     )
     .returning({ clientId: mcpClients.clientId });
 
+  // Mỗi lần xoay refresh tạo thêm một dòng: xóa dòng token đã vô dụng để bảng không phình mãi.
+  // Giữ dòng đã xoay tới khi refresh hết hạn (cần cho phát hiện dùng lại), dòng bị thu hồi giữ thêm 7 ngày.
+  const tokenExpiredCutoff = new Date(now - 24 * 60 * 60 * 1000);
+  const tokenRevokedCutoff = new Date(now - 7 * 24 * 60 * 60 * 1000);
+  const deletedTokens = await db
+    .delete(mcpTokens)
+    .where(
+      or(
+        lt(mcpTokens.refreshExpiresAt, tokenExpiredCutoff),
+        and(isNotNull(mcpTokens.revokedAt), lt(mcpTokens.revokedAt, tokenRevokedCutoff)),
+      ),
+    )
+    .returning({ id: mcpTokens.id });
+
   return {
     deletedCodes: deletedCodes.length,
     deletedClients: deletedClients.length,
+    deletedTokens: deletedTokens.length,
   };
 }
