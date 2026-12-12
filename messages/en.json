@@ -2311,6 +2311,9 @@
     "authorizeInvalidTitle": "Invalid authorization request",
     "authorizeInvalidBody": "The authorization link is missing required security parameters or the redirect URL is not allowed.",
     "askOwnAiCta": "Continue asking with your Claude/ChatGPT",
-    "retry": "Retry"
+    "retry": "Retry",
+    "authorizeDestinationLabel": "Authorization code will be sent to",
+    "authorizeDestinationLocalhost": "an app running on your computer (localhost)",
+    "authorizePhishingWarning": "Only click Allow if you just clicked Connect in your own Claude or ChatGPT. If someone else sent you this link, click Deny."
   }
 }

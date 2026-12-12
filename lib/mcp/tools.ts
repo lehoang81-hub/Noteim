@@ -2,7 +2,8 @@
  * P1 Phase 1.12 — 6 công cụ CHỈ ĐỌC của máy chủ Noteim MCP.
  *
  * Luật cứng:
- * - Mọi truy vấn lọc chặt theo `caller.userId` và loại buổi đã xóa (`deleted_at IS NULL`).
+ * - Mọi truy vấn lọc chặt theo `caller.userId`, loại buổi đã xóa (`deleted_at IS NULL`)
+ *   và loại buổi mẫu (`is_sample = false`) nhất quán ở CẢ 6 công cụ.
  * - Buổi của người khác và buổi không tồn tại trả CÙNG MỘT lỗi `not_found` (không lộ sự tồn tại).
  * - KHÔNG bao giờ gọi Gemini, KHÔNG bao giờ trả URL âm thanh (`audio_path`), KHÔNG có công cụ ghi.
  * - Mọi phản hồi đi qua `capMcpJsonPayload(..., 40_000)` kèm `content_notice` cố định.
@@ -15,6 +16,8 @@ import { z } from "zod";
 import { getDb } from "@/lib/db";
 import {
   actionItems,
+  contacts,
+  folders,
   folderSessions,
   intents,
   sessionDetails,
@@ -22,7 +25,6 @@ import {
   sessions,
   transcriptSegments,
 } from "@/lib/db/schema";
-import { listFolders } from "@/lib/data/server/folders";
 import { searchAll } from "@/lib/data/server/sessions";
 import type { ServerContext } from "@/lib/data/server/context";
 import {
@@ -69,6 +71,16 @@ function parseVnDayEnd(isoDate: string): Date {
   return new Date(`${isoDate}T23:59:59.999+07:00`);
 }
 
+function normalizeActionText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/đ/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function mcpOk(payload: Record<string, unknown>) {
   const { jsonText } = capMcpJsonPayload(payload, MCP_MAX_RESPONSE_CHARS);
   return {
@@ -81,6 +93,15 @@ function mcpErr(code: string) {
     isError: true as const,
     content: [{ type: "text" as const, text: JSON.stringify({ error: code }) }],
   };
+}
+
+async function loadContactNameMap(userId: string): Promise<Map<string, string>> {
+  const db = getDb();
+  const rows = await db
+    .select({ id: contacts.id, name: contacts.name })
+    .from(contacts)
+    .where(eq(contacts.userId, userId));
+  return new Map(rows.map((r) => [r.id, r.name]));
 }
 
 /** Tạo một instance McpServer stateless gắn với ngữ cảnh người dùng đã xác thực. */
@@ -96,22 +117,46 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
     workspaceId: caller.workspaceId,
   };
 
-  /* 1. list_folders() */
+  /* 1. list_folders() — đếm đúng buổi chưa xóa và không phải buổi mẫu */
   server.registerTool(
     "list_folders",
     {
       title: "List Noteim folders",
-      description: `List the authenticated user's folders with their IDs, names, and active session counts. ${UNTRUSTED_DATA_NOTE}`,
+      description: `List the authenticated user's folders with their IDs, names, and active (non-trashed, non-sample) session counts. ${UNTRUSTED_DATA_NOTE}`,
       inputSchema: {},
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async () => {
-      const folders = await listFolders(ctx);
+      const db = getDb();
+      const [folderRows, linkRows] = await Promise.all([
+        db
+          .select({ id: folders.id, name: folders.name })
+          .from(folders)
+          .where(eq(folders.ownerUserId, caller.userId))
+          .orderBy(desc(folders.updatedAt)),
+        db
+          .select({ folderId: folderSessions.folderId, sessionId: folderSessions.sessionId })
+          .from(folderSessions)
+          .innerJoin(sessions, eq(folderSessions.sessionId, sessions.id))
+          .where(
+            and(
+              eq(sessions.userId, caller.userId),
+              isNull(sessions.deletedAt),
+              eq(sessions.isSample, false),
+            ),
+          ),
+      ]);
+
+      const countByFolder = new Map<string, number>();
+      for (const link of linkRows) {
+        countByFolder.set(link.folderId, (countByFolder.get(link.folderId) ?? 0) + 1);
+      }
+
       return mcpOk({
-        folders: folders.map((f) => ({
+        folders: folderRows.map((f) => ({
           id: f.id,
           name: f.name,
-          session_count: f.session_ids.length,
+          session_count: countByFolder.get(f.id) ?? 0,
         })),
       });
     },
@@ -122,7 +167,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
     "list_sessions",
     {
       title: "List recording sessions",
-      description: `List the authenticated user's active (non-trashed) recording sessions with Vietnam dates (UTC+7), folder IDs, durations, and Noteim links. Supports pagination via cursor. ${UNTRUSTED_DATA_NOTE}`,
+      description: `List the authenticated user's active (non-trashed, non-sample) recording sessions with Vietnam dates (UTC+7), folder IDs, durations, and Noteim links. Supports pagination via cursor. ${UNTRUSTED_DATA_NOTE}`,
       inputSchema: {
         folder_id: z.string().trim().min(1).max(120).optional(),
         since: z.string().regex(ISO_DATE_RE).optional(),
@@ -150,10 +195,20 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
       }
 
       if (args.folder_id) {
+        const ownedFolder = (
+          await db
+            .select({ id: folders.id })
+            .from(folders)
+            .where(and(eq(folders.id, args.folder_id), eq(folders.ownerUserId, caller.userId)))
+            .limit(1)
+        )[0];
+        if (!ownedFolder) {
+          return mcpOk({ sessions: [], next_cursor: null });
+        }
         const fsRows = await db
           .select({ sessionId: folderSessions.sessionId })
           .from(folderSessions)
-          .where(eq(folderSessions.folderId, args.folder_id));
+          .where(eq(folderSessions.folderId, ownedFolder.id));
         const ids = fsRows.map((r) => r.sessionId);
         if (ids.length === 0) {
           return mcpOk({ sessions: [], next_cursor: null });
@@ -211,7 +266,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
     "search_notes",
     {
       title: "Search notes and transcripts",
-      description: `Search across the authenticated user's active recording transcripts and summaries. Reuses Noteim's batched search index (no AI call). Each match includes session_id, title, Vietnam date, timestamp in seconds, speaker, and a snippet up to 300 characters. ${UNTRUSTED_DATA_NOTE}`,
+      description: `Search across the authenticated user's active (non-trashed, non-sample) recording transcripts and summaries. Reuses Noteim's batched search index (no AI call). Each match includes session_id, title, Vietnam date, timestamp in seconds, speaker, and a snippet up to 300 characters. ${UNTRUSTED_DATA_NOTE}`,
       inputSchema: {
         query: z.string().trim().min(2).max(200),
         folder_id: z.string().trim().min(1).max(120).optional(),
@@ -231,17 +286,28 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         const conds = [
           eq(sessions.userId, caller.userId),
           isNull(sessions.deletedAt),
+          eq(sessions.isSample, false),
         ];
         if (args.since) conds.push(gte(sessions.createdAt, parseVnDayStart(args.since)));
         if (args.until) conds.push(lte(sessions.createdAt, parseVnDayEnd(args.until)));
         if (args.folder_id) {
+          const ownedFolder = (
+            await db
+              .select({ id: folders.id })
+              .from(folders)
+              .where(and(eq(folders.id, args.folder_id), eq(folders.ownerUserId, caller.userId)))
+              .limit(1)
+          )[0];
+          if (!ownedFolder) {
+            return mcpOk({ query: args.query, matches: [], truncated: false });
+          }
           const fsRows = await db
             .select({ sessionId: folderSessions.sessionId })
             .from(folderSessions)
-            .where(eq(folderSessions.folderId, args.folder_id));
+            .where(eq(folderSessions.folderId, ownedFolder.id));
           const ids = fsRows.map((r) => r.sessionId);
           if (ids.length === 0) {
-            return mcpOk({ matches: [], truncated: false });
+            return mcpOk({ query: args.query, matches: [], truncated: false });
           }
           conds.push(inArray(sessions.id, ids));
         }
@@ -249,10 +315,10 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         allowedSessionIds = new Set(filtered.map((r) => r.id));
       }
 
-      // Lấy metadata ngày VN & tiêu đề cho các session xuất hiện trong kết quả (1 truy vấn inArray)
+      // Lọc lại theo userId + deletedAt IS NULL + isSample = false (1 truy vấn inArray)
       const allIds = new Set<string>();
       for (const s of res.sessions) allIds.add(s.id);
-      for (const seg of res.segments) allIds.add(seg.session_id);
+      for (const hit of res.segments) allIds.add(hit.session_id);
 
       const metaMap = new Map<string, { title: string; date_vn: string }>();
       if (allIds.size > 0) {
@@ -264,6 +330,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
             and(
               eq(sessions.userId, caller.userId),
               isNull(sessions.deletedAt),
+              eq(sessions.isSample, false),
               inArray(sessions.id, Array.from(allIds)),
             ),
           );
@@ -331,7 +398,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
     "get_session",
     {
       title: "Get session summary and structured outputs",
-      description: `Get metadata, summary, action items, and structured outputs (intents, meeting minutes) for a single session owned by the authenticated user. Does NOT include the full transcript (use get_transcript for paginated transcript reading) and never returns audio URLs. ${UNTRUSTED_DATA_NOTE}`,
+      description: `Get metadata, summary, action items, and structured outputs (intents, meeting minutes) for a single active (non-trashed, non-sample) session owned by the authenticated user. Does NOT include the full transcript (use get_transcript for paginated transcript reading) and never returns audio URLs. ${UNTRUSTED_DATA_NOTE}`,
       inputSchema: {
         session_id: z.string().trim().min(1).max(120),
       },
@@ -339,7 +406,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
     },
     async (args) => {
       const db = getDb();
-      // Lọc đồng thời userId + deletedAt IS NULL -> buổi người khác và buổi không tồn tại trả CÙNG 1 lỗi not_found
+      // Lọc đồng thời userId + deletedAt IS NULL + isSample = false -> buổi người khác và buổi không tồn tại trả CÙNG 1 lỗi not_found
       const sessionRow = (
         await db
           .select({
@@ -356,6 +423,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
               eq(sessions.id, args.session_id),
               eq(sessions.userId, caller.userId),
               isNull(sessions.deletedAt),
+              eq(sessions.isSample, false),
             ),
           )
           .limit(1)
@@ -365,7 +433,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         return mcpErr(MCP_ERROR_CODES.NOT_FOUND);
       }
 
-      const [detailRow, taskRows, intentRows, outputRows, folderRows] = await Promise.all([
+      const [detailRow, taskRows, intentRows, outputRows, folderRows, contactNames] = await Promise.all([
         db
           .select({
             executiveSummary: sessionDetails.executiveSummary,
@@ -415,6 +483,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
           .select({ folderId: folderSessions.folderId })
           .from(folderSessions)
           .where(eq(folderSessions.sessionId, sessionRow.id)),
+        loadContactNameMap(caller.userId),
       ]);
 
       const readyMinutes = outputRows.find((o) => o.kind === "meeting_minutes");
@@ -444,7 +513,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         action_items: taskRows.map((t) => ({
           id: t.id,
           text: t.task,
-          assignee: t.assigneeContactId ?? null,
+          owner: t.assigneeContactId ? (contactNames.get(t.assigneeContactId) ?? null) : null,
           due_date: t.dueDate,
           done: t.done,
         })),
@@ -468,7 +537,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
     "get_transcript",
     {
       title: "Get paginated session transcript",
-      description: `Read transcript segments of a single session owned by the authenticated user with speaker names and timestamps in seconds. Paginate using offset and next_offset; never returns more than 12,000 characters per call. ${UNTRUSTED_DATA_NOTE}`,
+      description: `Read transcript segments of a single active (non-trashed, non-sample) session owned by the authenticated user with speaker names and timestamps in seconds. Paginate using offset and next_offset; never returns more than 12,000 characters per call. ${UNTRUSTED_DATA_NOTE}`,
       inputSchema: {
         session_id: z.string().trim().min(1).max(120),
         offset: z.number().int().min(0).max(50_000).optional(),
@@ -487,6 +556,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
               eq(sessions.id, args.session_id),
               eq(sessions.userId, caller.userId),
               isNull(sessions.deletedAt),
+              eq(sessions.isSample, false),
             ),
           )
           .limit(1)
@@ -547,7 +617,6 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         if (segments.length > 0 && usedChars + pieceLen > limitChars) {
           break;
         }
-        // Nếu 1 đoạn đơn lẻ vượt quá limitChars -> cắt an toàn
         const safeText =
           segments.length === 0 && pieceLen > limitChars
             ? truncateText(text, Math.max(100, limitChars - speaker.length - 24)).text
@@ -580,7 +649,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
     "list_action_items",
     {
       title: "List action items",
-      description: `List action items across the authenticated user's active sessions. Only includes items with a confirmed due date or no due date; always indicates needs_confirmation flags clearly. ${UNTRUSTED_DATA_NOTE}`,
+      description: `List deduplicated action items across all active (non-trashed, non-sample) sessions owned by the authenticated user. Only includes items with a confirmed due date or no due date; always indicates needs_confirmation flags clearly. ${UNTRUSTED_DATA_NOTE}`,
       inputSchema: {
         status: z.enum(["open", "all"]).optional(),
         due_before: z.string().regex(ISO_DATE_RE).optional(),
@@ -590,51 +659,50 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
     async (args) => {
       const db = getDb();
       const status = args.status ?? "open";
+      const MAX_ITEMS = 100;
 
-      // 1. Lấy các việc trong bảng action_items của buổi chưa xóa thuộc người dùng
-      const ownedSessions = await db
-        .select({ id: sessions.id, title: sessions.title, createdAt: sessions.createdAt })
-        .from(sessions)
-        .where(and(eq(sessions.userId, caller.userId), isNull(sessions.deletedAt)))
-        .orderBy(desc(sessions.createdAt))
-        .limit(200);
-
-      if (ownedSessions.length === 0) {
-        return mcpOk({ items: [] });
-      }
-
-      const sessionMap = new Map(
-        ownedSessions.map((s) => [s.id, { title: s.title, date_vn: formatVnDate(s.createdAt) }]),
-      );
-      const sessionIds = ownedSessions.map((s) => s.id);
-
-      const [taskRows, outputRows] = await Promise.all([
+      // Truy vấn JOIN trực tiếp (không giới hạn ngầm 200 buổi), loại thùng rác & buổi mẫu
+      const [taskRows, outputRows, contactNames] = await Promise.all([
         db
           .select({
             id: actionItems.id,
             sessionId: actionItems.sessionId,
+            sessionTitle: sessions.title,
             task: actionItems.task,
             assigneeContactId: actionItems.assigneeContactId,
             dueDate: actionItems.dueDate,
             done: actionItems.done,
           })
           .from(actionItems)
-          .where(inArray(actionItems.sessionId, sessionIds)),
+          .innerJoin(sessions, eq(actionItems.sessionId, sessions.id))
+          .where(
+            and(
+              eq(sessions.userId, caller.userId),
+              isNull(sessions.deletedAt),
+              eq(sessions.isSample, false),
+            ),
+          )
+          .orderBy(desc(sessions.createdAt)),
         db
           .select({
             sessionId: sessionOutputs.sessionId,
+            sessionTitle: sessions.title,
             data: sessionOutputs.data,
           })
           .from(sessionOutputs)
+          .innerJoin(sessions, eq(sessionOutputs.sessionId, sessions.id))
           .where(
             and(
-              inArray(sessionOutputs.sessionId, sessionIds),
+              eq(sessions.userId, caller.userId),
+              isNull(sessions.deletedAt),
+              eq(sessions.isSample, false),
               eq(sessionOutputs.userId, caller.userId),
               eq(sessionOutputs.kind, "action_items"),
               eq(sessionOutputs.status, "ready"),
             ),
           )
           .orderBy(desc(sessionOutputs.createdAt)),
+        loadContactNameMap(caller.userId),
       ]);
 
       type McpActionItem = {
@@ -649,45 +717,52 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
       };
 
       const items: McpActionItem[] = [];
+      // Khử trùng theo (session_id, văn bản chuẩn hóa) giữa bảng action_items và session_outputs
+      const seenKey = new Set<string>();
 
       for (const t of taskRows) {
         if (status === "open" && t.done) continue;
         const dueIso = t.dueDate && ISO_DATE_RE.test(t.dueDate) ? t.dueDate : null;
         if (args.due_before && (!dueIso || dueIso > args.due_before)) continue;
-        const meta = sessionMap.get(t.sessionId);
-        if (!meta) continue;
+        const dedupKey = `${t.sessionId}::${normalizeActionText(t.task)}`;
+        if (seenKey.has(dedupKey)) continue;
+        seenKey.add(dedupKey);
+
         items.push({
           source: "task",
           session_id: t.sessionId,
-          session_title: meta.title,
+          session_title: t.sessionTitle,
           text: t.task,
-          owner: t.assigneeContactId ?? null,
+          owner: t.assigneeContactId ? (contactNames.get(t.assigneeContactId) ?? null) : null,
           due_date: dueIso,
           done: t.done,
           needs_confirmation: [],
         });
       }
 
-      // Chỉ lấy các mục đã xác nhận ngày hoặc không có ngày từ session_outputs (action_items mới nhất mỗi buổi)
+      // Chỉ lấy bản action_items output mới nhất cho mỗi buổi và khử trùng với action_items
       const seenOutputSession = new Set<string>();
       for (const out of outputRows) {
         if (seenOutputSession.has(out.sessionId)) continue;
         seenOutputSession.add(out.sessionId);
         const parsed = ActionItemsOutputDataSchema.safeParse(out.data);
         if (!parsed.success) continue;
-        const meta = sessionMap.get(out.sessionId);
-        if (!meta) continue;
 
         for (const it of parsed.data.items) {
           const dueNeedsConfirm = it.needs_confirmation.includes("due_date");
-          // Chỉ trả việc đã xác nhận ngày HOẶC không có ngày (không trả ngày tương đối/âm lịch chưa xác nhận)
+          // Chỉ trả việc đã xác nhận ngày HOẶC không có ngày
           if (it.due_date && dueNeedsConfirm) continue;
           const confirmedDue = it.due_date && !dueNeedsConfirm ? it.due_date : null;
           if (args.due_before && (!confirmedDue || confirmedDue > args.due_before)) continue;
+
+          const dedupKey = `${out.sessionId}::${normalizeActionText(it.task)}`;
+          if (seenKey.has(dedupKey)) continue;
+          seenKey.add(dedupKey);
+
           items.push({
             source: "output",
             session_id: out.sessionId,
-            session_title: meta.title,
+            session_title: out.sessionTitle,
             text: it.task,
             owner: it.owner,
             due_date: confirmedDue,
@@ -697,7 +772,12 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         }
       }
 
-      return mcpOk({ items: items.slice(0, 100), truncated: items.length > 100 });
+      const truncated = items.length > MAX_ITEMS;
+      return mcpOk({
+        items: items.slice(0, MAX_ITEMS),
+        truncated,
+        ...(truncated ? { truncated_reason: "limit_100" } : {}),
+      });
     },
   );
 

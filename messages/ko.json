@@ -2311,6 +2311,9 @@
     "authorizeInvalidTitle": "잘못된 인증 요청",
     "authorizeInvalidBody": "필수 보안 매개변수가 누락되었거나 허용되지 않은 리디렉션 주소입니다.",
     "askOwnAiCta": "내 Claude/ChatGPT로 이어서 질문하기",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "authorizeDestinationLabel": "인증 코드가 전송될 대상",
+    "authorizeDestinationLocalhost": "내 컴퓨터에서 실행 중인 앱 (localhost)",
+    "authorizePhishingWarning": "본인이 직접 Claude 또는 ChatGPT에서 연결을 눌렀을 때만 허용하세요. 다른 사람이 보낸 링크라면 거부를 누르세요."
   }
 }

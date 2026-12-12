@@ -21,14 +21,16 @@ import * as schema from "./schema";
 
 type Database = PostgresJsDatabase<typeof schema>;
 
-let cached: { client: postgres.Sql; db: Database } | null = null;
+type DbSingleton = { client: postgres.Sql; db: Database };
+
+const globalForDb = globalThis as typeof globalThis & { __noteimDb?: DbSingleton };
 
 export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
 }
 
 export function getDb(): Database {
-  if (cached) return cached.db;
+  if (globalForDb.__noteimDb) return globalForDb.__noteimDb.db;
 
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -48,6 +50,6 @@ export function getDb(): Database {
     connect_timeout: 10,
   });
 
-  cached = { client, db: drizzle(client, { schema }) };
-  return cached.db;
+  globalForDb.__noteimDb = { client, db: drizzle(client, { schema }) };
+  return globalForDb.__noteimDb.db;
 }

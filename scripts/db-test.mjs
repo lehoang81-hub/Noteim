@@ -1581,6 +1581,12 @@ console.log("== 5r. P1.12 MCP: mcp_clients, mcp_auth_codes, mcp_tokens (CRUD + c
      values ($1, 'Claude Test Client', '["https://claude.ai/api/mcp/auth_callback"]'::jsonb)`,
     [mcpClientId],
   );
+  const redirectUrisType = (
+    await db.query(
+      `select jsonb_typeof(redirect_uris) as t from "noteim"."mcp_clients" where client_id = $1`,
+      [mcpClientId],
+    )
+  ).rows[0]?.t;
   await db.query(
     `insert into "noteim"."mcp_auth_codes" (code_hash, client_id, user_id, code_challenge, redirect_uri, scope, expires_at)
      values ('codehash-test-1', $1, $2, 'challenge-abc', 'https://claude.ai/api/mcp/auth_callback', 'notes:read', now() + interval '10 minutes')`,
@@ -1597,20 +1603,87 @@ console.log("== 5r. P1.12 MCP: mcp_clients, mcp_auth_codes, mcp_tokens (CRUD + c
 
   await db.query(`update "noteim"."mcp_tokens" set last_used_at = now() where id = $1`, [tokIns.id]);
 
-  // Xóa user phải tự động dọn sạch mcp_auth_codes và mcp_tokens (ON DELETE CASCADE)
+  // Kiểm token hết hạn (expires_at < now()) KHÔNG khớp truy vấn xác thực token còn hiệu lực
+  await db.query(
+    `insert into "noteim"."mcp_tokens" (access_token_hash, refresh_token_hash, family_id, client_id, user_id, scope, expires_at, refresh_expires_at)
+     values ('acchash-expired-1', 'refhash-expired-1', $1, $2, $3, 'notes:read', now() - interval '5 minutes', now() + interval '60 days')`,
+    [familyId, mcpClientId, mcpUser],
+  );
+  const expiredActiveCount = (
+    await db.query(
+      `select count(*)::int as n from "noteim"."mcp_tokens"
+       where access_token_hash = 'acchash-expired-1'
+         and revoked_at is null and rotated_at is null and expires_at > now()`,
+    )
+  ).rows[0].n;
+
+  // Kiểm truy vấn dọn dẹp cron: xóa code hết hạn > 1 ngày và client mồ côi > 7 ngày
+  const staleClientId = "mcp-dbtest-stale-client";
+  await db.query(
+    `insert into "noteim"."mcp_clients" (client_id, client_name, redirect_uris, created_at)
+     values ($1, 'Stale Client', '["https://claude.ai/api/mcp/auth_callback"]'::jsonb, now() - interval '8 days')`,
+    [staleClientId],
+  );
+  await db.query(
+    `insert into "noteim"."mcp_auth_codes" (code_hash, client_id, user_id, code_challenge, redirect_uri, scope, expires_at)
+     values ('codehash-stale-1', $1, $2, 'challenge-stale', 'https://claude.ai/api/mcp/auth_callback', 'notes:read', now() - interval '2 days')`,
+    [mcpClientId, mcpUser],
+  );
+  const prunedCodes = (
+    await db.query(
+      `delete from "noteim"."mcp_auth_codes" where expires_at < now() - interval '1 day' returning code_hash`,
+    )
+  ).rows.length;
+  const prunedClients = (
+    await db.query(
+      `delete from "noteim"."mcp_clients" c
+       where c.created_at < now() - interval '7 days'
+         and not exists (select 1 from "noteim"."mcp_tokens" t where t.client_id = c.client_id)
+         and not exists (select 1 from "noteim"."mcp_auth_codes" a where a.client_id = c.client_id)
+       returning c.client_id`,
+    )
+  ).rows.length;
+
+  // Xóa user phải tự động dọn sạch mcp_auth_codes và mcp_tokens (ON DELETE CASCADE), rồi xóa client mồ côi gắn với user đó
+  const userClientRows = (
+    await db.query(
+      `select distinct client_id from "noteim"."mcp_tokens" where user_id = $1
+       union
+       select distinct client_id from "noteim"."mcp_auth_codes" where user_id = $1`,
+      [mcpUser],
+    )
+  ).rows.map((r) => r.client_id);
   await db.query(`delete from "noteim"."users" where id = $1`, [mcpUser]);
+  if (userClientRows.length > 0) {
+    await db.query(
+      `delete from "noteim"."mcp_clients" c
+       where c.client_id = any($1)
+         and not exists (select 1 from "noteim"."mcp_tokens" t where t.client_id = c.client_id)
+         and not exists (select 1 from "noteim"."mcp_auth_codes" a where a.client_id = c.client_id)`,
+      [userClientRows],
+    );
+  }
   const codesLeft = (
     await db.query(`select count(*)::int as n from "noteim"."mcp_auth_codes" where user_id = $1`, [mcpUser])
   ).rows[0].n;
   const tokensLeft = (
     await db.query(`select count(*)::int as n from "noteim"."mcp_tokens" where user_id = $1`, [mcpUser])
   ).rows[0].n;
-  await db.query(`delete from "noteim"."mcp_clients" where client_id = $1`, [mcpClientId]);
+  const clientsLeft = (
+    await db.query(`select count(*)::int as n from "noteim"."mcp_clients" where client_id = $1`, [mcpClientId])
+  ).rows[0].n;
 
   check(
-    Boolean(tokIns?.id) && codesLeft === 0 && tokensLeft === 0,
-    "Role noteim_app thực hiện đủ CRUD trên mcp_clients/mcp_auth_codes/mcp_tokens và cascade xóa sạch khi xóa tài khoản",
-    `Lỗi kiểm MCP tables: ${JSON.stringify({ tokIns, codesLeft, tokensLeft })}`,
+    Boolean(tokIns?.id) &&
+      redirectUrisType === "array" &&
+      expiredActiveCount === 0 &&
+      prunedCodes === 1 &&
+      prunedClients === 1 &&
+      codesLeft === 0 &&
+      tokensLeft === 0 &&
+      clientsLeft === 0,
+    "Role noteim_app thực hiện đủ CRUD (jsonb_typeof(redirect_uris)='array'), loại token hết hạn, dọn code/client quá hạn và xóa sạch cả 3 bảng MCP khi xóa tài khoản",
+    `Lỗi kiểm MCP tables: ${JSON.stringify({ tokIns, redirectUrisType, expiredActiveCount, prunedCodes, prunedClients, codesLeft, tokensLeft, clientsLeft })}`,
   );
 }
 

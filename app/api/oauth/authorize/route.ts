@@ -43,7 +43,7 @@ export const POST = routeHandler(async (request: Request) => {
     throw new ApiError(400, MCP_ERROR_CODES.INVALID_REQUEST, "invalid_request");
   }
 
-  const validated = await validateAuthorizeRequest(parsed.data);
+  const validated = await validateAuthorizeRequest(parsed.data, serverOrigin);
   const target = new URL(validated.redirectUri);
   target.searchParams.set("state", validated.state);
   target.searchParams.set("iss", serverOrigin);

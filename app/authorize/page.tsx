@@ -6,12 +6,13 @@
  */
 import { getServerSession } from "next-auth";
 import { getTranslations } from "next-intl/server";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { AuthorizeScreen } from "@/components/mcp/authorize-screen";
 import { authOptions } from "@/lib/auth/nextauth-options";
 import { ApiError } from "@/lib/data/server/context";
-import { validateAuthorizeRequest } from "@/lib/mcp/oauth";
+import { getOriginFromHeaders, validateAuthorizeRequest } from "@/lib/mcp/oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -38,23 +39,33 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Se
   }
 
   const t = await getTranslations("mcp");
+  const serverOrigin = getOriginFromHeaders(await headers());
 
   let validated: Awaited<ReturnType<typeof validateAuthorizeRequest>> | null = null;
   let errorCode: string | null = null;
 
   try {
-    validated = await validateAuthorizeRequest({
-      response_type: pickFirst(sp.response_type),
-      client_id: pickFirst(sp.client_id),
-      redirect_uri: pickFirst(sp.redirect_uri),
-      state: pickFirst(sp.state),
-      code_challenge: pickFirst(sp.code_challenge),
-      code_challenge_method: pickFirst(sp.code_challenge_method),
-      scope: pickFirst(sp.scope),
-      resource: pickFirst(sp.resource),
-    });
+    validated = await validateAuthorizeRequest(
+      {
+        response_type: pickFirst(sp.response_type),
+        client_id: pickFirst(sp.client_id),
+        redirect_uri: pickFirst(sp.redirect_uri),
+        state: pickFirst(sp.state),
+        code_challenge: pickFirst(sp.code_challenge),
+        code_challenge_method: pickFirst(sp.code_challenge_method),
+        scope: pickFirst(sp.scope),
+        resource: pickFirst(sp.resource),
+      },
+      serverOrigin,
+    );
   } catch (err) {
-    errorCode = err instanceof ApiError ? err.code : "invalid_request";
+    const maybeCode =
+      err instanceof ApiError
+        ? err.code
+        : typeof (err as { code?: unknown })?.code === "string"
+          ? String((err as { code: string }).code)
+          : "invalid_request";
+    errorCode = maybeCode;
   }
 
   if (!validated) {

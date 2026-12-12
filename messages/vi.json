@@ -2311,6 +2311,9 @@
     "authorizeInvalidTitle": "Yêu cầu kết nối không hợp lệ",
     "authorizeInvalidBody": "Đường dẫn ủy quyền thiếu tham số bảo mật hoặc ứng dụng không nằm trong danh sách cho phép.",
     "askOwnAiCta": "Hỏi tiếp bằng Claude/ChatGPT của bạn",
-    "retry": "Thử lại"
+    "retry": "Thử lại",
+    "authorizeDestinationLabel": "Mã xác thực sẽ được gửi về",
+    "authorizeDestinationLocalhost": "ứng dụng chạy trên máy bạn (localhost)",
+    "authorizePhishingWarning": "Chỉ bấm Cho phép nếu chính bạn vừa bấm Kết nối trong Claude hoặc ChatGPT của bạn. Nếu ai đó gửi link này cho bạn, hãy bấm Từ chối."
   }
 }

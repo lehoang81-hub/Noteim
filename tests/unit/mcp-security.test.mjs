@@ -6,10 +6,12 @@ import {
   capMcpJsonPayload,
   computePkceS256Challenge,
   generateOpaqueToken,
+  getRedirectDestination,
   hashOpaqueToken,
   hasRequiredScope,
   isAllowedMcpOrigin,
   isAllowedRedirectUri,
+  isValidMcpResource,
   isValidPkceChallenge,
   MCP_CONTENT_NOTICE,
   MCP_ERROR_CODES,
@@ -54,7 +56,6 @@ test("PKCE S256: chấp nhận đúng verifier, từ chối sai verifier, từ c
 test("Danh sách trắng redirect_uri: chấp nhận Claude, ChatGPT chính thức và loopback có cổng; từ chối mọi biến thể lạ", () => {
   const allowed = [
     "https://claude.ai/api/mcp/auth_callback",
-    "https://claude.com/api/mcp/auth_callback",
     "https://chatgpt.com/connector_platform_oauth_redirect",
     "https://chatgpt.com/connector/oauth/cb_abc123-XYZ",
     "http://127.0.0.1:8787/callback",
@@ -69,6 +70,7 @@ test("Danh sách trắng redirect_uri: chấp nhận Claude, ChatGPT chính th�
   const rejected = [
     "",
     "   ",
+    "https://claude.com/api/mcp/auth_callback", // chưa xác minh tài liệu chính thức Anthropic
     "https://claude.ai/api/mcp/auth_callback/extra",
     "https://claude.ai/api/mcp/auth_callback?next=evil",
     "https://claude.ai/api/mcp/auth_callback#frag",
@@ -90,6 +92,32 @@ test("Danh sách trắng redirect_uri: chấp nhận Claude, ChatGPT chính th�
   for (const uri of rejected) {
     assert.equal(isAllowedRedirectUri(uri), false, `Phải từ chối: ${uri}`);
   }
+});
+
+test("Kiểm tra tham số resource (RFC 8707) và đích gửi mã ủy quyền", () => {
+  const origin = "https://noteim.vercel.app";
+  assert.equal(isValidMcpResource(null, origin), true);
+  assert.equal(isValidMcpResource(undefined, origin), true);
+  assert.equal(isValidMcpResource("", origin), true);
+  assert.equal(isValidMcpResource("https://noteim.vercel.app/api/mcp", origin), true);
+  assert.equal(isValidMcpResource("https://noteim.vercel.app/api/mcp/", origin), false);
+  assert.equal(isValidMcpResource("https://noteim.vercel.app/api/other", origin), false);
+  assert.equal(isValidMcpResource("https://evil.example.com/api/mcp", origin), false);
+
+  assert.deepEqual(getRedirectDestination("https://claude.ai/api/mcp/auth_callback"), {
+    kind: "domain",
+    domain: "claude.ai",
+  });
+  assert.deepEqual(getRedirectDestination("https://chatgpt.com/connector_platform_oauth_redirect"), {
+    kind: "domain",
+    domain: "chatgpt.com",
+  });
+  assert.deepEqual(getRedirectDestination("http://127.0.0.1:49152/callback"), {
+    kind: "localhost",
+  });
+  assert.deepEqual(getRedirectDestination("http://localhost:8787/callback"), {
+    kind: "localhost",
+  });
 });
 
 test("Kiểm tra Origin chống DNS rebinding trên /api/mcp", () => {
@@ -138,4 +166,13 @@ test("Phạm vi notes:read, mã lỗi cố định và WWW-Authenticate chuẩn 
   for (const code of Object.values(MCP_ERROR_CODES)) {
     assert.match(code, /^[a-z_]+$/);
   }
+});
+
+test("Hằng số thời hạn OAuth 2.1: code <= 10 phút, access ≈ 1 giờ, refresh ≈ 60 ngày", async () => {
+  const { MCP_AUTH_CODE_TTL_MS, MCP_ACCESS_TOKEN_TTL_MS, MCP_REFRESH_TOKEN_TTL_MS } = await import(
+    "../../lib/mcp/security.ts"
+  );
+  assert.ok(MCP_AUTH_CODE_TTL_MS <= 10 * 60 * 1000, "Authorization code phải hết hạn <= 10 phút");
+  assert.equal(MCP_ACCESS_TOKEN_TTL_MS, 60 * 60 * 1000, "Access token hết hạn 1 giờ");
+  assert.equal(MCP_REFRESH_TOKEN_TTL_MS, 60 * 24 * 60 * 60 * 1000, "Refresh token hết hạn 60 ngày");
 });

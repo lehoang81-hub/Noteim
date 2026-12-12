@@ -24,6 +24,7 @@ export const MCP_ERROR_CODES = {
   INVALID_GRANT: "invalid_grant",
   INVALID_REDIRECT_URI: "invalid_redirect_uri",
   INVALID_SCOPE: "invalid_scope",
+  INVALID_TARGET: "invalid_target",
   UNSUPPORTED_GRANT_TYPE: "unsupported_grant_type",
   ACCESS_DENIED: "access_denied",
   UNAUTHORIZED: "unauthorized",
@@ -41,16 +42,15 @@ export type McpErrorCode = (typeof MCP_ERROR_CODES)[keyof typeof MCP_ERROR_CODES
  *
  * Nguồn xác minh:
  * - Claude (`claude.ai`, Claude Desktop connectors, mobile):
- *   https://claude.ai/api/mcp/auth_callback (và tên miền chuyển tiếp https://claude.com/api/mcp/auth_callback)
- *   theo tài liệu chính thức Anthropic Custom Connectors & đề bài Phase 1.12.
- * - ChatGPT (OpenAI Plugins / Connectors — https://developers.openai.com/plugins/build/auth):
- *   https://chatgpt.com/connector_platform_oauth_redirect (ổn định khi hỗ trợ RFC 9207 `iss`)
+ *   `https://claude.ai/api/mcp/auth_callback` (tài liệu chính thức Anthropic Custom Connectors & đặc tả Phase 1.12).
+ *   Lưu ý: KHÔNG thêm `https://claude.com/api/mcp/auth_callback` vì chưa xác minh được trên trang tài liệu chính thức của Anthropic.
+ * - ChatGPT (tài liệu chính thức OpenAI — https://developers.openai.com/plugins/build/auth):
+ *   `https://chatgpt.com/connector_platform_oauth_redirect` (ổn định khi hỗ trợ RFC 9207 `iss`)
  *   và dạng theo từng kết nối `https://chatgpt.com/connector/oauth/<callback_id>`.
  * - Client cục bộ (RFC 8252 loopback): `http://127.0.0.1:<port>/...` và `http://localhost:<port>/...`.
  */
 export const EXACT_ALLOWED_REDIRECT_URIS = new Set<string>([
   "https://claude.ai/api/mcp/auth_callback",
-  "https://claude.com/api/mcp/auth_callback",
   "https://chatgpt.com/connector_platform_oauth_redirect",
 ]);
 
@@ -150,9 +150,37 @@ export function isAllowedRedirectUri(rawUri: string): boolean {
   return false;
 }
 
+/**
+ * RFC 8707 — Nếu client gửi tham số `resource` (ví dụ ChatGPT luôn gửi), giá trị phải khớp CHÍNH XÁC
+ * `${serverOrigin}/api/mcp` (không chấp nhận host khác, đường dẫn khác hay query/fragment).
+ */
+export function isValidMcpResource(resource: string | null | undefined, serverOrigin: string): boolean {
+  if (resource === null || resource === undefined || resource === "") return true;
+  const trimmed = resource.trim();
+  if (!trimmed) return true;
+  const expected = `${serverOrigin.replace(/\/+$/, "")}/api/mcp`;
+  return trimmed === expected;
+}
+
+export type RedirectDestinationKind =
+  | { kind: "domain"; domain: string }
+  | { kind: "localhost" };
+
+/** Phân loại đích gửi mã ủy quyền để hiển thị rõ trên màn hình đồng ý `/authorize`. */
+export function getRedirectDestination(redirectUri: string): RedirectDestinationKind {
+  try {
+    const parsed = new URL(redirectUri);
+    if (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") {
+      return { kind: "localhost" };
+    }
+    return { kind: "domain", domain: parsed.hostname };
+  } catch {
+    return { kind: "domain", domain: "" };
+  }
+}
+
 const ALLOWED_MCP_ORIGINS = new Set<string>([
   "https://claude.ai",
-  "https://claude.com",
   "https://chatgpt.com",
   "https://chat.openai.com",
 ]);

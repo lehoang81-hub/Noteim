@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { getRedirectDestination } from "@/lib/mcp/security";
 
 export type AuthorizeConsentProps = {
   clientId: string;
@@ -22,6 +23,10 @@ export function AuthorizeScreen(props: AuthorizeConsentProps) {
   const t = useTranslations("mcp");
   const [submitting, setSubmitting] = useState<"approve" | "deny" | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+
+  const dest = getRedirectDestination(props.redirectUri);
+  const destinationLabel =
+    dest.kind === "localhost" ? t("authorizeDestinationLocalhost") : dest.domain;
 
   async function submitDecision(decision: "approve" | "deny") {
     if (submitting) return;
@@ -72,14 +77,25 @@ export function AuthorizeScreen(props: AuthorizeConsentProps) {
           {t("authorizeSignedInAs", { email: props.userEmail })}
         </p>
 
-        <div className="mt-4 rounded-control border border-line bg-surface-2 p-3.5">
-          <p className="text-caption text-ink-3">{t("authorizeClientLabel")}</p>
-          <p className="mt-0.5 break-words text-body font-semibold text-ink" data-testid="mcp-authorize-client-name">
-            {props.clientName}
-          </p>
-          <p className="mt-1 text-caption text-ink-3" data-testid="mcp-authorize-self-declared">
-            {t("authorizeClientSelfDeclared")}
-          </p>
+        <div className="mt-4 space-y-2.5 rounded-control border border-line bg-surface-2 p-3.5">
+          <div>
+            <p className="text-caption text-ink-3">{t("authorizeClientLabel")}</p>
+            <p className="mt-0.5 break-words text-body font-semibold text-ink" data-testid="mcp-authorize-client-name">
+              {props.clientName}
+            </p>
+            <p className="mt-0.5 text-caption text-ink-3" data-testid="mcp-authorize-self-declared">
+              {t("authorizeClientSelfDeclared")}
+            </p>
+          </div>
+          <div className="border-t border-line pt-2.5">
+            <p className="text-caption text-ink-3">{t("authorizeDestinationLabel")}</p>
+            <p
+              className="mt-0.5 break-words text-small font-medium text-ink"
+              data-testid="mcp-authorize-destination"
+            >
+              {destinationLabel}
+            </p>
+          </div>
         </div>
 
         <div className="mt-4 space-y-2">
@@ -99,6 +115,14 @@ export function AuthorizeScreen(props: AuthorizeConsentProps) {
         <p className="mt-4 rounded-control border border-line bg-bg p-3 text-caption text-ink-2">
           {t("privacyWarning")}
         </p>
+
+        <div
+          data-testid="mcp-authorize-phishing-warning"
+          className="mt-3 flex items-start gap-2 rounded-control border border-line bg-surface-2 p-3 text-caption text-tag-risk"
+        >
+          <AlertTriangle aria-hidden={true} className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
+          <p>{t("authorizePhishingWarning")}</p>
+        </div>
 
         {errorCode ? (
           <div
