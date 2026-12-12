@@ -30,6 +30,7 @@ import {
   buildMeetingMinutesUserPrompt,
   sanitizeMeetingMinutesContent,
 } from "@/lib/outputs/minutes-prompt";
+import { normalizeForMatch, sanitizeActionRecipient } from "@/lib/outputs/recipient-validator";
 
 import { resolveVietnameseDate } from "@/lib/vi/date";
 
@@ -81,7 +82,7 @@ const ACTION_ITEMS_RESPONSE_SCHEMA: Record<string, unknown> = {
         properties: {
           task: {
             type: "string",
-            description: "Mô tả ngắn gọn, rõ ràng việc cần làm, giữ nguyên số liệu gốc",
+            description: "Mô tả ngắn gọn, rõ ràng việc cần làm, giữ nguyên số liệu gốc và đúng người nhận như lời nói",
           },
           owner: {
             type: "string",
@@ -119,19 +120,10 @@ const ACTION_ITEMS_SYSTEM_PROMPT = [
   "3. Trường due_text: chép nguyên văn cụm thời hạn trong bản chữ (ví dụ 'thứ Sáu tuần sau', 'rằm tháng Giêng', 'cuối tháng', '15/12/2026'). KHÔNG tự tính ngày tương đối hay đổi âm lịch — hệ thống sẽ tự quy đổi xác định.",
   "4. Trường due_date: chỉ điền định dạng ISO YYYY-MM-DD nếu bản chữ nêu rõ ngày dương lịch đầy đủ. Nếu là cụm tương đối/âm lịch/mơ hồ -> đặt null ở due_date và điền cụm gốc vào due_text.",
   "5. Giữ nguyên số liệu, mốc tiền, phần trăm đúng như bản chữ gốc. Không tự làm tròn hay suy diễn số mới.",
-  "6. Điền source_segment_ids bằng đúng mã đoạn [id] tương ứng trong bản chữ.",
-  "7. Trả về duy nhất JSON hợp lệ theo schema đã khai báo.",
+  "6. Giữ nguyên người nhận/đối tượng đúng như lời nói ('cho em', 'cho anh Nam', 'cho chị', 'cho khách'). TUYỆT ĐỐI không thay bằng từ khái quát ('mọi người', 'cả nhóm', 'các bạn', 'tất cả', 'team', 'khách hàng') và không thêm người nhận khi lời nói không nêu.",
+  "7. Điền source_segment_ids bằng đúng mã đoạn [id] tương ứng trong bản chữ.",
+  "8. Trả về duy nhất JSON hợp lệ theo schema đã khai báo.",
 ].join("\n");
-
-function normalizeForMatch(input: string): string {
-  return input
-    .toLowerCase()
-    .replace(/đ/g, "d")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 function extractNumericTokens(input: string): string[] {
   const matches = input.match(/\d+(?:[.,]\d+)*/g);
@@ -151,6 +143,7 @@ function isValidIsoDate(value: string): boolean {
  * - Kiểm tra `owner` xuất hiện trong bản chữ gốc (không phân biệt hoa thường/dấu); sai -> đặt `null` + `needs_confirmation: ["owner"]`.
  * - Kiểm tra `due_date` hợp lệ `YYYY-MM-DD`; thiếu/sai -> đặt `null` + `needs_confirmation: ["due_date"]`.
  * - Kiểm tra số liệu trong `task` có xuất hiện trong bản chữ gốc; nếu lệch -> thêm `"numbers"` vào `needs_confirmation`.
+ * - Kiểm tra cụm người nhận khái quát ("cho mọi người", "cho cả nhóm"...) không có trong đoạn nguồn -> bỏ khỏi `task` + thêm `"recipient"` vào `needs_confirmation`.
  * - Lọc `source_segment_ids` chỉ giữ các mã đoạn có thật trong bản chữ.
  */
 export function validateActionItemsOutput(
@@ -158,7 +151,7 @@ export function validateActionItemsOutput(
   segments: OutputTranscriptSegment[],
   referenceDateVN: Date | string = new Date(),
 ): ActionItemsOutputData {
-  const validSegmentIds = new Set(segments.map((s) => s.id));
+  const segmentById = new Map(segments.map((s) => [s.id, s]));
   const combinedRaw = segments.map((s) => `${s.speaker_id} ${s.text}`).join(" ");
   const normalizedTranscript = normalizeForMatch(combinedRaw);
 
@@ -170,10 +163,26 @@ export function validateActionItemsOutput(
 
   const items: ActionItemOutputEntry[] = [];
   for (const entry of raw.items) {
-    const task = entry.task.trim().slice(0, 500);
-    if (!task) continue;
+    const rawTask = entry.task.trim().slice(0, 500);
+    if (!rawTask) continue;
 
     const needs = new Set<ConfirmationField>();
+    const sourceIds = Array.from(
+      new Set((entry.source_segment_ids ?? []).filter((id) => segmentById.has(id))),
+    );
+    const sourceQuote =
+      sourceIds.length > 0
+        ? sourceIds
+            .map((id) => segmentById.get(id)?.text ?? "")
+            .filter(Boolean)
+            .join(" ")
+        : null;
+
+    const sanitizedRecipient = sanitizeActionRecipient(rawTask, sourceQuote);
+    const task = (sanitizedRecipient.task || rawTask).slice(0, 500);
+    if (sanitizedRecipient.stripped) {
+      needs.add("recipient");
+    }
 
     let owner: string | null = entry.owner?.trim() ? entry.owner.trim().slice(0, 120) : null;
     if (!owner) {
@@ -215,10 +224,6 @@ export function validateActionItemsOutput(
         break;
       }
     }
-
-    const sourceIds = Array.from(
-      new Set((entry.source_segment_ids ?? []).filter((id) => validSegmentIds.has(id))),
-    );
 
     items.push({
       task,
@@ -282,6 +287,19 @@ function buildFakeActionItems(segments: OutputTranscriptSegment[]): RawActionIte
       due_date: "invalid-date",
       due_text: null,
       source_segment_ids: first ? [first.id, "seg-khong-ton-tai"] : [],
+    });
+  }
+
+  const recipientSeg = segments.find(
+    (s) => s.text.includes("toàn bộ đề án cho em") || s.text.includes("[generic-recipient]"),
+  );
+  if (recipientSeg) {
+    items.push({
+      task: "Gửi lại toàn bộ đề án cho mọi người",
+      owner: null,
+      due_date: null,
+      due_text: null,
+      source_segment_ids: [recipientSeg.id],
     });
   }
 

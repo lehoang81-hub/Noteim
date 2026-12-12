@@ -209,8 +209,39 @@ const FAKE_LINES: Array<{ speaker: string; text: string }> = [
   { speaker: "0", text: "Dạ em chốt với anh: ngày 15/11 đặt cộc, phí quản lý 1,2 triệu một tháng đã gồm phần của xe." },
 ];
 
+/**
+ * Dữ liệu thử cho buổi nhiều người nói chồng nhau (~20 đoạn xen kẽ 3 người trong 10 giây,
+ * có mảnh cắt vụn "C" + "ó thể đầu tư" và câu gốc "cho em" để kiểm validator người nhận).
+ * CHỈ chạy khi SONIOX_FAKE=1 (bị chặn trên production).
+ */
+const FAKE_OVERLAP_SEGMENTS: SonioxSegment[] = [
+  { speaker: "0", lang: "vi", start_sec: 0.2, end_sec: 0.8, text: "Ừ đúng rồi" },
+  { speaker: "1", lang: "vi", start_sec: 1.0, end_sec: 1.3, text: "C" },
+  { speaker: "1", lang: "vi", start_sec: 1.4, end_sec: 1.9, text: "ó thể đầu tư thêm đợt này" },
+  { speaker: "2", lang: "vi", start_sec: 2.1, end_sec: 2.5, text: "Chờ chút" },
+  { speaker: "0", lang: "vi", start_sec: 2.8, end_sec: 3.2, text: "Khoan đã" },
+  { speaker: "1", lang: "vi", start_sec: 3.4, end_sec: 3.8, text: "Vâng ạ" },
+  { speaker: "0", lang: "vi", start_sec: 4.0, end_sec: 5.0, text: "chị sẽ gửi lại toàn bộ đề án cho em nhá" },
+  { speaker: "2", lang: "vi", start_sec: 5.2, end_sec: 5.6, text: "Được không" },
+  { speaker: "1", lang: "vi", start_sec: 5.8, end_sec: 6.2, text: "Ok luôn" },
+  { speaker: "0", lang: "vi", start_sec: 6.4, end_sec: 6.8, text: "Để xem" },
+  { speaker: "2", lang: "vi", start_sec: 7.0, end_sec: 7.4, text: "Đúng thế" },
+  { speaker: "1", lang: "vi", start_sec: 7.6, end_sec: 8.0, text: "Chuẩn rồi" },
+  { speaker: "0", lang: "vi", start_sec: 8.2, end_sec: 8.6, text: "Nghe rõ" },
+  { speaker: "2", lang: "vi", start_sec: 8.8, end_sec: 9.2, text: "Xong nhé" },
+  { speaker: "1", lang: "vi", start_sec: 9.4, end_sec: 9.8, text: "Rồi ạ" },
+  { speaker: "0", lang: "vi", start_sec: 10.1, end_sec: 10.6, text: "Thế chốt lịch" },
+  { speaker: "2", lang: "vi", start_sec: 10.8, end_sec: 11.2, text: "Tốt quá" },
+  { speaker: "1", lang: "vi", start_sec: 11.4, end_sec: 11.9, text: "Nhất trí" },
+  { speaker: "0", lang: "vi", start_sec: 12.1, end_sec: 12.8, text: "Cảm ơn anh chị" },
+  { speaker: "2", lang: "vi", start_sec: 13.0, end_sec: 13.6, text: "Hẹn thứ Sáu" },
+];
+
 /** Sinh đoạn giả trải đều theo thời lượng buổi (dùng cho e2e, không gọi API). */
-export function fakeSonioxSegments(durationSec: number): SonioxSegment[] {
+export function fakeSonioxSegments(durationSec: number, title?: string): SonioxSegment[] {
+  if (typeof title === "string" && title.includes("[overlap-noisy]")) {
+    return FAKE_OVERLAP_SEGMENTS.map((s) => ({ ...s }));
+  }
   const total = Math.max(5, durationSec);
   const n = Math.min(FAKE_LINES.length, Math.max(1, Math.round(total / 10)));
   const segs: SonioxSegment[] = [];

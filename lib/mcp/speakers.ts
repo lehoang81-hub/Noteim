@@ -58,3 +58,41 @@ export function resolveSpeakers(raw: unknown, contactNames?: Map<string, string>
 export function speakerLabelMap(raw: unknown, contactNames?: Map<string, string>): Map<string, string> {
   return new Map(resolveSpeakers(raw, contactNames).map((s) => [s.id, s.label]));
 }
+
+/**
+ * Dịch `assignee_contact_id` sang nhãn `owner` cho MCP (`get_session`, `list_action_items`).
+ * - Khi là `"c-me"`: dùng đúng quy tắc chủ tài khoản (`"<Tên> (chủ tài khoản Noteim)"` hoặc `"Tôi (chủ tài khoản Noteim)"`).
+ *   Ưu tiên `display_name` của speaker `is_me === true` trong buổi (nếu có), sau đó `ownerDisplayName` của tài khoản.
+ * - Khi là mã liên hệ khác: tra trong `contactNames`; không thấy thì trả `null` (không bịa).
+ */
+export function resolveOwnerLabel(
+  assigneeContactId: string | null | undefined,
+  opts?: {
+    contactNames?: Map<string, string>;
+    ownerDisplayName?: string | null;
+    speakers?: unknown;
+  },
+): string | null {
+  if (typeof assigneeContactId !== "string" || !assigneeContactId.trim()) {
+    return null;
+  }
+  const id = assigneeContactId.trim();
+  if (id === "c-me") {
+    let speakerMeName = "";
+    if (Array.isArray(opts?.speakers)) {
+      const meSpk = opts.speakers.find(
+        (sp) => sp && typeof sp === "object" && (sp as Record<string, unknown>).is_me === true,
+      ) as Record<string, unknown> | undefined;
+      if (meSpk) {
+        speakerMeName = cleanLabel(meSpk.display_name);
+      }
+    }
+    const accountName = cleanLabel(opts?.ownerDisplayName);
+    const name = speakerMeName || accountName;
+    return name ? `${name} ${ME_SUFFIX}` : `Tôi ${ME_SUFFIX}`;
+  }
+
+  const contactName = cleanLabel(opts?.contactNames?.get(id));
+  return contactName || null;
+}
+

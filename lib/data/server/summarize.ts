@@ -19,6 +19,7 @@
 import { z } from "zod";
 
 import type { Template } from "@/lib/data/types";
+import { sanitizeActionRecipient } from "@/lib/outputs/recipient-validator";
 
 import { recordAiUsageEvent } from "./ai-usage";
 import { ApiError } from "./context";
@@ -277,6 +278,7 @@ function systemPrompt(template: TemplateWithCustom | undefined, reportLang: stri
   return [
     `Bạn là trợ lý lập biên bản buổi họp/gặp gỡ cho ứng dụng Noteim. Viết bằng tiếng ${reportLang.toUpperCase()}.`,
     "TUYỆT ĐỐI KHÔNG BỊA: chỉ dùng thông tin có trong bản chữ. Số liệu, tên riêng, ngày giờ phải đúng nguyên văn bản chữ; không nêu được thì để mảng rỗng hoặc null.",
+    "Với action_items: giữ nguyên người nhận/đối tượng đúng như lời nói ('cho em', 'cho anh Nam', 'cho chị', 'cho khách'); TUYỆT ĐỐI không thay bằng từ khái quát ('mọi người', 'cả nhóm', 'các bạn', 'tất cả', 'team', 'khách hàng') và không thêm người nhận khi lời nói không nêu.",
     "Mỗi ý phải có timestamp_sec là mốc giây của đoạn bản chữ nói về ý đó (để bấm nghe lại).",
     sectionRule,
     includeCleaned
@@ -308,7 +310,7 @@ function userPrompt(transcript: string, durationSec: number, template?: Template
   return blocks.join("\n\n");
 }
 
-/** Chuẩn hóa kết quả: cắt trần, kẹp mốc, bỏ phần không thuộc mẫu. */
+/** Chuẩn hóa kết quả: cắt trần, kẹp mốc, bỏ phần không thuộc mẫu, lọc người nhận khái quát AI tự thêm. */
 function normalizePlan(plan: SummaryPlan, opts: { template?: Template; durationSec: number; speakerCount: number }): SummaryPlan {
   const enabled = new Set((opts.template?.sections ?? []).filter((s) => s.enabled).map((s) => s.id));
   const clampSec = (n: number) => Math.max(0, Math.min(opts.durationSec, Math.round(n)));
@@ -325,13 +327,18 @@ function normalizePlan(plan: SummaryPlan, opts: { template?: Template; durationS
         is_quote: Boolean(b.is_quote),
       })),
     }));
-  const tasks = plan.action_items.slice(0, MAX_TASKS).map((a) => ({
-    ...a,
-    due_date: a.due_date && /^\d{4}-\d{2}-\d{2}$/.test(a.due_date) ? a.due_date : null,
-    timestamp_sec: a.timestamp_sec === null ? null : clampSec(a.timestamp_sec),
-    speaker_index: a.speaker_index === null ? null : clampSpeaker(a.speaker_index),
-    source_quote: a.source_quote ? a.source_quote.slice(0, 300) : null,
-  }));
+  const tasks = plan.action_items.slice(0, MAX_TASKS).map((a) => {
+    const sourceQuote = a.source_quote ? a.source_quote.slice(0, 300) : null;
+    const sanitized = sanitizeActionRecipient(a.task, sourceQuote);
+    return {
+      ...a,
+      task: sanitized.task || a.task,
+      due_date: a.due_date && /^\d{4}-\d{2}-\d{2}$/.test(a.due_date) ? a.due_date : null,
+      timestamp_sec: a.timestamp_sec === null ? null : clampSec(a.timestamp_sec),
+      speaker_index: a.speaker_index === null ? null : clampSpeaker(a.speaker_index),
+      source_quote: sourceQuote,
+    };
+  });
   const cleaned = (plan.cleaned_segments ?? [])
     .filter((c) => c.segment_id.trim().length > 0 && c.text_clean.trim().length > 0)
     .map((c) => ({ segment_id: c.segment_id.trim(), text_clean: c.text_clean.trim() }));
@@ -512,6 +519,21 @@ export function fakeSummaryPlan(
       },
     ],
     action_items: [
+      ...(segments.some((s) => s.text.includes("toàn bộ đề án cho em") || s.text.includes("[generic-recipient]"))
+        ? [
+            {
+              task: sanitizeActionRecipient(
+                "Gửi lại toàn bộ đề án cho mọi người",
+                "chị sẽ gửi lại toàn bộ đề án cho em nhá",
+              ).task,
+              priority: "high" as const,
+              due_date: null,
+              speaker_index: 0,
+              timestamp_sec: cl(4),
+              source_quote: "chị sẽ gửi lại toàn bộ đề án cho em nhá",
+            },
+          ]
+        : []),
       {
         task: "Gửi bảng so sánh hai căn 18.06 và Imperia trong tuần này",
         priority: "high",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveSpeakers, speakerLabelMap } from "../../lib/mcp/speakers.ts";
+import { resolveOwnerLabel, resolveSpeakers, speakerLabelMap } from "../../lib/mcp/speakers.ts";
 
 const raw = [
   { id: "SPK_01", is_me: true, contact_id: "c-me", display_name: null, talk_ratio_percent: 63.4 },
@@ -34,4 +34,37 @@ test("dữ liệu hỏng không làm sập, nhãn quá dài bị cắt", () => {
   assert.deepEqual(resolveSpeakers([null, 5, { foo: 1 }]), []);
   const long = resolveSpeakers([{ id: "SPK_01", display_name: "x".repeat(500) }]);
   assert.equal(long[0].label.length, 80);
+});
+
+test("Việc 4 resolveOwnerLabel: c-me có tên, c-me không tên, liên hệ hợp lệ và contact_id lạ -> null", () => {
+  const contacts = new Map([["c-9", "Anh Minh"]]);
+
+  // c-me có tên tài khoản
+  assert.equal(
+    resolveOwnerLabel("c-me", { contactNames: contacts, ownerDisplayName: "Hoàng" }),
+    "Hoàng (chủ tài khoản Noteim)",
+  );
+
+  // c-me ưu tiên display_name trên speaker is_me trong buổi nếu có
+  assert.equal(
+    resolveOwnerLabel("c-me", {
+      contactNames: contacts,
+      ownerDisplayName: "Hoàng",
+      speakers: [{ id: "SPK_01", is_me: true, display_name: "Anh Hoàng" }],
+    }),
+    "Anh Hoàng (chủ tài khoản Noteim)",
+  );
+
+  // c-me không có tên
+  assert.equal(
+    resolveOwnerLabel("c-me", { contactNames: contacts, ownerDisplayName: null }),
+    "Tôi (chủ tài khoản Noteim)",
+  );
+
+  // Liên hệ khác có trong bảng contacts
+  assert.equal(resolveOwnerLabel("c-9", { contactNames: contacts, ownerDisplayName: "Hoàng" }), "Anh Minh");
+
+  // contact_id lạ -> null (không bịa)
+  assert.equal(resolveOwnerLabel("c-khong-ton-tai", { contactNames: contacts, ownerDisplayName: "Hoàng" }), null);
+  assert.equal(resolveOwnerLabel(null, { contactNames: contacts, ownerDisplayName: "Hoàng" }), null);
 });

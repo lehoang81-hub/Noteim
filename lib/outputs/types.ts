@@ -12,7 +12,7 @@ export type OutputKind = z.infer<typeof OutputKindSchema>;
 export const OutputStatusSchema = z.enum(["pending", "ready", "failed"]);
 export type OutputStatus = z.infer<typeof OutputStatusSchema>;
 
-export const ConfirmationFieldSchema = z.enum(["owner", "due_date", "numbers"]);
+export const ConfirmationFieldSchema = z.enum(["owner", "due_date", "numbers", "recipient"]);
 export type ConfirmationField = z.infer<typeof ConfirmationFieldSchema>;
 
 /** Một việc cần làm trích xuất từ bản chữ buổi ghi âm (kind = "action_items"). */
