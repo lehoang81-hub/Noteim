@@ -141,17 +141,17 @@ check(
   `Đang chạy dưới role ${currentRole} — không phải noteim_app`,
 );
 
-// 36 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.9
-// thêm push_subscriptions.
+// 39 bảng Noteim nằm trong schema noteim (trừ bảng sổ migration) — P1.12
+// thêm mcp_clients, mcp_auth_codes, mcp_tokens.
 const tableCount = (
   await db.query(
     "select count(*)::int as n from information_schema.tables where table_schema = 'noteim' and table_type = 'BASE TABLE' and table_name <> '__drizzle_migrations'",
   )
 ).rows[0].n;
 check(
-  tableCount === 36,
-  `Schema noteim có đúng ${tableCount}/36 bảng`,
-  `Schema noteim có ${tableCount}/36 bảng`,
+  tableCount === 39,
+  `Schema noteim có đúng ${tableCount}/39 bảng`,
+  `Schema noteim có ${tableCount}/39 bảng`,
 );
 
 // Không bảng nào rơi vào public
@@ -781,7 +781,7 @@ const missingPrivs = (
 ).rows;
 check(
   missingPrivs.length === 0,
-  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 36/36 bảng trong schema noteim",
+  "Role noteim_app có đủ quyền SELECT, INSERT, UPDATE, DELETE trên toàn bộ 39/39 bảng trong schema noteim",
   `Bảng thiếu quyền CRUD cho noteim_app: ${missingPrivs.map((r) => r.table_name).join(", ")}`,
 );
 
@@ -1561,6 +1561,56 @@ console.log("== 5q. P1.9 M5: push_subscriptions (CRUD + unique endpoint + cascad
     Boolean(ins?.id) && ins.failure_count === 0 && dupRejected && updated?.failure_count === 1 && afterCascade === 0,
     "Role noteim_app thực hiện đủ CRUD, ràng buộc endpoint duy nhất và cascade xóa tài khoản trên noteim.push_subscriptions",
     `Lỗi kiểm push_subscriptions: ${JSON.stringify({ ins, dupRejected, updated, afterCascade })}`,
+  );
+}
+
+/* ---------- 5r. P1.12 MCP: mcp_clients, mcp_auth_codes, mcp_tokens (CRUD + cascade xóa user) ---------- */
+console.log("== 5r. P1.12 MCP: mcp_clients, mcp_auth_codes, mcp_tokens (CRUD + cascade) ==");
+{
+  const mcpUser = "00000000-0000-4000-8000-000000000098";
+  const mcpClientId = "mcp-dbtest-client-1";
+  const familyId = "00000000-0000-4000-8000-000000000198";
+  await db.query(
+    `insert into "noteim"."users" (id, email, display_name)
+     values ($1, 'mcp-test@noteim.test', 'MCP Test')
+     on conflict (id) do nothing`,
+    [mcpUser],
+  );
+  await db.query(
+    `insert into "noteim"."mcp_clients" (client_id, client_name, redirect_uris)
+     values ($1, 'Claude Test Client', '["https://claude.ai/api/mcp/auth_callback"]'::jsonb)`,
+    [mcpClientId],
+  );
+  await db.query(
+    `insert into "noteim"."mcp_auth_codes" (code_hash, client_id, user_id, code_challenge, redirect_uri, scope, expires_at)
+     values ('codehash-test-1', $1, $2, 'challenge-abc', 'https://claude.ai/api/mcp/auth_callback', 'notes:read', now() + interval '10 minutes')`,
+    [mcpClientId, mcpUser],
+  );
+  const tokIns = (
+    await db.query(
+      `insert into "noteim"."mcp_tokens" (access_token_hash, refresh_token_hash, family_id, client_id, user_id, scope, expires_at, refresh_expires_at)
+       values ('acchash-test-1', 'refhash-test-1', $1, $2, $3, 'notes:read', now() + interval '1 hour', now() + interval '60 days')
+       returning id`,
+      [familyId, mcpClientId, mcpUser],
+    )
+  ).rows[0];
+
+  await db.query(`update "noteim"."mcp_tokens" set last_used_at = now() where id = $1`, [tokIns.id]);
+
+  // Xóa user phải tự động dọn sạch mcp_auth_codes và mcp_tokens (ON DELETE CASCADE)
+  await db.query(`delete from "noteim"."users" where id = $1`, [mcpUser]);
+  const codesLeft = (
+    await db.query(`select count(*)::int as n from "noteim"."mcp_auth_codes" where user_id = $1`, [mcpUser])
+  ).rows[0].n;
+  const tokensLeft = (
+    await db.query(`select count(*)::int as n from "noteim"."mcp_tokens" where user_id = $1`, [mcpUser])
+  ).rows[0].n;
+  await db.query(`delete from "noteim"."mcp_clients" where client_id = $1`, [mcpClientId]);
+
+  check(
+    Boolean(tokIns?.id) && codesLeft === 0 && tokensLeft === 0,
+    "Role noteim_app thực hiện đủ CRUD trên mcp_clients/mcp_auth_codes/mcp_tokens và cascade xóa sạch khi xóa tài khoản",
+    `Lỗi kiểm MCP tables: ${JSON.stringify({ tokIns, codesLeft, tokensLeft })}`,
   );
 }
 
