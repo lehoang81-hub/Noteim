@@ -28,6 +28,7 @@ export function TasksTab({
   onOpen,
   onAdd,
   onEmail,
+  confirmedAssigneeIds,
 }: {
   items: ActionItem[];
   lang?: string;
@@ -41,6 +42,8 @@ export function TasksTab({
   onOpen: (item: ActionItem) => void;
   onAdd: () => void;
   onEmail?: () => void;
+  /** Các việc đã được người dùng xác nhận/đổi người phụ trách trong trình duyệt này (P1-13) */
+  confirmedAssigneeIds?: ReadonlySet<string>;
 }) {
   const t = useTranslations("session");
   const tr = useTranslations(); // nhãn "Bạn" của chính người dùng theo ngôn ngữ (review #41 mục 5)
@@ -75,6 +78,15 @@ export function TasksTab({
           <div className="mt-1">
             {sorted.map((a) => {
               const od = isOverdue(a);
+              const assigneeLabel =
+                a.assignee_contact_id === "c-me"
+                  ? (nameOf["c-me"] ?? tr("speakerYou"))
+                  : a.assignee_contact_id
+                    ? nameOf[a.assignee_contact_id]
+                    : a.assignee_user_id
+                      ? memberNames?.[a.assignee_user_id]
+                      : undefined;
+              const showUncertain = Boolean(a.assignee_uncertain) && !a.done && !confirmedAssigneeIds?.has(a.id);
               return (
                 <TaskRow
                   key={a.id}
@@ -85,8 +97,10 @@ export function TasksTab({
                   toggleLabel={t("toggle")}
                   onOpen={() => onOpen(a)}
                   openLabel={`${t("editTask")}: ${a.task}`}
-                  assignee={a.assignee_contact_id ? nameOf[a.assignee_contact_id] : a.assignee_user_id ? memberNames?.[a.assignee_user_id] : undefined}
+                  assignee={assigneeLabel}
                   unassignedLabel={t("unassigned")}
+                  assigneeUncertainLabel={showUncertain ? t("assigneeUncertain") : undefined}
+                  onConfirmAssignee={() => onOpen(a)}
                   due={
                     a.done && a.done_at
                       ? t("doneOn", { date: shortDate(a.done_at, locale) })

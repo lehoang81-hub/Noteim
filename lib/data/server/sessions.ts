@@ -8,7 +8,7 @@
  * đó là nội dung demo tĩnh, không phải dữ liệu người dùng.
  */
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import {
@@ -24,6 +24,13 @@ import {
   users,
 } from "@/lib/db/schema";
 import { MindmapTreeSchema } from "@/lib/mindmap/tree";
+import { mergeTranscriptSegments, type MergedSegment } from "@/lib/transcript/merge";
+import {
+  analyzeTranscriptStability,
+  isTimestampUnstable,
+  STABILITY_CONFIG,
+  type TranscriptStabilityReport,
+} from "@/lib/transcript/stability";
 import { DataError } from "../errors";
 import { computeMindmapContentHash } from "./mindmap";
 import { planLimitsFor } from "./monthly-quota";
@@ -130,14 +137,19 @@ export function toSession(row: SessionRow): Session {
   };
 }
 
-export function toDetail(row: SessionRow, detail: DetailRow | undefined, tasks: ActionRow[]): SessionDetail {
+export function toDetail(
+  row: SessionRow,
+  detail: DetailRow | undefined,
+  tasks: ActionRow[],
+  stabilityCtx?: { merged: MergedSegment[]; stability: TranscriptStabilityReport },
+): SessionDetail {
   const s = toSession(row);
   return {
     ...s,
     executive_summary: detail?.executiveSummary ?? "",
     speakers: (detail?.speakers as Speaker[]) ?? [],
     topics: (detail?.topics as Topic[]) ?? [],
-    action_items: tasks.map(toActionItem),
+    action_items: tasks.map((t) => toActionItem(t, stabilityCtx)),
     notes: (detail?.notes as Note[]) ?? [],
     bookmarks: (detail?.bookmarks as BookmarkData[]) ?? [],
     photos: (detail?.photos as Photo[]) ?? [],
@@ -150,10 +162,26 @@ export function toDetail(row: SessionRow, detail: DetailRow | undefined, tasks: 
     // C1-09 mục 4: băng "Tóm tắt lại" và hạn mức Free đếm phía máy chủ
     transcript_stale: row.transcriptStale,
     resummarize_count: row.resummarizeCount,
+    speaker_reliability: stabilityCtx?.stability.reliability,
   };
 }
 
-function toActionItem(row: ActionRow): ActionItem {
+function toActionItem(
+  row: ActionRow,
+  stabilityCtx?: { merged: MergedSegment[]; stability: TranscriptStabilityReport },
+): ActionItem {
+  const hasAssignee = Boolean(row.assigneeContactId || row.assigneeUserId);
+  const assigneeUncertain =
+    hasAssignee &&
+    row.timestampSec !== null &&
+    stabilityCtx != null &&
+    isTimestampUnstable(
+      stabilityCtx.merged,
+      stabilityCtx.stability,
+      row.timestampSec,
+      STABILITY_CONFIG.actionWindowSec,
+    ) === true;
+
   return {
     id: row.id,
     session_id: row.sessionId,
@@ -166,6 +194,7 @@ function toActionItem(row: ActionRow): ActionItem {
     done_at: iso(row.doneAt),
     source_quote: row.sourceQuote ?? null,
     timestamp_sec: row.timestampSec ?? null,
+    ...(assigneeUncertain ? { assignee_uncertain: true } : {}),
   };
 }
 
@@ -219,8 +248,31 @@ export async function getSessionDetail(ctx: ServerContext, id: string): Promise<
   if (row && row.userId === ctx.userId) {
     await finalizeIfDue(ctx, row);
     const fresh = (await db.select().from(sessions).where(eq(sessions.id, id)).limit(1))[0] ?? row;
-    const [detail, tasks] = await Promise.all([getDetailRow(id), getTasks(id)]);
-    return toDetail(fresh, detail, tasks);
+    const [detail, tasks, segRows] = await Promise.all([
+      getDetailRow(id),
+      getTasks(id),
+      db
+        .select({
+          speakerId: transcriptSegments.speakerId,
+          startSec: transcriptSegments.startSec,
+          endSec: transcriptSegments.endSec,
+          text: transcriptSegments.text,
+          textClean: transcriptSegments.textClean,
+        })
+        .from(transcriptSegments)
+        .where(eq(transcriptSegments.sessionId, id))
+        .orderBy(asc(transcriptSegments.startSec), asc(transcriptSegments.id)),
+    ]);
+    const merged = mergeTranscriptSegments(
+      segRows.map((s) => ({
+        speaker_id: s.speakerId,
+        start_sec: s.startSec,
+        end_sec: s.endSec,
+        text: s.textClean || s.text || "",
+      })),
+    );
+    const stability = analyzeTranscriptStability(merged);
+    return toDetail(fresh, detail, tasks, { merged, stability });
   }
   if (row && row.userId !== ctx.userId) throw new DataError("forbidden");
   // Buổi mẫu chưa nhập vào tài khoản: nội dung demo tĩnh, chỉ xem

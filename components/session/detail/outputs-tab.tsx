@@ -383,6 +383,16 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
                               {t("numbersNeedConfirmation")}
                             </span>
                           ) : null}
+
+                          {item.needs_confirmation.includes("recipient") ? (
+                            <span
+                              data-testid="output-needs-confirmation-recipient"
+                              className="inline-flex items-center gap-1 rounded-control bg-surface-2 px-2 py-0.5 font-medium text-tag-pending"
+                            >
+                              <AlertTriangle aria-hidden={true} className="size-3.5" strokeWidth={1.75} />
+                              {t("recipientNeedsConfirmation")}
+                            </span>
+                          ) : null}
                         </div>
 
                         {isActionItemDueDateConfirmed(item) ? (

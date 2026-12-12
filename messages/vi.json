@@ -952,7 +952,10 @@
     "speakerUncertainRapid": "Có đoạn đổi người nói liên tục trong thời gian ngắn.",
     "speakerUncertainMany": "Hệ thống nhận thấy nhiều người nói ({count} người).",
     "speakerSuggestMerge": "Có thể gộp {a} với {b}",
-    "speakerSuggestOverlap": "Đoạn này có thể có 2 người"
+    "speakerSuggestOverlap": "Đoạn này có thể có 2 người",
+    "assigneeUncertain": "Cần xác nhận người làm",
+    "speakerOverlapBanner": "Buổi này có nhiều người nói chồng nhau, nhãn người nói có thể chưa đúng. Lần sau đặt máy gần người chính.",
+    "dismissOverlapBanner": "Đóng lời nhắc này"
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",
@@ -2041,6 +2044,7 @@
     "dueDateLabel": "Hạn chót",
     "needsConfirmation": "Cần xác nhận",
     "numbersNeedConfirmation": "Số liệu cần xác nhận",
+    "recipientNeedsConfirmation": "Người nhận cần xác nhận",
     "createdToast": "Đã tạo danh sách việc cần làm",
     "cachedToast": "Bản chữ chưa đổi, đã hiển thị kết quả đã lưu",
     "empty": "Chưa có đầu ra nào cho buổi này. Bấm nút phía trên để tạo.",
