@@ -32,6 +32,7 @@ import {
   MeetingMinutesOutputDataSchema,
 } from "@/lib/outputs/types";
 import { toVnDateParts } from "@/lib/vi/date";
+import { resolveSpeakers, speakerLabelMap } from "./speakers";
 
 import type { AuthenticatedMcpCaller } from "./oauth";
 import {
@@ -339,6 +340,22 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         }
       }
 
+      // Nhãn người nói theo từng buổi (chỉ các buổi của chính người dùng đã lọc ở metaMap)
+      const speakerLabelsBySession = new Map<string, Map<string, string>>();
+      if (metaMap.size > 0) {
+        const speakerDb = getDb();
+        const [speakerRows, contactNames] = await Promise.all([
+          speakerDb
+            .select({ sessionId: sessionDetails.sessionId, speakers: sessionDetails.speakers })
+            .from(sessionDetails)
+            .where(inArray(sessionDetails.sessionId, [...metaMap.keys()])),
+          loadContactNameMap(caller.userId),
+        ]);
+        for (const r of speakerRows) {
+          speakerLabelsBySession.set(r.sessionId, speakerLabelMap(r.speakers, contactNames));
+        }
+      }
+
       type MatchItem = {
         kind: "transcript" | "session";
         session_id: string;
@@ -361,7 +378,9 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
           title: meta.title,
           date_vn: meta.date_vn,
           start_sec: Math.round(hit.segment.start_sec),
-          speaker: hit.segment.speaker_id || null,
+          speaker: hit.segment.speaker_id
+            ? (speakerLabelsBySession.get(hit.session_id)?.get(hit.segment.speaker_id) ?? hit.segment.speaker_id)
+            : null,
           snippet: truncateText(segText, MCP_MAX_SEARCH_SNIPPET_CHARS).text,
         });
         if (matches.length >= limit) break;
@@ -506,6 +525,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
           folder_ids: folderRows.map((f) => f.folderId),
           url: `${serverOrigin}/s/${encodeURIComponent(sessionRow.id)}`,
         },
+        speakers: resolveSpeakers(detailRow[0]?.speakers, contactNames),
         summary: {
           executive_summary: detailRow[0]?.executiveSummary ?? "",
           topics: detailRow[0]?.topics ?? [],
@@ -594,15 +614,10 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
           .limit(200),
       ]);
 
-      const speakerNames = new Map<string, string>();
-      const rawSpeakers = detailRow[0]?.speakers;
-      if (Array.isArray(rawSpeakers)) {
-        for (const sp of rawSpeakers) {
-          if (sp && typeof sp === "object" && "id" in sp && "name" in sp) {
-            speakerNames.set(String((sp as { id: unknown }).id), String((sp as { name: unknown }).name));
-          }
-        }
-      }
+      const speakerNames = speakerLabelMap(
+        detailRow[0]?.speakers,
+        await loadContactNameMap(caller.userId),
+      );
 
       const totalSegments = countRow[0]?.total ?? 0;
       const segments: Array<{ speaker: string; start_sec: number; text: string }> = [];
