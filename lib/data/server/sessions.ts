@@ -25,6 +25,7 @@ import {
 } from "@/lib/db/schema";
 import { MindmapTreeSchema } from "@/lib/mindmap/tree";
 import { normalizeDoctorPrefs } from "@/lib/doctor/types";
+import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
 import { mergeTranscriptSegments, type MergedSegment } from "@/lib/transcript/merge";
 import {
   analyzeTranscriptStability,
@@ -33,7 +34,8 @@ import {
   type TranscriptStabilityReport,
 } from "@/lib/transcript/stability";
 import { DataError } from "../errors";
-import { isDoctorBetaEligible } from "./beta";
+import { isDoctorBetaEligible, isLawyerBetaEligible, isLawyerMcpEligible } from "./beta";
+import { recordAuditLog } from "./audit";
 import { computeMindmapContentHash } from "./mindmap";
 import { planLimitsFor } from "./monthly-quota";
 import type { SessionAction } from "../session-actions";
@@ -119,6 +121,8 @@ export function toSession(row: SessionRow): Session {
     asr_error: row.asrError ?? undefined,
     is_sample: row.isSample || undefined,
     is_health_data: row.isHealthData || undefined,
+    is_privileged: row.isPrivileged || undefined,
+    mcp_allowed: row.mcpAllowed || undefined,
     trial_recording: row.trialRecording || undefined,
     created_at: row.createdAt.toISOString(),
     audio_expires_at: iso(row.audioExpiresAt),
@@ -132,6 +136,8 @@ export function toSession(row: SessionRow): Session {
       announced: Boolean(consent.announced),
       patient_consent_confirmed: consent.patient_consent_confirmed,
       patient_consent_at: consent.patient_consent_at,
+      client_consent_confirmed: consent.client_consent_confirmed,
+      client_consent_at: consent.client_consent_at,
       receipts: consent.receipts,
     },
     participant_contact_ids: row.participantContactIds ?? [],
@@ -456,10 +462,17 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
   if (wantsHealth && !(await isDoctorBetaEligible(ctx.email))) {
     throw new ApiError(403, "doctor_beta_required", "Tài khoản chưa được bật Gói bác sĩ trong danh sách beta.");
   }
+  const wantsPrivileged = source.kind === "recording" && source.draft.is_privileged === true;
+  if (wantsPrivileged && !(await isLawyerBetaEligible(ctx.email))) {
+    throw new ApiError(403, "lawyer_beta_required", "Tài khoản chưa được bật Gói luật sư trong danh sách beta.");
+  }
   const doctorPrefs = normalizeDoctorPrefs(user?.doctorPrefs);
+  const lawyerPrefs = normalizeLawyerPrefs(user?.lawyerPrefs);
   const initialAudioExpiresAt = wantsHealth
     ? new Date(now.getTime() + doctorPrefs.default_retention_days * 86_400_000)
-    : null;
+    : wantsPrivileged
+      ? new Date(now.getTime() + lawyerPrefs.default_retention_days * 86_400_000)
+      : null;
 
   const detail: SessionDetail = {
     id,
@@ -481,6 +494,7 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
     created_at: now.toISOString(),
     audio_expires_at: initialAudioExpiresAt ? initialAudioExpiresAt.toISOString() : null,
     is_health_data: wantsHealth || undefined,
+    is_privileged: wantsPrivileged || undefined,
     // Buổi tạo từ màn ghi âm chưa thu tiếng thật (PR 04 mới lưu R2): bản ghi thử
     trial_recording: source.kind === "recording" ? true : undefined,
     consent: draft.consent
@@ -489,6 +503,8 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
           announced: draft.consent.announced,
           patient_consent_confirmed: draft.consent.patient_consent_confirmed,
           patient_consent_at: draft.consent.patient_consent_at,
+          client_consent_confirmed: draft.consent.client_consent_confirmed,
+          client_consent_at: draft.consent.client_consent_at,
           receipts: draft.consent.receipts,
         }
       : { confirmed: true, announced: false },
@@ -541,6 +557,7 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
     sizeBytes: Math.round(detail.size_bytes),
     trialRecording: source.kind === "recording",
     isHealthData: wantsHealth,
+    isPrivileged: wantsPrivileged,
     audioExpiresAt: initialAudioExpiresAt,
     consent: detail.consent,
     peaksThumb: detail.peaks_thumb,
@@ -623,11 +640,14 @@ async function finalizeProcessing(row: SessionRow): Promise<void> {
       })
       .where(eq(sessionDetails.sessionId, row.id));
     const clinicalDays = normalizeDoctorPrefs(planRow?.doctorPrefs).default_retention_days;
+    const legalDays = normalizeLawyerPrefs(planRow?.lawyerPrefs).default_retention_days;
     const nextAudioExpiresAt = row.isHealthData
       ? new Date(row.createdAt.getTime() + clinicalDays * 86400_000)
-      : (planRow?.plan ?? "free") === "free"
-        ? new Date(row.createdAt.getTime() + 7 * 86400_000)
-        : null;
+      : row.isPrivileged
+        ? new Date(row.createdAt.getTime() + legalDays * 86400_000)
+        : (planRow?.plan ?? "free") === "free"
+          ? new Date(row.createdAt.getTime() + 7 * 86400_000)
+          : null;
     await db
       .update(sessions)
       .set({
@@ -817,6 +837,8 @@ export async function updateSession(
       | "participant_contact_ids"
       | "audio_expires_at"
       | "is_health_data"
+      | "is_privileged"
+      | "mcp_allowed"
       | "geo_lat"
       | "geo_lng"
       | "geo_accuracy_m"
@@ -844,6 +866,45 @@ export async function updateSession(
       const days = normalizeDoctorPrefs(userRow?.doctorPrefs).default_retention_days;
       set.audioExpiresAt = new Date(Date.now() + days * 86_400_000);
     }
+  }
+  // P1.7b: bật chế độ buổi làm việc với khách hàng (Gói luật sư) — cần beta luật sư.
+  if (patch.is_privileged !== undefined) {
+    if (patch.is_privileged && !(await isLawyerBetaEligible(ctx.email))) {
+      throw new ApiError(403, "lawyer_beta_required", "Tài khoản chưa được bật Gói luật sư trong danh sách beta.");
+    }
+    set.isPrivileged = Boolean(patch.is_privileged);
+    // Đổi chế độ luôn tắt công tắc MCP: không để trạng thái cũ tự sống lại.
+    if (patch.mcp_allowed === undefined) set.mcpAllowed = false;
+    if (patch.is_privileged && patch.audio_expires_at === undefined && !row.audioExpiresAt) {
+      const userRow = (
+        await db.select({ lawyerPrefs: users.lawyerPrefs }).from(users).where(eq(users.id, ctx.userId)).limit(1)
+      )[0];
+      const days = normalizeLawyerPrefs(userRow?.lawyerPrefs).default_retention_days;
+      set.audioExpiresAt = new Date(Date.now() + days * 86_400_000);
+    }
+  }
+  // P1.7b bước 5: công tắc MCP chỉ có trên buổi luật sư và chỉ chủ buổi beta luật sư được đổi.
+  if (patch.mcp_allowed !== undefined) {
+    if (!(await isLawyerBetaEligible(ctx.email))) {
+      throw new ApiError(403, "lawyer_beta_required", "Tài khoản chưa được bật Gói luật sư trong danh sách beta.");
+    }
+    if (!row.isPrivileged) {
+      throw new ApiError(400, "mcp_switch_requires_privileged", "Công tắc MCP chỉ áp dụng cho buổi làm việc với khách hàng.");
+    }
+    // Bật công tắc cần /admin đã bật cờ lawyer_mcp_enabled cho tài khoản; tắt thì luôn cho phép.
+    if (patch.mcp_allowed && !(await isLawyerMcpEligible(ctx.email))) {
+      throw new ApiError(403, "lawyer_mcp_flag_required", "Quản trị viên chưa bật quyền MCP cho buổi luật sư của tài khoản này.");
+    }
+    set.mcpAllowed = Boolean(patch.mcp_allowed);
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "legal_mcp_allowed_changed",
+      targetType: "session",
+      targetId: id,
+      // Không ghi nội dung buổi, tên khách hay số vụ việc vào audit log
+      meta: { enabled: Boolean(patch.mcp_allowed) },
+    });
   }
   if (patch.geo_lat !== undefined) set.geoLat = patch.geo_lat ?? null;
   if (patch.geo_lng !== undefined) set.geoLng = patch.geo_lng ?? null;
@@ -1834,12 +1895,119 @@ export async function importClinicalDemo(
   return { id };
 }
 
+export type LawyerDemoScenario = "lease" | "company" | "inheritance";
+
+const LAWYER_DEMO_FIXTURE_IDS: Record<LawyerDemoScenario, string> = {
+  lease: "s-sample-lawyer-lease",
+  company: "s-sample-lawyer-company",
+  inheritance: "s-sample-lawyer-inheritance",
+};
+
+/**
+ * P1 Phase 1.7b — Nhập một trong 3 buổi tư vấn mô phỏng (KHÔNG chứa dữ liệu khách thật,
+ * tên nhân vật bịa rõ ràng) để luật sư bấm thử trước khi dùng thật.
+ * Luôn gắn `is_privileged = true` và `is_sample = true`, mẫu tpl-lawyer.
+ */
+export async function importLawyerDemo(
+  ctx: ServerContext,
+  scenario: LawyerDemoScenario,
+): Promise<{ id: string }> {
+  const { isLawyerBetaEligible } = await import("./beta");
+  if (!(await isLawyerBetaEligible(ctx.email))) {
+    throw new ApiError(
+      403,
+      "lawyer_beta_required",
+      "Tính năng Gói luật sư chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+    );
+  }
+  const fixtureId = LAWYER_DEMO_FIXTURE_IDS[scenario];
+  const fixture = await loadSampleFixture(fixtureId);
+  if (!fixture) throw new DataError("not_found");
+  const db = getDb();
+  const id = `s-sample-law-${scenario}-${ctx.userId.slice(0, 8)}`;
+  const existing = (await db.select().from(sessions).where(eq(sessions.id, id)).limit(1))[0];
+  if (existing) return { id: existing.id };
+
+  const d = fixture.detail;
+  const now = new Date();
+  await db.insert(sessions).values({
+    id,
+    userId: ctx.userId,
+    workspaceId: null,
+    visibility: "private",
+    ownerUserId: ctx.userId,
+    title: d.title,
+    templateId: "tpl-lawyer",
+    intakeTemplateId: "tpl-lawyer",
+    primaryLanguage: d.primary_language,
+    detectedLanguages: d.detected_languages ?? ["vi"],
+    reportLanguages: d.report_languages ?? ["vi"],
+    originalReportLanguage: d.original_report_language,
+    status: "ready",
+    storageStatus: "essence_only",
+    durationSec: Math.round(d.duration_sec),
+    sizeBytes: 0,
+    audioPath: null,
+    trialRecording: false,
+    isSample: true,
+    isPrivileged: true,
+    consent: { confirmed: true, announced: true },
+    participantContactIds: [],
+    peaksThumb: d.peaks_thumb,
+    speakerColorsThumb: d.speaker_colors_thumb,
+    headlineTag: null,
+    openTaskCount: 0,
+    createdAt: now,
+  });
+
+  await db.insert(sessionDetails).values({
+    sessionId: id,
+    executiveSummary: d.executive_summary,
+    speakers: d.speakers,
+    topics: d.topics,
+    notes: [],
+    bookmarks: [],
+    photos: [],
+    peaks: d.peaks,
+    speakerSpans: d.speaker_spans,
+    sendHistory: [],
+    listeningMap: null,
+    flowMermaid: null,
+    gapCheck: null,
+    gapCheckDone: [],
+    pendingAiQuestions: [],
+  });
+
+  if (fixture.transcript.length) {
+    await db.insert(transcriptSegments).values(
+      fixture.transcript.map((s) => ({
+        sessionId: id,
+        id: s.id,
+        speakerId: s.speaker_id,
+        startSec: s.start_sec,
+        endSec: s.end_sec,
+        text: s.text,
+        textClean: s.text_clean ?? s.text,
+        edited: false,
+        lang: s.lang,
+        translations: {},
+        words: null,
+      })),
+    );
+  }
+
+  return { id };
+}
+
 async function loadSampleFixtureByProfession(profession: Profession) {
   const template = templatesOfProfession(profession);
   const { listSampleIds } = await import("./sample-fixtures");
   for (const id of listSampleIds()) {
-    // Bỏ qua 3 buổi khám mô phỏng riêng của Gói bác sĩ khi nạp buổi mẫu theo nghề thông thường
+    // Bỏ qua 3 buổi khám mô phỏng riêng của Gói bác sĩ và 3 buổi tư vấn mô phỏng
+    // của Gói luật sư khi nạp buổi mẫu theo nghề thông thường (buổi mẫu nghề
+    // luật sư thông thường là id "s-sample-lawyer" không có gạch nối, không bị bỏ qua)
     if (id.startsWith("s-sample-doctor-")) continue;
+    if (id.startsWith("s-sample-lawyer-")) continue;
     const fx = await loadSampleFixture(id);
     if (fx && (!template || fx.detail.template_id === template.id)) return fx;
   }

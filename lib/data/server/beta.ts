@@ -83,6 +83,35 @@ export async function isDoctorBetaEligible(email?: string | null): Promise<boole
   return row?.doctorBetaEnabled === true;
 }
 
+/** P1.7b: chỉ email được /admin bật `lawyer_beta_enabled` mới thấy và dùng Gói luật sư. */
+export async function isLawyerBetaEligible(email?: string | null): Promise<boolean> {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || !isDatabaseConfigured()) return false;
+  const db = getDb();
+  const [row] = await db
+    .select({ lawyerBetaEnabled: betaAllowlist.lawyerBetaEnabled })
+    .from(betaAllowlist)
+    .where(eq(betaAllowlist.email, normalized))
+    .limit(1);
+  return row?.lawyerBetaEnabled === true;
+}
+
+/** P1.7b bước 5: cờ /admin cho phép công tắc MCP của buổi luật sư có hiệu lực.
+ * Tắt cờ này thì mọi buổi trở lại ẩn khỏi MCP dù `sessions.mcp_allowed` đang bật. */
+export async function isLawyerMcpEligible(email?: string | null): Promise<boolean> {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || !isDatabaseConfigured()) return false;
+  const db = getDb();
+  const [row] = await db
+    .select({ lawyerMcpEnabled: betaAllowlist.lawyerMcpEnabled })
+    .from(betaAllowlist)
+    .where(eq(betaAllowlist.email, normalized))
+    .limit(1);
+  return row?.lawyerMcpEnabled === true;
+}
+
 export async function listBetaAllowlist() {
   const db = getDb();
   const rows = await db
@@ -94,6 +123,8 @@ export async function listBetaAllowlist() {
     note: r.note,
     added_by: r.addedBy,
     doctor_beta_enabled: r.doctorBetaEnabled,
+    lawyer_beta_enabled: r.lawyerBetaEnabled,
+    lawyer_mcp_enabled: r.lawyerMcpEnabled,
     created_at: r.createdAt.toISOString(),
   }));
 }
@@ -103,6 +134,8 @@ export async function addBetaAllowlistEmail(
   note: string | null,
   addedBy: string,
   doctorBetaEnabled = false,
+  lawyerBetaEnabled = false,
+  lawyerMcpEnabled = false,
 ) {
   const normalized = email.trim().toLowerCase();
   const db = getDb();
@@ -113,6 +146,8 @@ export async function addBetaAllowlistEmail(
       note: note?.trim() || null,
       addedBy: addedBy.trim().toLowerCase(),
       doctorBetaEnabled: Boolean(doctorBetaEnabled),
+      lawyerBetaEnabled: Boolean(lawyerBetaEnabled),
+      lawyerMcpEnabled: Boolean(lawyerMcpEnabled),
     })
     .onConflictDoUpdate({
       target: betaAllowlist.email,
@@ -120,6 +155,8 @@ export async function addBetaAllowlistEmail(
         note: note?.trim() || null,
         addedBy: addedBy.trim().toLowerCase(),
         doctorBetaEnabled: Boolean(doctorBetaEnabled),
+        lawyerBetaEnabled: Boolean(lawyerBetaEnabled),
+        lawyerMcpEnabled: Boolean(lawyerMcpEnabled),
       },
     })
     .returning();
@@ -128,6 +165,8 @@ export async function addBetaAllowlistEmail(
     note: row.note,
     added_by: row.addedBy,
     doctor_beta_enabled: row.doctorBetaEnabled,
+    lawyer_beta_enabled: row.lawyerBetaEnabled,
+    lawyer_mcp_enabled: row.lawyerMcpEnabled,
     created_at: row.createdAt.toISOString(),
   };
 }
@@ -146,6 +185,50 @@ export async function setBetaDoctorEnabled(email: string, enabled: boolean) {
     note: row.note,
     added_by: row.addedBy,
     doctor_beta_enabled: row.doctorBetaEnabled,
+    lawyer_beta_enabled: row.lawyerBetaEnabled,
+    lawyer_mcp_enabled: row.lawyerMcpEnabled,
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+/** P1.7b: bật/tắt Gói luật sư cho một email trong /admin. */
+export async function setBetaLawyerEnabled(email: string, enabled: boolean) {
+  const normalized = email.trim().toLowerCase();
+  const db = getDb();
+  const [row] = await db
+    .update(betaAllowlist)
+    .set({ lawyerBetaEnabled: Boolean(enabled) })
+    .where(eq(betaAllowlist.email, normalized))
+    .returning();
+  if (!row) return null;
+  return {
+    email: row.email,
+    note: row.note,
+    added_by: row.addedBy,
+    doctor_beta_enabled: row.doctorBetaEnabled,
+    lawyer_beta_enabled: row.lawyerBetaEnabled,
+    lawyer_mcp_enabled: row.lawyerMcpEnabled,
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+/** P1.7b bước 5: bật/tắt cờ MCP cho buổi luật sư của một email trong /admin. */
+export async function setBetaLawyerMcpEnabled(email: string, enabled: boolean) {
+  const normalized = email.trim().toLowerCase();
+  const db = getDb();
+  const [row] = await db
+    .update(betaAllowlist)
+    .set({ lawyerMcpEnabled: Boolean(enabled) })
+    .where(eq(betaAllowlist.email, normalized))
+    .returning();
+  if (!row) return null;
+  return {
+    email: row.email,
+    note: row.note,
+    added_by: row.addedBy,
+    doctor_beta_enabled: row.doctorBetaEnabled,
+    lawyer_beta_enabled: row.lawyerBetaEnabled,
+    lawyer_mcp_enabled: row.lawyerMcpEnabled,
     created_at: row.createdAt.toISOString(),
   };
 }

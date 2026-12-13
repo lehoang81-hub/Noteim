@@ -10,7 +10,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { recordAuditLog } from "@/lib/data/server/audit";
-import { isDoctorBetaEligible } from "@/lib/data/server/beta";
+import { isDoctorBetaEligible, isLawyerBetaEligible } from "@/lib/data/server/beta";
 import { ApiError, requireContext, routeHandler } from "@/lib/data/server/context";
 import { hitRateLimit } from "@/lib/data/server/rate-limit";
 import type { Speaker, Topic } from "@/lib/data/types";
@@ -24,11 +24,15 @@ import {
   users,
 } from "@/lib/db/schema";
 import { normalizeDoctorPrefs } from "@/lib/doctor/types";
+import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
 import { buildPatientInstructionsDocx, buildSoapNoteDocx } from "@/lib/export/docx/clinical";
+import { buildClientLetterDocx, buildLegalMinutesDocx } from "@/lib/export/docx/legal";
 import { buildContentDisposition } from "@/lib/export/docx/filename";
 import { buildMeetingMinutesDocx } from "@/lib/export/docx/minutes";
 import { buildSummaryDocx, buildTranscriptDocx } from "@/lib/export/docx/session-docs";
 import {
+  ClientLetterOutputDataSchema,
+  LegalMinutesOutputDataSchema,
   MeetingMinutesOutputDataSchema,
   PatientInstructionsOutputDataSchema,
   SoapNoteOutputDataSchema,
@@ -83,7 +87,9 @@ export const GET = routeHandler(async (request: Request, { params }: Params) => 
     kind !== "transcript" &&
     kind !== "minutes" &&
     kind !== "soap_note" &&
-    kind !== "patient_instructions"
+    kind !== "patient_instructions" &&
+    kind !== "legal_minutes" &&
+    kind !== "client_letter"
   ) {
     throw new ApiError(400, "bad_request", "Loại tài liệu xuất không hợp lệ.");
   }
@@ -118,7 +124,73 @@ export const GET = routeHandler(async (request: Request, { params }: Params) => 
   let baseFilename: string;
 
   try {
-    if (kind === "soap_note" || kind === "patient_instructions") {
+    if (kind === "legal_minutes" || kind === "client_letter") {
+      // P1.7b: xuất Word cho biên bản tư vấn và thư gửi khách (Gói luật sư)
+      if (!(await isLawyerBetaEligible(ctx.email))) {
+        throw new ApiError(403, "lawyer_beta_required", "Tính năng Gói luật sư chưa được mở cho tài khoản này.");
+      }
+      if (outputId && !UUID_RE.test(outputId)) {
+        throw new ApiError(404, "not_found", "Không tìm thấy tài liệu tư vấn.");
+      }
+      const [outRow, userRow] = await Promise.all([
+        db
+          .select()
+          .from(sessionOutputs)
+          .where(
+            outputId
+              ? and(
+                  eq(sessionOutputs.id, outputId),
+                  eq(sessionOutputs.sessionId, sessionId),
+                  eq(sessionOutputs.userId, ctx.userId),
+                  eq(sessionOutputs.kind, kind),
+                  eq(sessionOutputs.status, "ready"),
+                )
+              : and(
+                  eq(sessionOutputs.sessionId, sessionId),
+                  eq(sessionOutputs.userId, ctx.userId),
+                  eq(sessionOutputs.kind, kind),
+                  eq(sessionOutputs.status, "ready"),
+                ),
+          )
+          .orderBy(desc(sessionOutputs.createdAt))
+          .limit(1)
+          .then((r) => r[0]),
+        db
+          .select({ lawyerPrefs: users.lawyerPrefs })
+          .from(users)
+          .where(eq(users.id, ctx.userId))
+          .limit(1)
+          .then((r) => r[0]),
+      ]);
+      if (!outRow) {
+        throw new ApiError(404, "not_found", "Chưa có tài liệu sẵn sàng để tải.");
+      }
+      const lawyerPrefs = normalizeLawyerPrefs(userRow?.lawyerPrefs);
+      if (kind === "legal_minutes") {
+        const parsed = LegalMinutesOutputDataSchema.safeParse(outRow.data);
+        if (!parsed.success) {
+          throw new ApiError(500, "export_failed", "Dữ liệu biên bản tư vấn không hợp lệ.");
+        }
+        buf = await buildLegalMinutesDocx({
+          dateLabel,
+          lawyerName: lawyerPrefs.lawyer_display_name,
+          data: parsed.data,
+        });
+        // Tên file trung tính, KHÔNG chứa tên khách hay số vụ việc
+        baseFilename = `Ban-nhap-bien-ban-tu-van-${dateIsoVn}`;
+      } else {
+        const parsed = ClientLetterOutputDataSchema.safeParse(outRow.data);
+        if (!parsed.success) {
+          throw new ApiError(500, "export_failed", "Dữ liệu thư gửi khách không hợp lệ.");
+        }
+        buf = await buildClientLetterDocx({
+          dateLabel,
+          lawyerName: lawyerPrefs.lawyer_display_name,
+          data: parsed.data,
+        });
+        baseFilename = `Thu-tom-tat-gui-khach-${dateIsoVn}`;
+      }
+    } else if (kind === "soap_note" || kind === "patient_instructions") {
       if (!(await isDoctorBetaEligible(ctx.email))) {
         throw new ApiError(403, "doctor_beta_required", "Tính năng Gói bác sĩ chưa được mở cho tài khoản này.");
       }

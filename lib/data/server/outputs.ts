@@ -18,14 +18,21 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { sessionOutputs, shareRateLimits, transcriptSegments, users, type SessionOutputRow } from "@/lib/db/schema";
 import { DOCTOR_DRAFT_DISCLAIMER_VI, normalizeDoctorPrefs } from "@/lib/doctor/types";
+import { LAWYER_DRAFT_DISCLAIMER_VI } from "@/lib/lawyer/types";
 import {
   ActionItemsOutputDataSchema,
+  ClientLetterOutputDataSchema,
+  DeadlineLedgerOutputDataSchema,
+  LegalMinutesOutputDataSchema,
   MeetingMinutesMetaSchema,
   MeetingMinutesOutputDataSchema,
   PatientInstructionsOutputDataSchema,
   SoapNoteOutputDataSchema,
   type CreateOutputOptions,
   type CreateSessionOutputResult,
+  type ClientLetterOutputData,
+  type DeadlineLedgerOutputData,
+  type LegalMinutesOutputData,
   type OutputKind,
   type PatientInstructionsOutputData,
   type SessionOutputData,
@@ -35,15 +42,25 @@ import {
 } from "@/lib/outputs/types";
 
 import { recordAuditLog } from "./audit";
-import { isDoctorBetaEligible } from "./beta";
+import { isDoctorBetaEligible, isLawyerBetaEligible } from "./beta";
 import { ApiError, type ServerContext } from "./context";
 import { planLimitsFor } from "./monthly-quota";
 import { hitRateLimit } from "./rate-limit";
-import { generateClinicalBundle, getOutputSpec, type OutputTranscriptSegment } from "./outputs-ai";
+import {
+  generateClinicalBundle,
+  generateLegalBundle,
+  getOutputSpec,
+  type OutputTranscriptSegment,
+} from "./outputs-ai";
 import { getOwnedSessionRow } from "./sessions";
+import { outputBundleGroupFor } from "@/lib/outputs/types";
 
 export function isClinicalOutputKind(kind: OutputKind): boolean {
   return kind === "soap_note" || kind === "patient_instructions";
+}
+
+export function isLegalOutputKind(kind: OutputKind): boolean {
+  return kind === "legal_minutes" || kind === "client_letter" || kind === "deadline_ledger";
 }
 
 export function computeOutputInputHash(
@@ -131,6 +148,18 @@ function parseOutputData(kind: OutputKind, raw: unknown): SessionOutputData | nu
     const parsed = PatientInstructionsOutputDataSchema.safeParse(raw);
     return parsed.success ? parsed.data : null;
   }
+  if (kind === "legal_minutes") {
+    const parsed = LegalMinutesOutputDataSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+  if (kind === "client_letter") {
+    const parsed = ClientLetterOutputDataSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+  if (kind === "deadline_ledger") {
+    const parsed = DeadlineLedgerOutputDataSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
   const parsed = ActionItemsOutputDataSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }
@@ -188,6 +217,9 @@ export async function createSessionOutput(
   const db = getDb();
   const spec = getOutputSpec(kind);
   const clinical = isClinicalOutputKind(kind);
+  const legal = isLegalOutputKind(kind);
+  const group = outputBundleGroupFor(kind);
+  const otherKinds: OutputKind[] = (group ?? []).filter((k) => k !== kind);
 
   if (clinical) {
     const eligible = await isDoctorBetaEligible(ctx.email);
@@ -196,6 +228,16 @@ export async function createSessionOutput(
         403,
         "doctor_beta_required",
         "Tính năng Gói bác sĩ chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+      );
+    }
+  }
+  if (legal) {
+    const eligible = await isLawyerBetaEligible(ctx.email);
+    if (!eligible) {
+      throw new ApiError(
+        403,
+        "lawyer_beta_required",
+        "Tính năng Gói luật sư chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
       );
     }
   }
@@ -229,6 +271,11 @@ export async function createSessionOutput(
       : "soap_note"
     : null;
   const siblingHash = siblingKind ? computeOutputInputHash(segments, siblingKind, spec.version, options) : null;
+  // P1.7b: nhóm luật sư có 3 phần — hash từng phần còn lại để tạo/cùng lượt AI
+  const otherMembers = otherKinds.map((k) => ({
+    kind: k,
+    hash: computeOutputInputHash(segments, k, spec.version, options),
+  }));
   const limit = await getUserOutputLimit(ctx.userId);
 
   const existingRows = await db
@@ -279,9 +326,24 @@ export async function createSessionOutput(
               r.status === "ready",
           )
         : undefined;
+    // P1.7b: các đầu ra còn lại trong nhóm (cặp bác sĩ hoặc nhóm ba luật sư)
+    const cachedOthers = otherMembers
+      .map((m) =>
+        m.kind === siblingKind
+          ? cachedSibling
+          : existingRows.find(
+              (r) =>
+                r.kind === m.kind &&
+                r.inputHash === m.hash &&
+                r.version === spec.version &&
+                r.status === "ready",
+            ),
+      )
+      .filter((r): r is SessionOutputRow => Boolean(r));
     return {
       output: toRecord(cachedRow),
       ...(cachedSibling ? { sibling_output: toRecord(cachedSibling) } : {}),
+      ...(cachedOthers.length > 0 ? { related_outputs: cachedOthers.map(toRecord) } : {}),
       cached: true,
       limit,
       used_count: shownUsed(attemptsSoFar),
@@ -309,8 +371,8 @@ export async function createSessionOutput(
   }
   const usedAfter = attemptsSoFar + 1;
 
-  // 3a. Gói bác sĩ: 1 lời gọi AI duy nhất trả đồng thời cả soap_note và patient_instructions
-  if (clinical && siblingKind && siblingHash) {
+  // 3a. Gói bác sĩ / Gói luật sư: 1 lời gọi AI duy nhất trả đồng thời cả nhóm đầu ra
+  if (group !== null) {
     const now = new Date();
     const [insertedPrimary] = await db
       .insert(sessionOutputs)
@@ -329,46 +391,65 @@ export async function createSessionOutput(
       .onConflictDoNothing()
       .returning();
 
-    const [insertedSibling] = await db
-      .insert(sessionOutputs)
-      .values({
-        sessionId,
-        userId: ctx.userId,
-        kind: siblingKind,
-        data: null,
-        version: spec.version,
-        inputHash: siblingHash,
-        status: "pending",
-        errorCode: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoNothing()
-      .returning();
+    const insertedOthers = new Map<string, SessionOutputRow>();
+    for (const m of otherMembers) {
+      const [row] = await db
+        .insert(sessionOutputs)
+        .values({
+          sessionId,
+          userId: ctx.userId,
+          kind: m.kind,
+          data: null,
+          version: spec.version,
+          inputHash: m.hash,
+          status: "pending",
+          errorCode: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (row) insertedOthers.set(m.kind, row);
+    }
 
     if (!insertedPrimary) {
       throw new ApiError(500, "ai_failed", "Không thể tạo đầu ra lúc này.");
     }
 
-    const userRow = (
-      await db.select({ doctorPrefs: users.doctorPrefs }).from(users).where(eq(users.id, ctx.userId)).limit(1)
+    // Từ riêng: bác sĩ đọc doctor_prefs, luật sư đọc lawyer_prefs
+    const prefRow = (
+      await db
+        .select({ doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs })
+        .from(users)
+        .where(eq(users.id, ctx.userId))
+        .limit(1)
     )[0];
-    const customTerms = normalizeDoctorPrefs(userRow?.doctorPrefs).custom_terms;
 
     try {
-      const bundle = await generateClinicalBundle(segments, {
-        ...options,
-        referenceDateVN: sessionRow.createdAt,
-        customTerms,
-      });
-      const primaryData = kind === "soap_note" ? bundle.soap_note : bundle.patient_instructions;
-      const siblingData = siblingKind === "soap_note" ? bundle.soap_note : bundle.patient_instructions;
+      const bundleData = new Map<OutputKind, SessionOutputData>();
+      if (clinical) {
+        const bundle = await generateClinicalBundle(segments, {
+          ...options,
+          referenceDateVN: sessionRow.createdAt,
+          customTerms: normalizeDoctorPrefs(prefRow?.doctorPrefs).custom_terms,
+        });
+        bundleData.set("soap_note", bundle.soap_note);
+        bundleData.set("patient_instructions", bundle.patient_instructions);
+      } else {
+        const bundle = await generateLegalBundle(segments, {
+          ...options,
+          referenceDateVN: sessionRow.createdAt,
+        });
+        bundleData.set("legal_minutes", bundle.legal_minutes);
+        bundleData.set("client_letter", bundle.client_letter);
+        bundleData.set("deadline_ledger", bundle.deadline_ledger);
+      }
 
       const updatedAt = new Date();
       const [updatedPrimary] = await db
         .update(sessionOutputs)
         .set({
-          data: primaryData,
+          data: bundleData.get(kind) ?? null,
           status: "ready",
           errorCode: null,
           updatedAt,
@@ -376,19 +457,21 @@ export async function createSessionOutput(
         .where(eq(sessionOutputs.id, insertedPrimary.id))
         .returning();
 
-      let updatedSibling: SessionOutputRow | undefined;
-      if (insertedSibling) {
+      const updatedOthers: SessionOutputRow[] = [];
+      for (const m of otherMembers) {
+        const inserted = insertedOthers.get(m.kind);
+        if (!inserted) continue;
         const [row] = await db
           .update(sessionOutputs)
           .set({
-            data: siblingData,
+            data: bundleData.get(m.kind) ?? null,
             status: "ready",
             errorCode: null,
             updatedAt,
           })
-          .where(eq(sessionOutputs.id, insertedSibling.id))
+          .where(eq(sessionOutputs.id, inserted.id))
           .returning();
-        updatedSibling = row;
+        if (row) updatedOthers.push(row);
       }
 
       await recordAuditLog({
@@ -400,9 +483,11 @@ export async function createSessionOutput(
         meta: { session_id: sessionId, kind, bundle: true, version: spec.version },
       });
 
+      const siblingRecord = updatedOthers.find((r) => r.kind === siblingKind);
       return {
         output: toRecord(updatedPrimary),
-        ...(updatedSibling ? { sibling_output: toRecord(updatedSibling) } : {}),
+        ...(siblingRecord ? { sibling_output: toRecord(siblingRecord) } : {}),
+        ...(updatedOthers.length > 0 ? { related_outputs: updatedOthers.map(toRecord) } : {}),
         cached: false,
         limit,
         used_count: shownUsed(usedAfter),
@@ -415,18 +500,22 @@ export async function createSessionOutput(
         .set({ status: "failed", errorCode, updatedAt: failedAt })
         .where(eq(sessionOutputs.id, insertedPrimary.id))
         .returning();
-      let failedSibling: SessionOutputRow | undefined;
-      if (insertedSibling) {
+      const failedOthers: SessionOutputRow[] = [];
+      for (const m of otherMembers) {
+        const inserted = insertedOthers.get(m.kind);
+        if (!inserted) continue;
         const [row] = await db
           .update(sessionOutputs)
           .set({ status: "failed", errorCode, updatedAt: failedAt })
-          .where(eq(sessionOutputs.id, insertedSibling.id))
+          .where(eq(sessionOutputs.id, inserted.id))
           .returning();
-        failedSibling = row;
+        if (row) failedOthers.push(row);
       }
+      const failedSibling = failedOthers.find((r) => r.kind === siblingKind);
       return {
         output: toRecord(failedPrimary),
         ...(failedSibling ? { sibling_output: toRecord(failedSibling) } : {}),
+        ...(failedOthers.length > 0 ? { related_outputs: failedOthers.map(toRecord) } : {}),
         cached: false,
         limit,
         used_count: shownUsed(usedAfter),
@@ -752,6 +841,233 @@ export async function updateClinicalOutput(
     targetType: "session_output",
     targetId: row.id,
     meta: { session_id: sessionId, kind: "patient_instructions" },
+  });
+
+  return toRecord(updated ?? row);
+}
+
+export type LegalOutputPatchAction =
+  | { action: "update_legal_minutes"; data: LegalMinutesOutputData }
+  | { action: "update_client_letter"; data: ClientLetterOutputData }
+  | { action: "update_deadline_ledger"; data: DeadlineLedgerOutputData }
+  | { action: "confirm_deadline_entry"; entry_index: number; date_iso?: string }
+  | { action: "mark_minutes_reviewed" };
+
+/**
+ * P1 Phase 1.7b — Sửa từng ý trong bản nháp luật sư, xác nhận hạn trong sổ hạn,
+ * hoặc bấm "Đã kiểm tra" cho biên bản. Luôn giữ nguyên dòng lưu ý bản nháp
+ * không thể gỡ; không ghi nội dung buổi vào `audit_log`.
+ */
+export async function updateLegalOutput(
+  ctx: ServerContext,
+  sessionId: string,
+  outputId: string,
+  patch: LegalOutputPatchAction,
+): Promise<SessionOutputRecord> {
+  await getOwnedSessionRow(ctx, sessionId);
+  if (!(await isLawyerBetaEligible(ctx.email))) {
+    throw new ApiError(
+      403,
+      "lawyer_beta_required",
+      "Tính năng Gói luật sư chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+    );
+  }
+  if (!UUID_REGEX.test(outputId)) {
+    throw new ApiError(404, "not_found", "Không tìm thấy đầu ra này.");
+  }
+
+  const db = getDb();
+  const row = (
+    await db
+      .select()
+      .from(sessionOutputs)
+      .where(
+        and(
+          eq(sessionOutputs.id, outputId),
+          eq(sessionOutputs.sessionId, sessionId),
+          eq(sessionOutputs.userId, ctx.userId),
+        ),
+      )
+      .limit(1)
+  )[0];
+
+  if (!row) {
+    throw new ApiError(404, "not_found", "Không tìm thấy đầu ra này.");
+  }
+  if (row.status !== "ready") {
+    throw new ApiError(400, "invalid_output_status", "Đầu ra chưa sẵn sàng để cập nhật.");
+  }
+
+  const stampDisclaimer = <T extends { disclaimer: string }>(data: T): T => ({
+    ...data,
+    disclaimer: LAWYER_DRAFT_DISCLAIMER_VI,
+  });
+
+  if (patch.action === "update_legal_minutes") {
+    if (row.kind !== "legal_minutes") {
+      throw new ApiError(400, "invalid_output_kind", "Đầu ra này không phải bản nháp biên bản tư vấn.");
+    }
+    // Trạng thái "đã kiểm tra" do máy chủ quản: sửa nội dung là mất nhãn, chỉ mark_minutes_reviewed mới cấp lại.
+    const nextData = LegalMinutesOutputDataSchema.parse({
+      ...stampDisclaimer(patch.data),
+      reviewed_by_lawyer: false,
+      reviewed_at: undefined,
+    });
+    const [updated] = await db
+      .update(sessionOutputs)
+      .set({ data: nextData, updatedAt: new Date() })
+      .where(eq(sessionOutputs.id, row.id))
+      .returning();
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "output_edited",
+      targetType: "session_output",
+      targetId: row.id,
+      meta: { session_id: sessionId, kind: "legal_minutes" },
+    });
+    return toRecord(updated ?? row);
+  }
+
+  if (patch.action === "update_client_letter") {
+    if (row.kind !== "client_letter") {
+      throw new ApiError(400, "invalid_output_kind", "Đầu ra này không phải thư tóm tắt gửi khách.");
+    }
+    const nextData = ClientLetterOutputDataSchema.parse(stampDisclaimer(patch.data));
+    const [updated] = await db
+      .update(sessionOutputs)
+      .set({ data: nextData, updatedAt: new Date() })
+      .where(eq(sessionOutputs.id, row.id))
+      .returning();
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "output_edited",
+      targetType: "session_output",
+      targetId: row.id,
+      meta: { session_id: sessionId, kind: "client_letter" },
+    });
+    return toRecord(updated ?? row);
+  }
+
+  if (patch.action === "update_deadline_ledger") {
+    if (row.kind !== "deadline_ledger") {
+      throw new ApiError(400, "invalid_output_kind", "Đầu ra này không phải sổ hạn và nghĩa vụ.");
+    }
+    // `confirmed` do máy chủ quản: mục bị sửa (nghĩa vụ, hạn, người chịu trách nhiệm) hoặc mục mới mất xác nhận.
+    const prevLedger = DeadlineLedgerOutputDataSchema.safeParse(row.data);
+    const prevEntries = prevLedger.success ? prevLedger.data.entries : [];
+    const incoming = DeadlineLedgerOutputDataSchema.parse(stampDisclaimer(patch.data));
+    const nextData = DeadlineLedgerOutputDataSchema.parse({
+      ...incoming,
+      entries: incoming.entries.map((e, i) => {
+        const before = prevEntries[i];
+        const unchanged =
+          before !== undefined &&
+          before.confirmed === true &&
+          before.obligation === e.obligation &&
+          before.owner === e.owner &&
+          before.deadline_iso === e.deadline_iso &&
+          before.deadline_text === e.deadline_text;
+        return unchanged ? { ...e, confirmed: true } : { ...e, confirmed: false };
+      }),
+    });
+    const [updated] = await db
+      .update(sessionOutputs)
+      .set({ data: nextData, updatedAt: new Date() })
+      .where(eq(sessionOutputs.id, row.id))
+      .returning();
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "output_edited",
+      targetType: "session_output",
+      targetId: row.id,
+      meta: { session_id: sessionId, kind: "deadline_ledger" },
+    });
+    return toRecord(updated ?? row);
+  }
+
+  if (patch.action === "mark_minutes_reviewed") {
+    if (row.kind !== "legal_minutes") {
+      throw new ApiError(400, "invalid_output_kind", "Chỉ biên bản tư vấn mới có nhãn đã kiểm tra.");
+    }
+    const parsed = LegalMinutesOutputDataSchema.safeParse(row.data);
+    if (!parsed.success) {
+      throw new ApiError(400, "invalid_output_data", "Dữ liệu đầu ra không hợp lệ.");
+    }
+    const nextData = LegalMinutesOutputDataSchema.parse({
+      ...parsed.data,
+      disclaimer: LAWYER_DRAFT_DISCLAIMER_VI,
+      reviewed_by_lawyer: true,
+      reviewed_at: new Date().toISOString(),
+    });
+    const [updated] = await db
+      .update(sessionOutputs)
+      .set({ data: nextData, updatedAt: new Date() })
+      .where(eq(sessionOutputs.id, row.id))
+      .returning();
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "legal_minutes_reviewed",
+      targetType: "session_output",
+      targetId: row.id,
+      meta: { session_id: sessionId, kind: "legal_minutes" },
+    });
+    return toRecord(updated ?? row);
+  }
+
+  // confirm_deadline_entry
+  if (row.kind !== "deadline_ledger") {
+    throw new ApiError(400, "invalid_output_kind", "Đầu ra này không hỗ trợ xác nhận hạn.");
+  }
+  const parsed = DeadlineLedgerOutputDataSchema.safeParse(row.data);
+  if (!parsed.success) {
+    throw new ApiError(400, "invalid_output_data", "Dữ liệu đầu ra không hợp lệ.");
+  }
+  const entryIndex = Math.floor(patch.entry_index);
+  const entry = parsed.data.entries[entryIndex];
+  if (!entry) {
+    throw new ApiError(404, "not_found", "Không tìm thấy mục hạn để xác nhận.");
+  }
+  const candidateIso = patch.date_iso?.trim() || entry.deadline_iso || null;
+  if (!candidateIso || !/^\d{4}-\d{2}-\d{2}$/.test(candidateIso)) {
+    throw new ApiError(400, "missing_due_date", "Chưa có hạn hợp lệ để xác nhận. Hãy nhập ngày cụ thể.");
+  }
+  const nextEntries = parsed.data.entries.map((e, i) =>
+    i === entryIndex
+      ? {
+          ...e,
+          deadline_iso: candidateIso,
+          deadline_text: e.deadline_text ?? candidateIso,
+          confirmed: true,
+          needs_confirmation: e.needs_confirmation.filter((f) => f !== "deadline"),
+        }
+      : e,
+  );
+  const nextData = DeadlineLedgerOutputDataSchema.parse({
+    ...parsed.data,
+    disclaimer: LAWYER_DRAFT_DISCLAIMER_VI,
+    entries: nextEntries,
+    needs_confirmation: parsed.data.needs_confirmation.filter(
+      (f) => !(f === "deadline" && !nextEntries.some((e) => e.needs_confirmation.includes("deadline"))),
+    ),
+  });
+
+  const [updated] = await db
+    .update(sessionOutputs)
+    .set({ data: nextData, updatedAt: new Date() })
+    .where(eq(sessionOutputs.id, row.id))
+    .returning();
+
+  await recordAuditLog({
+    workspaceId: ctx.workspaceId,
+    actorUserId: ctx.userId,
+    action: "legal_deadline_confirmed",
+    targetType: "session_output",
+    targetId: row.id,
+    meta: { session_id: sessionId, kind: "deadline_ledger", entry_index: entryIndex },
   });
 
   return toRecord(updated ?? row);

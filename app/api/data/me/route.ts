@@ -10,6 +10,7 @@ import { deleteAccount, getMe, getQuota, getTermsStatus, updateMe, UPDATABLE_USE
 import { isAdminEmail } from "@/lib/data/server/beta";
 
 import { DoctorPrefsSchema } from "@/lib/doctor/types";
+import { LawyerPrefsSchema } from "@/lib/lawyer/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ const patchSchema = z
     auto_translate_on_send: z.boolean().optional(),
     listening_prefs: z.record(z.string(), z.unknown()).nullable().optional(),
     doctor_prefs: DoctorPrefsSchema.partial().nullable().optional(),
+    lawyer_prefs: LawyerPrefsSchema.partial().nullable().optional(),
     onboarded_at: z.string().optional(),
   })
   .strict();
@@ -54,6 +56,7 @@ const FIELD_MAP: Record<string, string> = {
   auto_translate_on_send: "autoTranslateOnSend",
   listening_prefs: "listeningPrefs",
   doctor_prefs: "doctorPrefs",
+  lawyer_prefs: "lawyerPrefs",
   onboarded_at: "onboardedAt",
 };
 
@@ -66,6 +69,7 @@ export const GET = routeHandler(async () => {
     terms,
     is_admin: isAdminEmail(ctx.email),
     doctor_beta_eligible: user.doctor_beta_eligible === true,
+    lawyer_beta_eligible: user.lawyer_beta_eligible === true,
   });
 });
 

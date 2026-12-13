@@ -76,10 +76,14 @@ export type RecordingDraft = {
     announced: boolean;
     patient_consent_confirmed?: boolean;
     patient_consent_at?: string;
+    client_consent_confirmed?: boolean;
+    client_consent_at?: string;
     receipts?: ConsentReceipt[];
   };
   /** P1.7a Gói bác sĩ: đánh dấu buổi khám bệnh (dữ liệu sức khỏe). */
   is_health_data?: boolean;
+  /** P1.7b Gói luật sư: đánh dấu buổi làm việc với khách hàng (dữ liệu privileged). */
+  is_privileged?: boolean;
   /** Thư mục gắn cho buổi mới (GC-05, đặc tả v1.1 §4.7): buổi kế thừa mẫu
    * của thư mục và được ghi vào session_ids của thư mục khi lưu. */
   folder_id?: string;
@@ -121,6 +125,8 @@ export interface SessionRepository {
         | "participant_contact_ids"
         | "audio_expires_at"
         | "is_health_data"
+        | "is_privileged"
+        | "mcp_allowed"
         | "geo_lat"
         | "geo_lng"
         | "geo_accuracy_m"
@@ -153,6 +159,21 @@ export interface SessionRepository {
       | { action: "update_patient_instructions"; data: import("@/lib/outputs/types").PatientInstructionsOutputData }
       | { action: "confirm_follow_up_date"; date_iso?: string },
   ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
+  /** P1.7b: sửa bản nháp luật sư, xác nhận hạn, bấm đã kiểm tra (Gói luật sư). */
+  updateLegalOutput(
+    sessionId: string,
+    outputId: string,
+    patch:
+      | { action: "update_legal_minutes"; data: import("@/lib/outputs/types").LegalMinutesOutputData }
+      | { action: "update_client_letter"; data: import("@/lib/outputs/types").ClientLetterOutputData }
+      | { action: "update_deadline_ledger"; data: import("@/lib/outputs/types").DeadlineLedgerOutputData }
+      | { action: "confirm_deadline_entry"; entry_index: number; date_iso?: string }
+      | { action: "mark_minutes_reviewed" },
+  ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
+  /** P1.7b bước 5: lịch sử truy cập MCP của buổi luật sư (chỉ chủ buổi). */
+  getMcpAccessLog(sessionId: string): Promise<{ entries: Array<{ at: string; tool: string }> }>;
+  /** P1.7b bước 5: bảng mã che tên KH-01... của buổi luật sư (chỉ chủ buổi, không qua MCP). */
+  getLegalMaskTable(sessionId: string): Promise<{ table: Array<{ code: string; original: string }> }>;
   /** P1-03: Intent Router (expense, poi, incident). */
   listIntents(sessionId: string): Promise<import("@/lib/intents/types").SessionIntentsListResult>;
   detectIntents(

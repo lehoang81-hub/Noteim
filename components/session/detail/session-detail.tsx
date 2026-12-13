@@ -1,12 +1,13 @@
 "use client";
 
-import { AlertTriangle, Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Stethoscope, Trash2, UserRoundPen, X } from "lucide-react";
+import { AlertTriangle, Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, MessageCircle, Pencil, Scale, Share2, ShieldCheck, Stethoscope, Trash2, UserRoundPen, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { ResummarizeBanner } from "./resummarize-banner";
+import { LegalMcpPanel } from "./legal-mcp-panel";
 import { FloatingPlayer } from "@/components/session/floating-player";
 import { Button } from "@/components/ui/button";
 import { SpeakerName } from "@/components/ui/chips";
@@ -601,12 +602,41 @@ function Loaded({
         ) : null}
         {/* Huy hiệu "Mẫu" và dòng thiếu âm thanh (sau PR #87, hết nhầm buổi mẫu/
             buổi thử với buổi thật): đặt ngay dưới dòng meta của buổi. */}
-        {detail.is_sample || detail.is_health_data || me.data?.doctor_beta_eligible ? (
+        {detail.is_sample || detail.is_health_data || detail.is_privileged || me.data?.doctor_beta_eligible || me.data?.lawyer_beta_eligible ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detail.is_sample ? (
               <span className="inline-flex items-center rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-medium text-ink-2">
                 {t("sampleBadge")}
               </span>
+            ) : null}
+            {detail.is_privileged ? (
+              <span
+                data-testid="privileged-data-badge"
+                className="inline-flex items-center gap-1 rounded-pill border border-sen/40 bg-sen/10 px-2.5 py-0.5 text-caption font-medium text-ink"
+              >
+                <Scale aria-hidden={true} className="size-3.5 text-sen" strokeWidth={1.75} />
+                {t("privilegedDataBadge")}
+              </span>
+            ) : null}
+            {me.data?.lawyer_beta_eligible && !detail.is_sample ? (
+              <button
+                type="button"
+                data-testid="session-privileged-toggle"
+                onClick={async () => {
+                  try {
+                    await data.sessions.update(detail.id, { is_privileged: !detail.is_privileged });
+                    toast.show({
+                      tone: "success",
+                      message: !detail.is_privileged ? t("privilegedModeOnToast") : t("privilegedModeOffToast"),
+                    });
+                  } catch {
+                    toast.show({ tone: "error", message: t("saveError") });
+                  }
+                }}
+                className="inline-flex min-h-8 items-center gap-1 rounded-control px-2 text-caption text-ink-3 underline-offset-2 hover:bg-surface-2 hover:text-ink hover:underline"
+              >
+                {detail.is_privileged ? t("privilegedModeTurnOff") : t("privilegedModeTurnOn")}
+              </button>
             ) : null}
             {detail.is_health_data ? (
               <span
@@ -767,6 +797,10 @@ function Loaded({
               setTab("ai");
             }}
           />
+          {/* P1.7b bước 5: công tắc "Cho phép Claude đọc buổi này" — chỉ buổi luật sư */}
+          <div className="mt-4">
+            <LegalMcpPanel detail={detail} />
+          </div>
           <Tabs value={tab} onValueChange={setTab} className="mt-4 flex-1">
           <div className="sticky top-0 z-10 bg-bg px-page lg:px-8">
             <TabsList label={t("tabs")}>

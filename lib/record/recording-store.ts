@@ -34,6 +34,9 @@ export type RecordingConsent = {
   announced: boolean;
   patient_consent_confirmed?: boolean;
   patient_consent_at?: string;
+  /** P1.7b: mốc đồng ý ghi âm của khách trong buổi làm việc với luật sư. */
+  client_consent_confirmed?: boolean;
+  client_consent_at?: string;
   receipts?: ConsentReceipt[];
 };
 
@@ -64,6 +67,8 @@ export type RecordingSnapshot = {
   consent: RecordingConsent;
   /** P1.7a: đánh dấu buổi khám bệnh (dữ liệu sức khỏe). */
   isHealthData: boolean;
+  /** P1.7b: đánh dấu buổi làm việc với khách hàng (dữ liệu privileged của Gói luật sư). */
+  isPrivileged: boolean;
   /** Ngôn ngữ chính và công tắc "Có thể có tiếng khác" chọn lúc bắt đầu (M6-02) */
   speech: RecordingSpeech;
   /** Thư mục chọn lúc bắt đầu ghi (GC-05); null là không thuộc thư mục nào */
@@ -95,6 +100,7 @@ const INITIAL: RecordingSnapshot = {
   templateId: null,
   consent: { confirmed: false, announced: false },
   isHealthData: false,
+  isPrivileged: false,
   speech: { primary_language: "vi", auto_detect: true },
   folderId: null,
   startedAtClock: null,
@@ -155,6 +161,7 @@ function load(): void {
       templateId: parsed.templateId ?? null,
       consent: parsed.consent ?? INITIAL.consent,
       isHealthData: parsed.isHealthData === true,
+      isPrivileged: parsed.isPrivileged === true,
       speech: parsed.speech ?? { primary_language: "vi", auto_detect: true },
       folderId: typeof parsed.folderId === "string" ? parsed.folderId : null,
       startedAtClock: parsed.startedAtClock ?? null,
@@ -216,6 +223,8 @@ export function startRecording(opts: {
   folderId?: string | null;
   /** P1.7a: đánh dấu buổi khám bệnh (dữ liệu sức khỏe). */
   isHealthData?: boolean;
+  /** P1.7b: đánh dấu buổi làm việc với khách hàng (Gói luật sư). */
+  isPrivileged?: boolean;
 }) {
   load();
   const now = nowMs();
@@ -227,6 +236,7 @@ export function startRecording(opts: {
     templateId: opts.templateId,
     consent: opts.consent,
     isHealthData: opts.isHealthData === true,
+    isPrivileged: opts.isPrivileged === true,
     speech: opts.speech,
     folderId: opts.folderId ?? null,
     startedAtClock: now,

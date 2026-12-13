@@ -21,6 +21,7 @@ import {
   type SessionOutputRecord,
 } from "@/lib/outputs/types";
 import { ClinicalOutputsSection } from "./clinical-outputs-section";
+import { LegalOutputsSection } from "./legal-outputs-section";
 import { IntentsSection } from "./intents-section";
 import { MeetingMinutesSection } from "./meeting-minutes-section";
 
@@ -68,7 +69,8 @@ export function OutputsTab({
   const me = useData(() => data.account.me(), []);
   const isSample = detail.is_sample === true;
   const isClinicalSession = detail.is_health_data === true;
-  const outputsBlockedBySample = isSample && !isClinicalSession;
+  const isLegalSession = detail.is_privileged === true;
+  const outputsBlockedBySample = isSample && !isClinicalSession && !isLegalSession;
   const list = useData(
     () =>
       outputsBlockedBySample
@@ -191,6 +193,9 @@ export function OutputsTab({
   const minutesOutputs = outputs.filter((o) => o.kind === "meeting_minutes");
   const soapOutputs = outputs.filter((o) => o.kind === "soap_note");
   const instructionsOutputs = outputs.filter((o) => o.kind === "patient_instructions");
+  const legalMinutesOutputs = outputs.filter((o) => o.kind === "legal_minutes");
+  const legalLetterOutputs = outputs.filter((o) => o.kind === "client_letter");
+  const legalLedgerOutputs = outputs.filter((o) => o.kind === "deadline_ledger");
   const limit = list.data?.limit ?? null;
   const usedCount = list.data?.used_count ?? 0;
 
@@ -201,6 +206,20 @@ export function OutputsTab({
           detail={detail}
           soapOutputs={soapOutputs}
           instructionsOutputs={instructionsOutputs}
+          canPlay={canPlay}
+          onSeek={onSeek}
+          onChanged={list.reload}
+          onDelete={handleDelete}
+          deletingId={deletingId}
+        />
+      ) : null}
+
+      {isLegalSession && me.data?.lawyer_beta_eligible ? (
+        <LegalOutputsSection
+          detail={detail}
+          minutesOutputs={legalMinutesOutputs}
+          letterOutputs={legalLetterOutputs}
+          ledgerOutputs={legalLedgerOutputs}
           canPlay={canPlay}
           onSeek={onSeek}
           onChanged={list.reload}

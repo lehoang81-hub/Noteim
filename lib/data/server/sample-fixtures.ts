@@ -20,6 +20,9 @@ const SAMPLES: Record<string, SampleLoader> = {
   "s-sample-doctor-chronic": () => import("@/fixtures/samples/doctor_chronic.json"),
   "s-sample-doctor-pediatric": () => import("@/fixtures/samples/doctor_pediatric.json"),
   "s-sample-lawyer": () => import("@/fixtures/samples/lawyer.json"),
+  "s-sample-lawyer-lease": () => import("@/fixtures/samples/lawyer_lease.json"),
+  "s-sample-lawyer-company": () => import("@/fixtures/samples/lawyer_company.json"),
+  "s-sample-lawyer-inheritance": () => import("@/fixtures/samples/lawyer_inheritance.json"),
   "s-sample-architect": () => import("@/fixtures/samples/architect.json"),
   "s-sample-notary": () => import("@/fixtures/samples/notary.json"),
 };
@@ -43,8 +46,12 @@ export async function loadSampleFixture(id: string): Promise<LoadedSample | null
     const mod = await loader();
     const parsed = SessionFixture.safeParse(mod.default);
     if (!parsed.success) {
-      // Không log nội dung fixture; chỉ log danh sách lỗi cấu trúc
-      console.error("[sample-fixture] cấu trúc không đúng:", id);
+      // Không log nội dung fixture; chỉ log id và đường dẫn lỗi cấu trúc
+      const paths = parsed.error.issues
+        .slice(0, 8)
+        .map((i) => `${i.path.join(".") || "(root)"}: ${i.code}`)
+        .join("; ");
+      console.error(`[sample-fixture] cấu trúc không đúng: ${id} (${paths})`);
       cache.set(id, null);
       return null;
     }

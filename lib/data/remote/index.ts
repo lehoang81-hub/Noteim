@@ -72,6 +72,7 @@ export const remoteSource: DataSource = {
       if (patch.auto_translate_on_send !== undefined) snake.auto_translate_on_send = patch.auto_translate_on_send;
       if (patch.listening_prefs !== undefined) snake.listening_prefs = patch.listening_prefs ?? null;
       if (patch.doctor_prefs !== undefined) snake.doctor_prefs = patch.doctor_prefs ?? null;
+      if (patch.lawyer_prefs !== undefined) snake.lawyer_prefs = patch.lawyer_prefs ?? null;
       if (patch.onboarded_at !== undefined) snake.onboarded_at = patch.onboarded_at;
       await apiSend("/api/data/me", "PATCH", snake);
       notifyDataChanged();
@@ -258,6 +259,8 @@ export const remoteSource: DataSource = {
         participant_contact_ids: patch.participant_contact_ids,
         audio_expires_at: patch.audio_expires_at,
         is_health_data: patch.is_health_data,
+        is_privileged: patch.is_privileged,
+        mcp_allowed: patch.mcp_allowed,
         geo_lat: patch.geo_lat,
         geo_lng: patch.geo_lng,
         geo_accuracy_m: patch.geo_accuracy_m,
@@ -311,6 +314,23 @@ export const remoteSource: DataSource = {
       notifyDataChanged();
       return r.output;
     },
+    updateLegalOutput: async (sessionId, outputId, patch) => {
+      const r = await apiSend<{ output: import("@/lib/outputs/types").SessionOutputRecord }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs/${encodeURIComponent(outputId)}`,
+        "PATCH",
+        patch,
+      );
+      notifyDataChanged();
+      return r.output;
+    },
+    getMcpAccessLog: async (sessionId) =>
+      apiGet<{ entries: Array<{ at: string; tool: string }> }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/mcp-access`,
+      ),
+    getLegalMaskTable: async (sessionId) =>
+      apiGet<{ table: Array<{ code: string; original: string }> }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/legal-mask`,
+      ),
     listIntents: async (sessionId) =>
       apiGet<import("@/lib/intents/types").SessionIntentsListResult>(
         `/api/data/sessions/${encodeURIComponent(sessionId)}/intents`,

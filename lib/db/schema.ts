@@ -89,6 +89,8 @@ export const users = noteimSchema.table(
     introCompletedAt: timestamp("intro_completed_at", { withTimezone: true }),
     /** P1.7a Gói bác sĩ: cấu hình chế độ khám bệnh, thời hạn âm thanh mặc định và từ riêng (tối đa 200 từ). */
     doctorPrefs: jsonb("doctor_prefs"),
+    /** P1.7b Gói luật sư: cấu hình chế độ buổi làm việc với khách hàng (từ riêng, tên luật sư, hạn âm thanh mặc định). */
+    lawyerPrefs: jsonb("lawyer_prefs"),
     anonymousUsedSessions: integer("anonymous_used_sessions")
       .notNull()
       .default(0),
@@ -387,6 +389,12 @@ export const sessions = noteimSchema.table(
     isSample: boolean("is_sample").notNull().default(false),
     /** P1.7a Gói bác sĩ: đánh dấu buổi khám bệnh (dữ liệu sức khỏe), mặc định 7 ngày lưu âm thanh và ẩn khỏi MCP. */
     isHealthData: boolean("is_health_data").notNull().default(false),
+    /** P1.7b Gói luật sư: buổi làm việc với khách hàng (dữ liệu privileged) — ẩn khỏi MCP, cấm link công khai.
+     * Thêm cột mới thay vì đổi tên is_health_data: additive, không phá dữ liệu/câu hỏi cũ trên prod. */
+    isPrivileged: boolean("is_privileged").notNull().default(false),
+    /** P1.7b bước 5: công tắc "Cho phép Claude đọc buổi này" — chỉ buổi luật sư, mặc định TẮT.
+     * Buổi khám bệnh (is_health_data) vẫn ẩn hoàn toàn khỏi MCP bất kể cột này. */
+    mcpAllowed: boolean("mcp_allowed").notNull().default(false),
     /** P1-01 Geo-Voice Note: tọa độ lấy 1 lần lúc bắt đầu ghi âm (nullable, chỉ chủ buổi thấy). */
     geoLat: doublePrecision("geo_lat"),
     geoLng: doublePrecision("geo_lng"),
@@ -404,6 +412,8 @@ export const sessions = noteimSchema.table(
     index("sessions_asr_stage_idx").on(table.asrStage, table.asrUpdatedAt),
     // Lọc buổi khám bệnh (dữ liệu sức khỏe) trong MCP và danh sách (P1.7a)
     index("sessions_user_health_idx").on(table.userId, table.isHealthData),
+    // Lọc buổi luật sư (privileged) trong MCP và danh sách (P1.7b)
+    index("sessions_user_privileged_idx").on(table.userId, table.isPrivileged),
   ],
 );
 
@@ -858,6 +868,11 @@ export const betaAllowlist = noteimSchema.table("beta_allowlist", {
   addedBy: text("added_by"),
   /** P1.7a: chỉ email được /admin bật cờ này mới thấy và dùng Gói bác sĩ. */
   doctorBetaEnabled: boolean("doctor_beta_enabled").notNull().default(false),
+  /** P1.7b: chỉ email được /admin bật cờ này mới thấy và dùng Gói luật sư. */
+  lawyerBetaEnabled: boolean("lawyer_beta_enabled").notNull().default(false),
+  /** P1.7b bước 5: cờ /admin cho phép dùng công tắc MCP của buổi luật sư.
+   * Tắt cờ này thì mọi buổi trở lại ẩn khỏi MCP dù công tắc trên buổi đang bật. */
+  lawyerMcpEnabled: boolean("lawyer_mcp_enabled").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

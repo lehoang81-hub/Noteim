@@ -19,6 +19,8 @@ const patchSchema = z
     participant_contact_ids: z.array(z.string()).max(50).optional(),
     audio_expires_at: z.string().nullable().optional(),
     is_health_data: z.boolean().optional(),
+    is_privileged: z.boolean().optional(),
+    mcp_allowed: z.boolean().optional(),
     ...geoFieldsShape,
   })
   .strict()
