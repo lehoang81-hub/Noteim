@@ -1731,10 +1731,115 @@ export async function importSample(ctx: ServerContext, profession: Profession): 
   return { id };
 }
 
+export type ClinicalDemoScenario = "general" | "chronic" | "pediatric";
+
+const CLINICAL_DEMO_FIXTURE_IDS: Record<ClinicalDemoScenario, string> = {
+  general: "s-sample-doctor-general",
+  chronic: "s-sample-doctor-chronic",
+  pediatric: "s-sample-doctor-pediatric",
+};
+
+/**
+ * P1 Phase 1.7a — Nhập một trong 3 buổi khám mô phỏng (KHÔNG chứa dữ liệu bệnh nhân thật)
+ * để bác sĩ bấm thử trước khi dùng thật. Luôn gắn `is_health_data = true` và `is_sample = true`.
+ */
+export async function importClinicalDemo(
+  ctx: ServerContext,
+  scenario: ClinicalDemoScenario,
+): Promise<{ id: string }> {
+  const { isDoctorBetaEligible } = await import("./beta");
+  if (!(await isDoctorBetaEligible(ctx.userId))) {
+    throw new ApiError(
+      403,
+      "doctor_beta_required",
+      "Tính năng Gói bác sĩ chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+    );
+  }
+  const fixtureId = CLINICAL_DEMO_FIXTURE_IDS[scenario];
+  const fixture = await loadSampleFixture(fixtureId);
+  if (!fixture) throw new DataError("not_found");
+  const db = getDb();
+  const id = `s-sample-doc-${scenario}-${ctx.userId.slice(0, 8)}`;
+  const existing = (await db.select().from(sessions).where(eq(sessions.id, id)).limit(1))[0];
+  if (existing) return { id: existing.id };
+
+  const d = fixture.detail;
+  const now = new Date();
+  await db.insert(sessions).values({
+    id,
+    userId: ctx.userId,
+    workspaceId: null,
+    visibility: "private",
+    ownerUserId: ctx.userId,
+    title: d.title,
+    templateId: "tpl-doctor",
+    intakeTemplateId: "tpl-doctor",
+    primaryLanguage: d.primary_language,
+    detectedLanguages: d.detected_languages ?? ["vi"],
+    reportLanguages: d.report_languages ?? ["vi"],
+    originalReportLanguage: d.original_report_language,
+    status: "ready",
+    storageStatus: "essence_only",
+    durationSec: Math.round(d.duration_sec),
+    sizeBytes: 0,
+    audioPath: null,
+    trialRecording: false,
+    isSample: true,
+    isHealthData: true,
+    consent: { confirmed: true, announced: true },
+    participantContactIds: [],
+    peaksThumb: d.peaks_thumb,
+    speakerColorsThumb: d.speaker_colors_thumb,
+    headlineTag: null,
+    openTaskCount: 0,
+    createdAt: now,
+  });
+
+  await db.insert(sessionDetails).values({
+    sessionId: id,
+    executiveSummary: d.executive_summary,
+    speakers: d.speakers,
+    topics: d.topics,
+    notes: [],
+    bookmarks: [],
+    photos: [],
+    peaks: d.peaks,
+    speakerSpans: d.speaker_spans,
+    sendHistory: [],
+    listeningMap: null,
+    flowMermaid: null,
+    gapCheck: null,
+    gapCheckDone: [],
+    pendingAiQuestions: [],
+  });
+
+  if (fixture.transcript.length) {
+    await db.insert(transcriptSegments).values(
+      fixture.transcript.map((s) => ({
+        sessionId: id,
+        id: s.id,
+        speakerId: s.speaker_id,
+        startSec: s.start_sec,
+        endSec: s.end_sec,
+        text: s.text,
+        textClean: s.text_clean ?? s.text,
+        edited: false,
+        lang: s.lang,
+        translations: {},
+        words: null,
+      })),
+    );
+  }
+
+  return { id };
+}
+
 async function loadSampleFixtureByProfession(profession: Profession) {
   const template = templatesOfProfession(profession);
   const { listSampleIds } = await import("./sample-fixtures");
   for (const id of listSampleIds()) {
+    // Bỏ qua 3 buổi khám mô phỏng riêng của Gói bác sĩ khi nạp buổi mẫu theo nghề thông thường
+    if (id.startsWith("s-sample-doctor-")) continue;
     const fx = await loadSampleFixture(id);
     if (fx && (!template || fx.detail.template_id === template.id)) return fx;
   }

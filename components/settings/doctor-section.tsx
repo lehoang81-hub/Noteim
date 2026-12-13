@@ -1,7 +1,8 @@
 "use client";
 
-import { Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
+import { PlayCircle, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -20,14 +21,17 @@ import {
 } from "@/lib/doctor/types";
 
 const RETENTION_OPTIONS = [1, 7, 14, 30] as const;
+const DEMO_SCENARIOS = ["general", "chronic", "pediatric"] as const;
 
 export function DoctorSection() {
   const t = useTranslations("doctor");
   const ts = useTranslations("settings");
   const toast = useToast();
+  const router = useRouter();
   const me = useData(() => data.account.me(), []);
 
   const [saving, setSaving] = useState(false);
+  const [openingDemo, setOpeningDemo] = useState<(typeof DEMO_SCENARIOS)[number] | null>(null);
   const [termInput, setTermInput] = useState("");
   const [doctorNameDraft, setDoctorNameDraft] = useState<string | null>(null);
 
@@ -68,6 +72,27 @@ export function DoctorSection() {
       toast.show({ tone: "error", message: ts("saveError") });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleOpenDemo(scenario: (typeof DEMO_SCENARIOS)[number]) {
+    if (openingDemo) return;
+    setOpeningDemo(scenario);
+    try {
+      const res = await fetch("/api/data/samples", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clinical_demo: scenario }),
+      });
+      if (!res.ok) throw new Error("demo_failed");
+      const json = (await res.json()) as { id?: string };
+      if (!json.id) throw new Error("demo_failed");
+      router.push(`/s/${encodeURIComponent(json.id)}`);
+    } catch {
+      toast.show({ tone: "error", message: t("demoOpenError") });
+    } finally {
+      setOpeningDemo(null);
     }
   }
 
@@ -248,6 +273,28 @@ export function DoctorSection() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="space-y-3 rounded-block border border-line bg-surface p-4" data-testid="doctor-demo-section">
+        <div>
+          <h3 className="text-body font-semibold text-ink">{t("demoTitle")}</h3>
+          <p className="mt-0.5 text-caption text-ink-3">{t("demoDescription")}</p>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {DEMO_SCENARIOS.map((sc) => (
+            <Button
+              key={sc}
+              variant="secondary"
+              disabled={openingDemo !== null}
+              data-testid={`doctor-demo-${sc}`}
+              onClick={() => void handleOpenDemo(sc)}
+              className="justify-start"
+            >
+              <PlayCircle aria-hidden={true} className="size-4 shrink-0 text-sen" strokeWidth={1.75} />
+              <span>{t(`demo_${sc}`)}</span>
+            </Button>
+          ))}
+        </div>
       </section>
     </div>
   );

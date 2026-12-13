@@ -8,13 +8,16 @@
 import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
-import { importSample } from "@/lib/data/server/sessions";
+import { importClinicalDemo, importSample } from "@/lib/data/server/sessions";
 import { Profession } from "@/lib/data/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const postSchema = z.object({ profession: Profession }).strict();
+const postSchema = z.union([
+  z.object({ profession: Profession }).strict(),
+  z.object({ clinical_demo: z.enum(["general", "chronic", "pediatric"]) }).strict(),
+]);
 
 export const POST = routeHandler(async (request: Request) => {
   const ctx = await requireContext();
@@ -22,8 +25,11 @@ export const POST = routeHandler(async (request: Request) => {
   try {
     body = postSchema.parse(await request.json());
   } catch {
-    return Response.json({ error: "bad_request", message: "Cần profession" }, { status: 400 });
+    return Response.json({ error: "bad_request", message: "Cần profession hoặc clinical_demo" }, { status: 400 });
   }
-  const result = await importSample(ctx, body.profession);
+  const result =
+    "clinical_demo" in body
+      ? await importClinicalDemo(ctx, body.clinical_demo)
+      : await importSample(ctx, body.profession);
   return Response.json(result);
 });

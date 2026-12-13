@@ -368,6 +368,7 @@ async function stepTranscribing(row: SessionRec, detail: DetailRec): Promise<voi
     segments = fakeSonioxSegments(
       Math.max(row.durationSec, Math.round(draft?.duration_sec ?? 0)),
       row.title,
+      Boolean(row.isHealthData),
     );
     logEvent(row.id, "transcribing-fake", { segments: segments.length });
   } else {

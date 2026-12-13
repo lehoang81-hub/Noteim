@@ -2367,7 +2367,13 @@
     "termLimitReached": "Đã đạt giới hạn tối đa {max} từ riêng.",
     "termAddedToast": "Đã thêm vào từ điển riêng.",
     "termRemovedToast": "Đã xóa khỏi từ điển riêng.",
-    "savedToast": "Đã lưu cài đặt Gói bác sĩ."
+    "savedToast": "Đã lưu cài đặt Gói bác sĩ.",
+    "demoTitle": "Buổi khám mô phỏng (Demo)",
+    "demoDescription": "Bấm mở một kịch bản giả lập (không phải dữ liệu bệnh nhân thật) để thử tạo bệnh án SOAP, bản dặn dò và tải Word.",
+    "demo_general": "Khám nội tổng quát",
+    "demo_chronic": "Tái khám bệnh mạn tính",
+    "demo_pediatric": "Khám nhi (có dị ứng thuốc)",
+    "demoOpenError": "Không thể mở buổi khám mô phỏng lúc này."
   },
   "clinical": {
     "heading": "Gói bác sĩ (Bệnh án SOAP và Dặn dò)",

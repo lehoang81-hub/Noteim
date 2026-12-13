@@ -2367,7 +2367,13 @@
     "termLimitReached": "Maximum limit of {max} custom terms reached.",
     "termAddedToast": "Added to custom vocabulary.",
     "termRemovedToast": "Removed from custom vocabulary.",
-    "savedToast": "Doctor Pack settings saved."
+    "savedToast": "Doctor Pack settings saved.",
+    "demoTitle": "Simulated clinical visits (Demo)",
+    "demoDescription": "Open a simulated scenario (no real patient data) to test drafting SOAP notes, patient instructions, and Word export.",
+    "demo_general": "General outpatient visit",
+    "demo_chronic": "Chronic follow-up visit",
+    "demo_pediatric": "Pediatric visit (drug allergy)",
+    "demoOpenError": "Could not open the simulated visit right now."
   },
   "clinical": {
     "heading": "Doctor Pack (SOAP Note and Patient Instructions)",
