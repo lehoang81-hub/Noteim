@@ -130,19 +130,35 @@
      {
       "id": "s-sample-lawyer-inheritance-b0",
       "text": "Thừa kế không di chúc, căn nhà và 900 mét vuông đất của ông Ba",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      },
      {
       "id": "s-sample-lawyer-inheritance-b1",
       "text": "Tranh chấp ranh giới phía sau, có việc tự dựng tường trước khi đo",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      },
      {
       "id": "s-sample-lawyer-inheritance-b2",
       "text": "Khai nhận thừa kế cần văn bản công chứng, họp gia đình chưa rõ mốc",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      }
-    ]
+    ],
+    "section_id": "tpl-lawyer-s1",
+    "start_sec": 0.0,
+    "end_sec": 96.0,
+    "tag": "pending"
    }
   ],
   "action_items": [],

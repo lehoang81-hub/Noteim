@@ -46,8 +46,12 @@ export async function loadSampleFixture(id: string): Promise<LoadedSample | null
     const mod = await loader();
     const parsed = SessionFixture.safeParse(mod.default);
     if (!parsed.success) {
-      // Không log nội dung fixture; chỉ log danh sách lỗi cấu trúc
-      console.error("[sample-fixture] cấu trúc không đúng:", id);
+      // Không log nội dung fixture; chỉ log id và đường dẫn lỗi cấu trúc
+      const paths = parsed.error.issues
+        .slice(0, 8)
+        .map((i) => `${i.path.join(".") || "(root)"}: ${i.code}`)
+        .join("; ");
+      console.error(`[sample-fixture] cấu trúc không đúng: ${id} (${paths})`);
       cache.set(id, null);
       return null;
     }

@@ -130,19 +130,35 @@
      {
       "id": "s-sample-lawyer-company-b0",
       "text": "Góp vốn điều lệ 2 tỷ đồng theo tỷ lệ 50%, 30%, 20%",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      },
      {
       "id": "s-sample-lawyer-company-b1",
       "text": "Nộp hồ sơ đăng ký doanh nghiệp trong 10 ngày kể từ ngày ký văn bản góp vốn",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      },
      {
       "id": "s-sample-lawyer-company-b2",
       "text": "Chốt phần tăng vốn điều lệ trước ngày 31/3/2026",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      }
-    ]
+    ],
+    "section_id": "tpl-lawyer-s1",
+    "start_sec": 0.0,
+    "end_sec": 96.0,
+    "tag": "pending"
    }
   ],
   "action_items": [],

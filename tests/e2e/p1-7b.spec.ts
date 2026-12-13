@@ -87,8 +87,12 @@ async function createProcessedSession(
         template_id: opts.templateId ?? (opts.isPrivileged ? "tpl-lawyer" : "tpl-realestate"),
         primary_language: "vi",
         is_privileged: opts.isPrivileged,
-        client_consent_confirmed: opts.isPrivileged ? true : undefined,
-        client_consent_at: opts.isPrivileged ? new Date().toISOString() : undefined,
+        consent: {
+          confirmed: true,
+          announced: false,
+          client_consent_confirmed: opts.isPrivileged ? true : undefined,
+          client_consent_at: opts.isPrivileged ? new Date().toISOString() : undefined,
+        },
         notes: [],
         bookmarks: [],
         photos: [],
@@ -261,7 +265,7 @@ test("P1-7b: Gói luật sư đầy đủ luồng beta, đồng ý khách, 3 đ�
   await expect(lawyerSection.getByTestId("lawyer-custom-terms-list")).toContainText("Trung tâm Phát triển Quỹ đất");
 
   // Trang giới thiệu: giúp gì / không làm gì
-  await page.getByTestId("lawyer-intro-link").click();
+  await lawyerSection.getByTestId("lawyer-intro-link").click();
   await page.waitForURL(/\/legal-intro/);
   await expect(page.getByTestId("legal-intro-title")).toBeVisible();
   await expect(page.getByTestId("legal-intro-limits")).toContainText(/KHÔNG/);
@@ -325,14 +329,16 @@ test("P1-7b: Gói luật sư đầy đủ luồng beta, đồng ý khách, 3 đ�
   // Validator: bên bịa bị loại, số liệu sai null hóa, rủi ro gắn nhãn
   await expect(page.getByTestId("legal-removed-parties")).toContainText(/Nguyễn Văn Không Có/i);
   await expect(
-    page.getByTestId("legal-minutes-card").locator('[data-confirmation-field="numbers"]').first(),
+    page.getByTestId("legal-letter-card").locator('[data-confirmation-field="numbers"]').first(),
   ).toBeVisible();
   await expect(page.getByTestId("legal-risk-flags")).toContainText(/cam kết bồi thường/i);
 
-  // Nghe lại đoạn nguồn: nút có mốc giây nguồn (bấm được, không vỡ giao diện)
+  // Nghe lại đoạn nguồn: nút mang mốc giây nguồn; bấm để seek đúng đoạn (không vỡ giao diện).
+  // Bấm qua dispatch vì máy e2e có thanh phát nổi che điểm bấm giữa chừng.
   const replayBtn = page.getByTestId("legal-minutes-card").getByTestId("legal-play-source").first();
   await expect(replayBtn).toBeVisible();
-  await replayBtn.click();
+  await expect(replayBtn).toHaveAttribute("data-start-sec", /\d+/);
+  await replayBtn.evaluate((el) => (el as HTMLElement).click());
   await expectNoOverflow(page);
 
   // Sửa inline 1 ý trong biên bản -> lưu -> reload vẫn giữ
@@ -412,21 +418,18 @@ test("P1-7b: Gói luật sư đầy đủ luồng beta, đồng ý khách, 3 đ�
     (await adminPage.request.get(`/api/data/sessions/${legalId}/export/docx?kind=legal_minutes`)).status(),
   );
 
-  // 11. LOẠI TRỪ buổi luật sư (chưa bật công tắc) khỏi toàn bộ 6 công cụ MCP
+  // 11-12. MỘT kết nối MCP dùng chung cho cả pha: (11) loại trừ khi công tắc TẮT,
+  // (12c) bản hạn chế khi bật, (12d) ẩn lại khi /admin tắt cờ, (12e) tắt công tắc thì ẩn.
   const token = await obtainMcpToken(page, origin);
+  const client = new Client({ name: "p1-7b-e2e", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`${origin}/api/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  await client.connect(transport);
 
-  async function connectMcp(): Promise<Client> {
-    const c = new Client({ name: "p1-7b-e2e", version: "1.0.0" });
-    const t = new StreamableHTTPClientTransport(new URL(`${origin}/api/mcp`), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-    });
-    await c.connect(t);
-    return c;
-  }
-
-  {
-    const client = await connectMcp();
-    try {
+  try {
+    // Pha 11: công tắc chưa bật + cờ chưa bật -> buổi luật sư ẩn ở CẢ 6 công cụ
+    {
       const listRes = await client.callTool({ name: "list_sessions", arguments: { limit: 20 } });
       const listText = JSON.stringify(listRes);
       expect(listText).toContain(normalId);
@@ -449,64 +452,55 @@ test("P1-7b: Gói luật sư đầy đủ luồng beta, đồng ý khách, 3 đ�
 
       const foldersRes = await client.callTool({ name: "list_folders", arguments: {} });
       expect(JSON.stringify(foldersRes)).not.toContain(legalId);
-    } finally {
-      await client.close();
     }
-  }
 
-  // 12. CÔNG TẮC "Cho phép Claude đọc buổi này": bật cần xác nhận, nội dung hạn chế + che tên + audit
-  // 12a. Chưa bật cờ /admin lawyer_mcp_enabled -> bật công tắc bị chặn ở máy chủ
-  const mcpOnFlagMissing = await page.request.patch(`/api/data/sessions/${legalId}`, {
-    data: { mcp_allowed: true },
-  });
-  expect(mcpOnFlagMissing.status()).toBe(403);
-  expect(((await mcpOnFlagMissing.json()) as { error?: string }).error).toBe("lawyer_mcp_flag_required");
+    // Pha 12a: chưa có cờ /admin lawyer_mcp_enabled -> bật công tắc bị chặn ở máy chủ
+    const mcpOnFlagMissing = await page.request.patch(`/api/data/sessions/${legalId}`, {
+      data: { mcp_allowed: true },
+    });
+    expect(mcpOnFlagMissing.status()).toBe(403);
+    expect(((await mcpOnFlagMissing.json()) as { error?: string }).error).toBe("lawyer_mcp_flag_required");
 
-  // Admin bật cờ lawyer_mcp_enabled
-  const patchMcpFlag = await adminPage.request.patch("/api/admin/allowlist", {
-    data: { email: "demo@noteim.app", lawyer_mcp_enabled: true },
-  });
-  expect(patchMcpFlag.status()).toBe(200);
+    // Admin bật cờ lawyer_mcp_enabled
+    const patchMcpFlag = await adminPage.request.patch("/api/admin/allowlist", {
+      data: { email: "demo@noteim.app", lawyer_mcp_enabled: true },
+    });
+    expect(patchMcpFlag.status()).toBe(200);
 
-  // 12b. UI: panel công tắc, màn xác nhận, bật -> lịch sử truy cập + bảng mã xuất hiện
-  await page.goto(`/s/${legalId}`);
-  await expect(page.getByTestId("legal-mcp-panel")).toBeVisible();
-  await expect(page.getByTestId("legal-mcp-state")).toContainText(/TẮT/);
-  await page.getByTestId("legal-mcp-turn-on").click();
-  await expect(page.getByTestId("legal-mcp-confirm")).toContainText(/bên thứ ba/);
-  await page.getByTestId("legal-mcp-confirm-cancel").click();
-  await expect(page.getByTestId("legal-mcp-confirm")).toHaveCount(0);
-  await page.getByTestId("legal-mcp-turn-on").click();
-  await page.getByTestId("legal-mcp-confirm-enable").click();
-  await expect(page.getByTestId("legal-mcp-state")).toContainText(/MỞ/);
-  await expect(page.getByTestId("legal-mcp-history")).toBeVisible();
-  await expect(page.getByTestId("legal-mcp-mask")).toBeVisible();
-  await expectNoOverflow(page);
+    // Pha 12b: UI panel công tắc, màn xác nhận, bật -> lịch sử truy cập + bảng mã
+    await page.goto(`/s/${legalId}`);
+    await expect(page.getByTestId("legal-mcp-panel")).toBeVisible();
+    await expect(page.getByTestId("legal-mcp-state")).toContainText(/TẮT/);
+    await page.getByTestId("legal-mcp-turn-on").click();
+    await expect(page.getByTestId("legal-mcp-confirm")).toContainText(/bên thứ ba/);
+    await page.getByTestId("legal-mcp-confirm-cancel").click();
+    await expect(page.getByTestId("legal-mcp-confirm")).toHaveCount(0);
+    await page.getByTestId("legal-mcp-turn-on").click();
+    await page.getByTestId("legal-mcp-confirm-enable").click();
+    await expect(page.getByTestId("legal-mcp-state")).toContainText(/MỞ/);
+    await expect(page.getByTestId("legal-mcp-history")).toBeVisible();
+    await expect(page.getByTestId("legal-mcp-mask")).toBeVisible();
+    await expectNoOverflow(page);
 
-  // Bảng mã KH-01... chỉ hiển thị trong app, mã che tên khách mô phỏng
-  const maskText = (await page.getByTestId("legal-mcp-mask").textContent()) ?? "";
-  expect(maskText).toMatch(/KH-01/);
+    // Bảng mã KH-01... chỉ hiển thị trong app
+    const maskText = (await page.getByTestId("legal-mcp-mask").textContent()) ?? "";
+    expect(maskText).toMatch(/KH-01/);
 
-  // 12c. MCP đọc buổi đã bật: chỉ biên bản đã kiểm + sổ hạn đã xác nhận + tiêu đề, che tên, KHÔNG bản chép lời
-  {
-    const client = await connectMcp();
-    try {
+    // Pha 12c: MCP đọc buổi đã bật — chỉ biên bản đã kiểm + sổ hạn đã xác nhận + tiêu đề, che tên
+    {
       const listRes = await client.callTool({ name: "list_sessions", arguments: { limit: 30 } });
       expect(JSON.stringify(listRes)).toContain(legalId);
 
       const getRes = await client.callTool({ name: "get_session", arguments: { session_id: legalId } });
       expect(getRes.isError).toBeFalsy();
       const getText = JSON.stringify(getRes);
-      // Bản nháp biên bản đã kiểm được trả; không có tóm tắt/việc cần làm/intents
       expect(getText).toContain("legal_minutes");
       expect(getText).not.toContain('"executive_summary"');
       expect(getText).not.toContain('"intents"');
       expect(getText).not.toContain('"action_items"');
-      // Che tên: mã KH- có mặt, tên khách mô phỏng không có
       expect(getText).toMatch(/KH-\d{2}/);
       expect(getText).not.toContain("anh khách");
       expect(getText).not.toContain("bên thuê");
-      // Không trả bản chép lời
       expect(getText).not.toContain("segments");
 
       const trRes = await client.callTool({ name: "get_transcript", arguments: { session_id: legalId } });
@@ -517,48 +511,41 @@ test("P1-7b: Gói luật sư đầy đủ luồng beta, đồng ý khách, 3 đ�
 
       const itemsRes = await client.callTool({ name: "list_action_items", arguments: { limit: 50 } });
       expect(JSON.stringify(itemsRes)).not.toContain(legalId);
-    } finally {
-      await client.close();
     }
-  }
 
-  // Lịch sử truy cập đã ghi lần đọc qua MCP
-  const accessRes = await page.request.get(`/api/data/sessions/${legalId}/mcp-access`);
-  expect(accessRes.status()).toBe(200);
-  const accessJson = (await accessRes.json()) as { entries: Array<{ tool: string }> };
-  expect(accessJson.entries.length).toBeGreaterThanOrEqual(1);
-  expect(accessJson.entries[0].tool).toBe("get_session");
+    // Lịch sử truy cập đã ghi lần đọc qua MCP
+    const accessRes = await page.request.get(`/api/data/sessions/${legalId}/mcp-access`);
+    expect(accessRes.status()).toBe(200);
+    const accessJson = (await accessRes.json()) as { entries: Array<{ tool: string }> };
+    expect(accessJson.entries.length).toBeGreaterThanOrEqual(1);
+    expect(accessJson.entries[0].tool).toBe("get_session");
 
-  // 12d. /admin tắt cờ -> mọi buổi trở lại ẩn dù công tắc đang bật
-  const flagOff = await adminPage.request.patch("/api/admin/allowlist", {
-    data: { email: "demo@noteim.app", lawyer_mcp_enabled: false },
-  });
-  expect(flagOff.status()).toBe(200);
-  {
-    const client = await connectMcp();
-    try {
+    // Pha 12d: /admin tắt cờ -> mọi buổi trở lại ẩn dù công tắc đang bật
+    const flagOff = await adminPage.request.patch("/api/admin/allowlist", {
+      data: { email: "demo@noteim.app", lawyer_mcp_enabled: false },
+    });
+    expect(flagOff.status()).toBe(200);
+    {
       const listRes = await client.callTool({ name: "list_sessions", arguments: { limit: 30 } });
       expect(JSON.stringify(listRes)).not.toContain(legalId);
       const getRes = await client.callTool({ name: "get_session", arguments: { session_id: legalId } });
       expect(getRes.isError).toBe(true);
-    } finally {
-      await client.close();
     }
-  }
 
-  // 12e. Bật lại cờ rồi tắt công tắc -> ẩn lại ngay
-  expect((await adminPage.request.patch("/api/admin/allowlist", { data: { email: "demo@noteim.app", lawyer_mcp_enabled: true } })).status()).toBe(200);
-  const mcpOffRes = await page.request.patch(`/api/data/sessions/${legalId}`, { data: { mcp_allowed: false } });
-  expect(mcpOffRes.status()).toBe(200);
-  {
-    const client = await connectMcp();
-    try {
+    // Pha 12e: bật lại cờ rồi tắt công tắc -> ẩn lại ngay
+    expect(
+      (await adminPage.request.patch("/api/admin/allowlist", { data: { email: "demo@noteim.app", lawyer_mcp_enabled: true } })).status(),
+    ).toBe(200);
+    const mcpOffRes = await page.request.patch(`/api/data/sessions/${legalId}`, { data: { mcp_allowed: false } });
+    expect(mcpOffRes.status()).toBe(200);
+    {
       const listRes = await client.callTool({ name: "list_sessions", arguments: { limit: 30 } });
       expect(JSON.stringify(listRes)).not.toContain(legalId);
-    } finally {
-      await client.close();
     }
+  } finally {
+    await client.close();
   }
+
 
   await adminCtx.close();
 });

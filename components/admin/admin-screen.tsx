@@ -491,7 +491,7 @@ export function AdminScreen() {
                       {item.note ? ` (${item.note})` : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant={item.doctor_beta_enabled ? "primary" : "secondary"}
                       disabled={busy}

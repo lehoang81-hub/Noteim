@@ -376,7 +376,9 @@ export function RecordScreen() {
     markMicGranted();
     const mustAskClinical =
       me.data?.doctor_beta_eligible === true && me.data?.doctor_prefs?.enabled === true;
-    const remind = !!me.data?.consent_reminder || mustAskClinical;
+    const mustAskLawyer =
+      me.data?.lawyer_beta_eligible === true && me.data?.lawyer_prefs?.enabled === true;
+    const remind = !!me.data?.consent_reminder || mustAskClinical || mustAskLawyer;
     const id = window.setTimeout(() => {
       if (remind) setGate("consent");
       else beginRef.current(false);

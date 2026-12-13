@@ -391,7 +391,7 @@ export function LegalOutputsSection({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-body font-semibold text-ink">{t("minutesTitle")}</h4>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {latestMinutes.status === "ready" ? (
                 <>
                   {isLegalMinutesData(latestMinutes.kind, latestMinutes.data) &&
@@ -635,7 +635,7 @@ export function LegalOutputsSection({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-body font-semibold text-ink">{t("letterTitle")}</h4>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {latestLetter.status === "ready" ? (
                 <>
                   <Button variant="secondary" className="h-9" data-testid="legal-share-letter" onClick={() => void handleShareLetter()}>

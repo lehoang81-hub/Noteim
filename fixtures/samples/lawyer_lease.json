@@ -130,19 +130,35 @@
      {
       "id": "s-sample-lawyer-lease-b0",
       "text": "Tranh chấp hợp đồng thuê mặt bằng, đặt cọc 150 triệu đồng",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      },
      {
       "id": "s-sample-lawyer-lease-b1",
       "text": "Thông báo phạt vi phạm bằng 5% giá trị hợp đồng 4 tỷ đồng",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      },
      {
       "id": "s-sample-lawyer-lease-b2",
       "text": "Hạn gửi yêu cầu nói theo tương đối, chưa rõ mốc bắt đầu",
-      "tag": "pending"
+      "timestamp_sec": 0,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
      }
-    ]
+    ],
+    "section_id": "tpl-lawyer-s1",
+    "start_sec": 0.0,
+    "end_sec": 96.0,
+    "tag": "pending"
    }
   ],
   "action_items": [],
