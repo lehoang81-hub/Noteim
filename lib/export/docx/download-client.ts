@@ -9,7 +9,9 @@ export type DocxExportKind =
   | "transcript"
   | "minutes"
   | "soap_note"
-  | "patient_instructions";
+  | "patient_instructions"
+  | "legal_minutes"
+  | "client_letter";
 
 function parseFilenameFromHeader(header: string | null, fallback: string): string {
   if (!header) return fallback;
