@@ -13,14 +13,20 @@ import { z, type ZodType } from "zod";
 
 import {
   ActionItemsOutputDataSchema,
+  ClientLetterOutputDataSchema,
+  DeadlineLedgerOutputDataSchema,
+  LegalMinutesOutputDataSchema,
   MeetingMinutesMetaSchema,
   MeetingMinutesOutputDataSchema,
   PatientInstructionsOutputDataSchema,
   SoapNoteOutputDataSchema,
   type ActionItemOutputEntry,
   type ActionItemsOutputData,
+  type ClientLetterOutputData,
   type ConfirmationField,
   type CreateOutputOptions,
+  type DeadlineLedgerOutputData,
+  type LegalMinutesOutputData,
   type MeetingMinutesContent,
   type MeetingMinutesOutputData,
   type MeetingMinutesTemplate,
@@ -40,6 +46,18 @@ import {
   type RawClinicalBundle,
   type ValidatedClinicalBundle,
 } from "@/lib/outputs/clinical-validator";
+import {
+  buildLegalUserPrompt,
+  LEGAL_BUNDLE_RESPONSE_SCHEMA,
+  LEGAL_BUNDLE_SYSTEM_PROMPT,
+  LEGAL_BUNDLE_VERSION,
+  type LegalTranscriptSegment,
+} from "@/lib/outputs/legal-prompt";
+import {
+  validateLegalBundle,
+  type RawLegalBundle,
+  type ValidatedLegalBundle,
+} from "@/lib/outputs/legal-validator";
 import {
   buildMeetingMinutesSystemPrompt,
   buildMeetingMinutesUserPrompt,
@@ -786,6 +804,219 @@ async function generatePatientInstructionsOnly(
   return bundle.patient_instructions;
 }
 
+/* ---------- P1 Phase 1.7b: Gói luật sư (MỘT lượt AI → ba đầu ra) ---------- */
+
+/**
+ * Kho giả cho buổi tư vấn pháp lý: chỉ trích NGUYÊN VĂN câu có trong bản chữ
+ * (luôn đạt validator) và có chỗ cố ý lệch khi marker kiểm thử để trình diễn validator.
+ */
+function buildFakeLegalBundle(segments: OutputTranscriptSegment[]): RawLegalBundle {
+  const joined = segments.map((s) => s.text).join(" ");
+  if (joined.includes("[output-fail]")) {
+    throw new Error("gemini_fake_failed");
+  }
+  const validatorTest = joined.includes("[legal-validator-test]");
+  const ungroundedParty = validatorTest || joined.includes("[legal-ungrounded-party]");
+  const badNumber = validatorTest || joined.includes("[legal-bad-number]");
+
+  const clean = (s: string) => s.replace(/\[[^\]]+\]/g, "").trim().slice(0, 400);
+  const findSeg = (needleNorm: string): OutputTranscriptSegment | undefined =>
+    segments.find((seg) => normalizeForMatch(seg.text).includes(needleNorm));
+
+  const first = segments[0];
+  const summarySeg =
+    findSeg("dat coc") ?? findSeg("tranh chap") ?? first ?? undefined;
+  const questionSeg =
+    findSeg("can chuan bi") ?? findSeg("?") ?? segments[1] ?? first ?? undefined;
+  const adviceSeg =
+    findSeg("chuan bi") ?? findSeg("hop dong") ?? segments[segments.length - 1] ?? first ?? undefined;
+
+  const parties: Array<Record<string, unknown>> = [];
+  if (findSeg("ben thue")) {
+    parties.push({
+      name: "bên thuê",
+      role: "Bên thuê mặt bằng",
+      source_segment_ids: [findSeg("ben thue")!.id],
+    });
+  }
+  if (findSeg("anh khach")) {
+    parties.push({
+      name: "anh khách",
+      role: "Khách hàng",
+      source_segment_ids: [findSeg("anh khach")!.id],
+    });
+  }
+  if (ungroundedParty) {
+    parties.push({
+      name: "Nguyễn Văn Không Có",
+      role: "Bên không có trong bản chữ",
+      source_segment_ids: [(first ?? segments[0]).id],
+    });
+  }
+
+  const adviceText = adviceSeg ? clean(adviceSeg.text) : "";
+  const minutes = {
+    case_info: first ? [{ text: clean(first.text), source_segment_ids: [first.id] }] : [],
+    parties,
+    matter_summary: summarySeg
+      ? [{ text: clean(summarySeg.text), source_segment_ids: [summarySeg.id] }]
+      : [],
+    client_questions: questionSeg
+      ? [{ text: clean(questionSeg.text), source_segment_ids: [questionSeg.id] }]
+      : [],
+    advice_given: adviceSeg ? [{ text: adviceText, source_segment_ids: [adviceSeg.id] }] : [],
+    documents_mentioned: findSeg("hop dong")
+      ? [{ text: clean(findSeg("hop dong")!.text), source_segment_ids: [findSeg("hop dong")!.id] }]
+      : [],
+    tasks: adviceSeg
+      ? [
+          {
+            task: adviceText.slice(0, 400),
+            owner: findSeg("anh khach") ? "anh khách" : null,
+            source_segment_ids: [adviceSeg.id],
+          },
+        ]
+      : [],
+  };
+
+  const letterParagraphs: Array<Record<string, unknown>> = [];
+  if (summarySeg) {
+    letterParagraphs.push({
+      text: badNumber
+        ? `Buổi làm việc đã trao đổi về vụ việc với tiền đặt cọc 999 triệu đồng.`
+        : `Buổi làm việc đã trao đổi về vụ việc: ${clean(summarySeg.text).slice(0, 500)}`,
+      source_segment_ids: [summarySeg.id],
+    });
+  }
+  if (adviceSeg) {
+    letterParagraphs.push({
+      text: `Anh/chị lưu ý những nội dung đã trao đổi trong buổi làm việc hôm nay. ${adviceText.slice(0, 400)}`,
+      source_segment_ids: [adviceSeg.id],
+    });
+  }
+
+  const letter = {
+    greeting: "Kính gửi anh/chị,",
+    paragraphs: letterParagraphs,
+    preparations: adviceSeg ? [{ text: adviceText, source_segment_ids: [adviceSeg.id] }] : [],
+  };
+
+  const deadlineEntrySeg =
+    findSeg("15 ngay") ?? findSeg("han") ?? undefined;
+  const deadline_entries = deadlineEntrySeg
+    ? [
+        {
+          obligation: clean(deadlineEntrySeg.text).slice(0, 400),
+          owner: "anh khách",
+          deadline_text: "trong 15 ngày kể từ ngày nhận thông báo",
+          start_anchor_text: "ngày nhận thông báo",
+          source_segment_ids: [deadlineEntrySeg.id],
+        },
+      ]
+    : [];
+
+  return {
+    legal_minutes: minutes,
+    client_letter: letter,
+    deadline_ledger: { entries: deadline_entries },
+  };
+}
+
+/**
+ * P1 Phase 1.7b — Sinh ĐỒNG THỜI cả `legal_minutes`, `client_letter` và `deadline_ledger`
+ * trong MỘT lần gọi AI duy nhất, sau đó chạy validator xác định (`validateLegalBundle`).
+ */
+export async function generateLegalBundle(
+  segments: OutputTranscriptSegment[],
+  options?: OutputGenerateOptions,
+): Promise<ValidatedLegalBundle> {
+  const refDate = options?.referenceDateVN ?? new Date();
+
+  if (geminiFakeActive()) {
+    const rawFake = buildFakeLegalBundle(segments);
+    const validated = validateLegalBundle(rawFake, segments, {
+      referenceDateVN: refDate,
+    });
+    return {
+      legal_minutes: LegalMinutesOutputDataSchema.parse(validated.legal_minutes),
+      client_letter: ClientLetterOutputDataSchema.parse(validated.client_letter),
+      deadline_ledger: DeadlineLedgerOutputDataSchema.parse(validated.deadline_ledger),
+    };
+  }
+
+  const legalSegments: LegalTranscriptSegment[] = segments.map((s) => ({
+    id: s.id,
+    speaker_id: s.speaker_id,
+    text: s.text,
+  }));
+  const userPrompt = buildLegalUserPrompt(legalSegments);
+  let lastErrorCode = "ai_failed";
+
+  // Thử tối đa 2 lần (1 lần chính + 1 lần thử lại nếu lỗi mạng hoặc JSON hỏng)
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const rawText = await geminiJsonCall({
+        system: LEGAL_BUNDLE_SYSTEM_PROMPT,
+        user: userPrompt,
+        responseSchema: LEGAL_BUNDLE_RESPONSE_SCHEMA,
+        maxOutputTokens: 4096,
+        logTag: "output:legal_bundle",
+      });
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        lastErrorCode = "gemini_invalid_json";
+        continue;
+      }
+
+      if (!parsedJson || typeof parsedJson !== "object") {
+        lastErrorCode = "gemini_schema_invalid";
+        continue;
+      }
+
+      const validated = validateLegalBundle(parsedJson, segments, {
+        referenceDateVN: refDate,
+      });
+      return {
+        legal_minutes: LegalMinutesOutputDataSchema.parse(validated.legal_minutes),
+        client_letter: ClientLetterOutputDataSchema.parse(validated.client_letter),
+        deadline_ledger: DeadlineLedgerOutputDataSchema.parse(validated.deadline_ledger),
+      };
+    } catch (err) {
+      void err;
+      lastErrorCode = "gemini_call_failed";
+    }
+  }
+
+  throw new Error(lastErrorCode);
+}
+
+async function generateLegalMinutesOnly(
+  segments: OutputTranscriptSegment[],
+  options?: OutputGenerateOptions,
+): Promise<LegalMinutesOutputData> {
+  const bundle = await generateLegalBundle(segments, options);
+  return bundle.legal_minutes;
+}
+
+async function generateClientLetterOnly(
+  segments: OutputTranscriptSegment[],
+  options?: OutputGenerateOptions,
+): Promise<ClientLetterOutputData> {
+  const bundle = await generateLegalBundle(segments, options);
+  return bundle.client_letter;
+}
+
+async function generateDeadlineLedgerOnly(
+  segments: OutputTranscriptSegment[],
+  options?: OutputGenerateOptions,
+): Promise<DeadlineLedgerOutputData> {
+  const bundle = await generateLegalBundle(segments, options);
+  return bundle.deadline_ledger;
+}
+
 export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
   action_items: {
     kind: "action_items",
@@ -818,6 +1049,30 @@ export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
     systemPrompt: CLINICAL_BUNDLE_SYSTEM_PROMPT,
     responseSchema: CLINICAL_BUNDLE_RESPONSE_SCHEMA,
     generate: generatePatientInstructionsOnly,
+  },
+  legal_minutes: {
+    kind: "legal_minutes",
+    version: LEGAL_BUNDLE_VERSION,
+    schema: LegalMinutesOutputDataSchema,
+    systemPrompt: LEGAL_BUNDLE_SYSTEM_PROMPT,
+    responseSchema: LEGAL_BUNDLE_RESPONSE_SCHEMA,
+    generate: generateLegalMinutesOnly,
+  },
+  client_letter: {
+    kind: "client_letter",
+    version: LEGAL_BUNDLE_VERSION,
+    schema: ClientLetterOutputDataSchema,
+    systemPrompt: LEGAL_BUNDLE_SYSTEM_PROMPT,
+    responseSchema: LEGAL_BUNDLE_RESPONSE_SCHEMA,
+    generate: generateClientLetterOnly,
+  },
+  deadline_ledger: {
+    kind: "deadline_ledger",
+    version: LEGAL_BUNDLE_VERSION,
+    schema: DeadlineLedgerOutputDataSchema,
+    systemPrompt: LEGAL_BUNDLE_SYSTEM_PROMPT,
+    responseSchema: LEGAL_BUNDLE_RESPONSE_SCHEMA,
+    generate: generateDeadlineLedgerOnly,
   },
 };
 

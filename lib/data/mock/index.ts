@@ -687,6 +687,35 @@ export const mockSource: DataSource = {
           updated_at: now,
         };
       }),
+    updateLegalOutput: (sessionId, outputId, patch) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+        const now = new Date().toISOString();
+        const kindMap = {
+          update_legal_minutes: "legal_minutes",
+          update_client_letter: "client_letter",
+          update_deadline_ledger: "deadline_ledger",
+        } as const;
+        const kind =
+          patch.action in kindMap ? kindMap[patch.action as keyof typeof kindMap] : "deadline_ledger";
+        return {
+          id: outputId,
+          session_id: sessionId,
+          kind,
+          data:
+            patch.action === "confirm_deadline_entry" || patch.action === "mark_minutes_reviewed"
+              ? null
+              : patch.data,
+          version: 1,
+          input_hash: "mock",
+          status: "ready",
+          error_code: null,
+          created_at: now,
+          updated_at: now,
+        };
+      }),
     listIntents: (sessionId) =>
       read(async () => {
         await sessionsReady();

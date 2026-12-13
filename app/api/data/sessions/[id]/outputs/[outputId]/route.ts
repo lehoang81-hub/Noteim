@@ -1,5 +1,5 @@
 /**
- * P1 Phase 1.2 + Phase 1.11 — DELETE & PATCH /api/data/sessions/[id]/outputs/[outputId].
+ * P1 Phase 1.2 + Phase 1.11 + Phase 1.7b — DELETE & PATCH /api/data/sessions/[id]/outputs/[outputId].
  * Chỉ chủ buổi thao tác được (401/403/404).
  */
 import { z } from "zod";
@@ -9,8 +9,14 @@ import {
   confirmOutputItemDueDate,
   deleteSessionOutput,
   updateClinicalOutput,
+  updateLegalOutput,
+  type ClinicalOutputPatchAction,
+  type LegalOutputPatchAction,
 } from "@/lib/data/server/outputs";
 import {
+  ClientLetterOutputDataSchema,
+  DeadlineLedgerOutputDataSchema,
+  LegalMinutesOutputDataSchema,
   PatientInstructionsOutputDataSchema,
   SoapNoteOutputDataSchema,
 } from "@/lib/outputs/types";
@@ -48,6 +54,48 @@ const PatchOutputBodySchema = z.union([
         .optional(),
     })
     .strict(),
+  // P1.7b: các tác vụ Gói luật sư
+  z
+    .object({
+      action: z.literal("update_legal_minutes"),
+      data: LegalMinutesOutputDataSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("update_client_letter"),
+      data: ClientLetterOutputDataSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("update_deadline_ledger"),
+      data: DeadlineLedgerOutputDataSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("confirm_deadline_entry"),
+      entry_index: z.number().int().min(0).max(50),
+      date_iso: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("mark_minutes_reviewed"),
+    })
+    .strict(),
+]);
+
+const LEGAL_ACTIONS = new Set([
+  "update_legal_minutes",
+  "update_client_letter",
+  "update_deadline_ledger",
+  "confirm_deadline_entry",
+  "mark_minutes_reviewed",
 ]);
 
 export const PATCH = routeHandler(async (request: Request, { params }: Params) => {
@@ -59,9 +107,13 @@ export const PATCH = routeHandler(async (request: Request, { params }: Params) =
     throw new ApiError(400, "invalid_body", "Yêu cầu cập nhật đầu ra không hợp lệ.");
   }
   const body = parsed.data;
+  if ("action" in body && LEGAL_ACTIONS.has(body.action)) {
+    const output = await updateLegalOutput(ctx, id, outputId, body as LegalOutputPatchAction);
+    return Response.json({ output });
+  }
   const output =
     "action" in body
-      ? await updateClinicalOutput(ctx, id, outputId, body)
+      ? await updateClinicalOutput(ctx, id, outputId, body as ClinicalOutputPatchAction)
       : await confirmOutputItemDueDate(ctx, id, outputId, body.item_index);
   return Response.json({ output });
 });

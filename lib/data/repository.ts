@@ -159,6 +159,17 @@ export interface SessionRepository {
       | { action: "update_patient_instructions"; data: import("@/lib/outputs/types").PatientInstructionsOutputData }
       | { action: "confirm_follow_up_date"; date_iso?: string },
   ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
+  /** P1.7b: sửa bản nháp luật sư, xác nhận hạn, bấm đã kiểm tra (Gói luật sư). */
+  updateLegalOutput(
+    sessionId: string,
+    outputId: string,
+    patch:
+      | { action: "update_legal_minutes"; data: import("@/lib/outputs/types").LegalMinutesOutputData }
+      | { action: "update_client_letter"; data: import("@/lib/outputs/types").ClientLetterOutputData }
+      | { action: "update_deadline_ledger"; data: import("@/lib/outputs/types").DeadlineLedgerOutputData }
+      | { action: "confirm_deadline_entry"; entry_index: number; date_iso?: string }
+      | { action: "mark_minutes_reviewed" },
+  ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
   /** P1-03: Intent Router (expense, poi, incident). */
   listIntents(sessionId: string): Promise<import("@/lib/intents/types").SessionIntentsListResult>;
   detectIntents(

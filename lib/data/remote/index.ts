@@ -314,6 +314,15 @@ export const remoteSource: DataSource = {
       notifyDataChanged();
       return r.output;
     },
+    updateLegalOutput: async (sessionId, outputId, patch) => {
+      const r = await apiSend<{ output: import("@/lib/outputs/types").SessionOutputRecord }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs/${encodeURIComponent(outputId)}`,
+        "PATCH",
+        patch,
+      );
+      notifyDataChanged();
+      return r.output;
+    },
     listIntents: async (sessionId) =>
       apiGet<import("@/lib/intents/types").SessionIntentsListResult>(
         `/api/data/sessions/${encodeURIComponent(sessionId)}/intents`,
