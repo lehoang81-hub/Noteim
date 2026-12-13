@@ -77,11 +77,18 @@ export function MicPermissionSheet({
  * nhận: nhập ai đồng ý, TẮT tự đóng (tự đóng là đồng ý mà không có biên nhận
  * — sai luật), nút xác nhận khóa cho đến khi có tên. Luồng biên nhận giữ bản
  * GC khi gộp với GY1 (PR #76): ô "ai đồng ý" chỉ hiện với mẫu nhạy cảm. */
+export type ClinicalStartChoice = {
+  isHealthData: boolean;
+  patientConsentAt?: string;
+};
+
 export function ConsentSheet({
   open,
   defaultLanguage,
   defaultAutoDetect,
   defaultTemplateId,
+  doctorBetaEligible = false,
+  defaultClinicalMode = false,
   onConfirm,
   onCancel,
 }: {
@@ -92,10 +99,20 @@ export function ConsentSheet({
   defaultAutoDetect: boolean;
   /** Mẫu sẽ dùng khi không chọn thư mục (GC-05): quyết định có cần biên nhận không */
   defaultTemplateId: string | null;
+  /** P1.7a: chỉ tài khoản được bật beta Gói bác sĩ mới thấy công tắc chế độ khám bệnh */
+  doctorBetaEligible?: boolean;
+  /** P1.7a: mặc định bật chế độ khám bệnh theo Cài đặt > Gói bác sĩ */
+  defaultClinicalMode?: boolean;
   /** announced: có phát câu thông báo ghi âm hay không; folderId: thư mục
    * chọn cho buổi mới (null là không thuộc thư mục nào); receipts: biên nhận
-   * khi mẫu nhạy cảm (không có khi mẫu thường) */
-  onConfirm: (announced: boolean, speech: SpeechChoice, folderId: string | null, receipts?: ConsentReceipt[]) => void;
+   * khi mẫu nhạy cảm (không có khi mẫu thường); clinical: chế độ khám bệnh */
+  onConfirm: (
+    announced: boolean,
+    speech: SpeechChoice,
+    folderId: string | null,
+    receipts?: ConsentReceipt[],
+    clinical?: ClinicalStartChoice,
+  ) => void;
   onCancel: () => void;
 }) {
   const t = useTranslations("record");
@@ -107,70 +124,147 @@ export function ConsentSheet({
   const [autoDetect, setAutoDetect] = useState(defaultAutoDetect);
   const [folderId, setFolderId] = useState<string | null>(null);
   const [who, setWho] = useState("");
-  const latest = useRef({ announce, language, autoDetect, folderId, who });
+  const [clinicalMode, setClinicalMode] = useState<boolean>(doctorBetaEligible && defaultClinicalMode);
+  const [clinicalConsentChecked, setClinicalConsentChecked] = useState(false);
+
+  // Đồng bộ công tắc mặc định khi hồ sơ vừa nạp xong và bảng mới mở
+  const [prevDefaultClinical, setPrevDefaultClinical] = useState(doctorBetaEligible && defaultClinicalMode);
+  const nextDefaultClinical = doctorBetaEligible && defaultClinicalMode;
+  if (nextDefaultClinical !== prevDefaultClinical) {
+    setPrevDefaultClinical(nextDefaultClinical);
+    setClinicalMode(nextDefaultClinical);
+  }
+
+  const latest = useRef({ announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked });
   useEffect(() => {
-    latest.current = { announce, language, autoDetect, folderId, who };
-  }, [announce, language, autoDetect, folderId, who]);
+    latest.current = { announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked };
+  }, [announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked]);
 
   // Mẫu sẽ dùng theo thư mục chọn (kế thừa, đặc tả §4.7); mẫu nhạy cảm cần
-  // biên nhận trước khi ghi (đặc tả §4.6)
+  // biên nhận trước khi ghi (đặc tả §4.6). Khi đang bật chế độ khám bệnh (P1.7a),
+  // dùng ô xác nhận bệnh nhân đồng ý (không yêu cầu nhập tên bệnh nhân để tránh lộ PII).
   const folder = folderId ? (folders.data ?? []).find((f) => f.id === folderId) : null;
   const resolvedTemplateId = folder?.template_id ?? defaultTemplateId ?? (templates.data?.[0]?.id ?? null);
   const resolvedProfession = templates.data?.find((tp) => tp.id === resolvedTemplateId)?.profession;
-  const needsReceipt = professionRequiresConsent(resolvedProfession);
-  const receiptReady = !needsReceipt || who.trim().length > 0;
+  const needsReceipt = !clinicalMode && professionRequiresConsent(resolvedProfession);
+  const blocksAutoClose = needsReceipt || clinicalMode;
+  const receiptReady = clinicalMode
+    ? clinicalConsentChecked
+    : !needsReceipt || who.trim().length > 0;
 
   // Tự đóng sau 3 giây: đóng là coi như đồng ý (docs/03-screens.md mục 2).
   // Bấm chip ngôn ngữ hay công tắc thì hẹn giờ chạy lại — người dùng đang
-  // tương tác thì không tự đóng giữa chừng. Mẫu nhạy cảm thì KHÔNG tự đóng.
+  // tương tác thì không tự đóng giữa chừng. Mẫu nhạy cảm / chế độ khám bệnh KHÔNG tự đóng.
   const [interactedAt, setInteractedAt] = useState(0);
   useEffect(() => {
-    if (!open || needsReceipt) return;
+    if (!open || blocksAutoClose) return;
     const id = window.setTimeout(
       () =>
         onConfirm(
           latest.current.announce,
           { primary_language: latest.current.language, auto_detect: latest.current.autoDetect },
           latest.current.folderId,
+          undefined,
+          { isHealthData: false },
         ),
       3000,
     );
     return () => window.clearTimeout(id);
     // confirm đọc qua ref nên không cần vào deps
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, interactedAt, needsReceipt]);
+  }, [open, interactedAt, blocksAutoClose]);
 
-  /** Biên nhận khi mẫu nhạy cảm: ai đồng ý, lúc nào, bằng cách nào (đặc tả §4.6). */
-  function receipt(): ConsentReceipt[] | undefined {
-    if (!needsReceipt) return undefined;
-    return [
-      {
-        id: `cr-${Date.now().toString(36)}`,
-        who: latest.current.who.split(",").map((s) => s.trim()).filter(Boolean),
-        at: new Date().toISOString(),
-        method: "button",
-        announcement_text: latest.current.announce ? t("announceSentence") : undefined,
-      },
-    ];
+  /** Biên nhận khi mẫu nhạy cảm hoặc chế độ khám bệnh. */
+  function buildConfirmPayload(): { receipts?: ConsentReceipt[]; clinical: ClinicalStartChoice } {
+    const nowIso = new Date().toISOString();
+    if (latest.current.clinicalMode) {
+      return {
+        receipts: [
+          {
+            id: `cr-${Date.now().toString(36)}`,
+            who: [t("clinicalConsentPatientLabel")],
+            at: nowIso,
+            method: "button",
+            announcement_text: t("clinicalConsentScript"),
+          },
+        ],
+        clinical: {
+          isHealthData: true,
+          patientConsentAt: nowIso,
+        },
+      };
+    }
+    if (!needsReceipt) {
+      return { receipts: undefined, clinical: { isHealthData: false } };
+    }
+    return {
+      receipts: [
+        {
+          id: `cr-${Date.now().toString(36)}`,
+          who: latest.current.who.split(",").map((s) => s.trim()).filter(Boolean),
+          at: nowIso,
+          method: "button",
+          announcement_text: latest.current.announce ? t("announceSentence") : undefined,
+        },
+      ],
+      clinical: { isHealthData: false },
+    };
   }
 
   return (
     <Sheet
       open={open}
-      onOpenChange={(next) =>
-        !next &&
-        receiptReady &&
-        onConfirm(
-          latest.current.announce,
-          { primary_language: latest.current.language, auto_detect: latest.current.autoDetect },
-          latest.current.folderId,
-          receipt(),
-        )
-      }
+      onOpenChange={(next) => {
+        if (!next && receiptReady) {
+          const payload = buildConfirmPayload();
+          onConfirm(
+            latest.current.announce,
+            { primary_language: latest.current.language, auto_detect: latest.current.autoDetect },
+            latest.current.folderId,
+            payload.receipts,
+            payload.clinical,
+          );
+        }
+      }}
       title={t("consentTitle")}
       size="half"
     >
       <div className="flex flex-col gap-3 py-1">
+        {doctorBetaEligible ? (
+          <div className="rounded-block border border-line bg-surface-2 p-3" data-testid="clinical-mode-box">
+            <Switch
+              checked={clinicalMode}
+              onCheckedChange={(v) => {
+                setClinicalMode(v);
+                setClinicalConsentChecked(false);
+                setInteractedAt((n) => n + 1);
+              }}
+              label={t("clinicalModeToggle")}
+            />
+            {clinicalMode ? (
+              <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+                <p className="text-caption font-medium text-ink">{t("clinicalConsentScriptLabel")}</p>
+                <p
+                  data-testid="clinical-consent-script"
+                  className="rounded-control border border-line bg-surface p-2.5 text-small italic text-ink-2"
+                >
+                  {t("clinicalConsentScript")}
+                </p>
+                <label className="flex min-h-11 cursor-pointer items-start gap-2.5 pt-1 text-small font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    data-testid="clinical-consent-checkbox"
+                    checked={clinicalConsentChecked}
+                    onChange={(e) => setClinicalConsentChecked(e.target.checked)}
+                    className="mt-0.5 size-5 shrink-0 accent-[var(--sen)]"
+                  />
+                  <span>{t("clinicalConsentConfirmLabel")}</span>
+                </label>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         {/* Dòng Ngôn ngữ (M6-02): chip ngôn ngữ chính + công tắc tiếng khác */}
         <fieldset>
           <legend className="mb-1.5 text-small font-medium text-ink">{t("languageLabel")}</legend>
@@ -260,14 +354,17 @@ export function ConsentSheet({
         <Button
           variant="primary"
           disabled={!receiptReady}
-          onClick={() =>
+          data-testid="consent-confirm-btn"
+          onClick={() => {
+            const payload = buildConfirmPayload();
             onConfirm(
               latest.current.announce,
               { primary_language: latest.current.language, auto_detect: latest.current.autoDetect },
               latest.current.folderId,
-              receipt(),
-            )
-          }
+              payload.receipts,
+              payload.clinical,
+            );
+          }}
         >
           {t("consentConfirm")}
         </Button>

@@ -1687,6 +1687,63 @@ console.log("== 5r. P1.12 MCP: mcp_clients, mcp_auth_codes, mcp_tokens (CRUD + c
   );
 }
 
+/* ---------- 5s. P1.7a: Gói bác sĩ (doctor_beta_enabled, doctor_prefs, is_health_data) ---------- */
+console.log("== 5s. P1.7a: Gói bác sĩ (beta_allowlist.doctor_beta_enabled, users.doctor_prefs, sessions.is_health_data) ==");
+{
+  await db.query(
+    `insert into "noteim"."beta_allowlist" (email, note, added_by, doctor_beta_enabled)
+     values ($1, 'Bác sĩ thử nghiệm', 'admin@test.local', true)
+     on conflict (email) do update set doctor_beta_enabled = excluded.doctor_beta_enabled`,
+    ["doctor-beta@test.local"],
+  );
+  const docBetaRow = (
+    await db.query('select doctor_beta_enabled from "noteim"."beta_allowlist" where email = $1', ["doctor-beta@test.local"])
+  ).rows[0];
+  await db.query('delete from "noteim"."beta_allowlist" where email = $1', ["doctor-beta@test.local"]);
+
+  const prefsJson = JSON.stringify({
+    enabled: true,
+    default_retention_days: 7,
+    custom_terms: ["Augmentin", "Paracetamol"],
+    doctor_display_name: "BS. Minh",
+  });
+  await db.query('update "noteim"."users" set doctor_prefs = $1::jsonb where id = $2', [prefsJson, USER_A]);
+  const userPrefsRow = (
+    await db.query('select doctor_prefs from "noteim"."users" where id = $1', [USER_A])
+  ).rows[0];
+  await db.query('update "noteim"."users" set doctor_prefs = null where id = $1', [USER_A]);
+
+  await db.query(
+    `insert into "noteim"."sessions" (
+       id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at, is_health_data
+     ) values
+       ('p17a-clinical', $1, $1, 'Buổi khám lúc 09:30', 'doctor_visit', 'ready', 120, now(), true),
+       ('p17a-normal', $1, $1, 'Họp nhóm sáng', 'meeting', 'ready', 120, now(), false)`,
+    [USER_A],
+  );
+  const mcpVisible = (
+    await db.query(
+      `select id from "noteim"."sessions"
+       where user_id = $1 and deleted_at is null and is_sample = false and is_health_data = false
+         and id in ('p17a-clinical', 'p17a-normal')`,
+      [USER_A],
+    )
+  ).rows.map((r) => r.id);
+  await db.query('delete from "noteim"."sessions" where id in ($1, $2)', ["p17a-clinical", "p17a-normal"]);
+
+  check(
+    docBetaRow?.doctor_beta_enabled === true &&
+      userPrefsRow?.doctor_prefs?.enabled === true &&
+      userPrefsRow?.doctor_prefs?.default_retention_days === 7 &&
+      Array.isArray(userPrefsRow?.doctor_prefs?.custom_terms) &&
+      userPrefsRow?.doctor_prefs?.custom_terms.length === 2 &&
+      mcpVisible.length === 1 &&
+      mcpVisible[0] === "p17a-normal",
+    "Role noteim_app CRUD đủ doctor_beta_enabled, users.doctor_prefs và lọc sessions.is_health_data = false (loại buổi khám khỏi MCP)",
+    `Lỗi kiểm P1.7a: ${JSON.stringify({ docBetaRow, userPrefsRow, mcpVisible })}`,
+  );
+}
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);

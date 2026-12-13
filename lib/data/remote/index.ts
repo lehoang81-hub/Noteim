@@ -71,8 +71,10 @@ export const remoteSource: DataSource = {
       if (patch.default_report_language !== undefined) snake.default_report_language = patch.default_report_language;
       if (patch.auto_translate_on_send !== undefined) snake.auto_translate_on_send = patch.auto_translate_on_send;
       if (patch.listening_prefs !== undefined) snake.listening_prefs = patch.listening_prefs ?? null;
+      if (patch.doctor_prefs !== undefined) snake.doctor_prefs = patch.doctor_prefs ?? null;
       if (patch.onboarded_at !== undefined) snake.onboarded_at = patch.onboarded_at;
       await apiSend("/api/data/me", "PATCH", snake);
+      notifyDataChanged();
     },
     quota: async () => {
       const r = await apiGet<MeResponse>("/api/data/me");
@@ -255,6 +257,7 @@ export const remoteSource: DataSource = {
         template_id: patch.template_id,
         participant_contact_ids: patch.participant_contact_ids,
         audio_expires_at: patch.audio_expires_at,
+        is_health_data: patch.is_health_data,
         geo_lat: patch.geo_lat,
         geo_lng: patch.geo_lng,
         geo_accuracy_m: patch.geo_accuracy_m,
@@ -295,6 +298,15 @@ export const remoteSource: DataSource = {
         `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs/${encodeURIComponent(outputId)}`,
         "PATCH",
         { item_index: itemIndex, confirm_due_date: true },
+      );
+      notifyDataChanged();
+      return r.output;
+    },
+    updateClinicalOutput: async (sessionId, outputId, patch) => {
+      const r = await apiSend<{ output: import("@/lib/outputs/types").SessionOutputRecord }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/outputs/${encodeURIComponent(outputId)}`,
+        "PATCH",
+        patch,
       );
       notifyDataChanged();
       return r.output;

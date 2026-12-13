@@ -7,6 +7,7 @@ import {
   isBetaInviteOnly,
   listBetaAllowlist,
   removeBetaAllowlistEmail,
+  setBetaDoctorEnabled,
 } from "@/lib/data/server/beta";
 
 export const runtime = "nodejs";
@@ -16,6 +17,14 @@ const addSchema = z
   .object({
     email: z.string().trim().email().max(200),
     note: z.string().trim().max(300).nullable().optional(),
+    doctor_beta_enabled: z.boolean().optional(),
+  })
+  .strict();
+
+const patchSchema = z
+  .object({
+    email: z.string().trim().email().max(200),
+    doctor_beta_enabled: z.boolean(),
   })
   .strict();
 
@@ -44,7 +53,27 @@ export const POST = routeHandler(async (request: Request) => {
   } catch {
     return Response.json({ error: "bad_request", message: "Email không hợp lệ." }, { status: 400 });
   }
-  const item = await addBetaAllowlistEmail(body.email, body.note ?? null, ctx.email);
+  const item = await addBetaAllowlistEmail(
+    body.email,
+    body.note ?? null,
+    ctx.email,
+    body.doctor_beta_enabled ?? false,
+  );
+  return Response.json({ item });
+});
+
+export const PATCH = routeHandler(async (request: Request) => {
+  await requireAdmin();
+  let body: z.infer<typeof patchSchema>;
+  try {
+    body = patchSchema.parse(await request.json());
+  } catch {
+    return Response.json({ error: "bad_request", message: "Yêu cầu không hợp lệ." }, { status: 400 });
+  }
+  const item = await setBetaDoctorEnabled(body.email, body.doctor_beta_enabled);
+  if (!item) {
+    return Response.json({ error: "not_found", message: "Không tìm thấy email trong danh sách beta." }, { status: 404 });
+  }
   return Response.json({ item });
 });
 

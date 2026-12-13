@@ -9,6 +9,8 @@ import { routeHandler, requireContext } from "@/lib/data/server/context";
 import { deleteAccount, getMe, getQuota, getTermsStatus, updateMe, UPDATABLE_USER_FIELDS } from "@/lib/data/server/account";
 import { isAdminEmail } from "@/lib/data/server/beta";
 
+import { DoctorPrefsSchema } from "@/lib/doctor/types";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -29,6 +31,7 @@ const patchSchema = z
     default_report_language: z.enum(["vi", "en", "ko"]).optional(),
     auto_translate_on_send: z.boolean().optional(),
     listening_prefs: z.record(z.string(), z.unknown()).nullable().optional(),
+    doctor_prefs: DoctorPrefsSchema.partial().nullable().optional(),
     onboarded_at: z.string().optional(),
   })
   .strict();
@@ -50,13 +53,20 @@ const FIELD_MAP: Record<string, string> = {
   default_report_language: "defaultReportLanguage",
   auto_translate_on_send: "autoTranslateOnSend",
   listening_prefs: "listeningPrefs",
+  doctor_prefs: "doctorPrefs",
   onboarded_at: "onboardedAt",
 };
 
 export const GET = routeHandler(async () => {
   const ctx = await requireContext({ skipTermsCheck: true });
   const [user, quota, terms] = await Promise.all([getMe(ctx), getQuota(ctx), getTermsStatus(ctx)]);
-  return Response.json({ user, quota, terms, is_admin: isAdminEmail(ctx.email) });
+  return Response.json({
+    user,
+    quota,
+    terms,
+    is_admin: isAdminEmail(ctx.email),
+    doctor_beta_eligible: user.doctor_beta_eligible === true,
+  });
 });
 
 export const PATCH = routeHandler(async (request: Request) => {

@@ -17,24 +17,34 @@ import { and, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import { sessionOutputs, shareRateLimits, transcriptSegments, users, type SessionOutputRow } from "@/lib/db/schema";
+import { DOCTOR_DRAFT_DISCLAIMER_VI, normalizeDoctorPrefs } from "@/lib/doctor/types";
 import {
   ActionItemsOutputDataSchema,
   MeetingMinutesMetaSchema,
   MeetingMinutesOutputDataSchema,
+  PatientInstructionsOutputDataSchema,
+  SoapNoteOutputDataSchema,
   type CreateOutputOptions,
   type CreateSessionOutputResult,
   type OutputKind,
+  type PatientInstructionsOutputData,
   type SessionOutputData,
   type SessionOutputRecord,
   type SessionOutputsListResult,
+  type SoapNoteOutputData,
 } from "@/lib/outputs/types";
 
 import { recordAuditLog } from "./audit";
+import { isDoctorBetaEligible } from "./beta";
 import { ApiError, type ServerContext } from "./context";
 import { planLimitsFor } from "./monthly-quota";
 import { hitRateLimit } from "./rate-limit";
-import { getOutputSpec, type OutputTranscriptSegment } from "./outputs-ai";
+import { generateClinicalBundle, getOutputSpec, type OutputTranscriptSegment } from "./outputs-ai";
 import { getOwnedSessionRow } from "./sessions";
+
+export function isClinicalOutputKind(kind: OutputKind): boolean {
+  return kind === "soap_note" || kind === "patient_instructions";
+}
 
 export function computeOutputInputHash(
   segments: OutputTranscriptSegment[],
@@ -113,6 +123,14 @@ function parseOutputData(kind: OutputKind, raw: unknown): SessionOutputData | nu
     const parsed = MeetingMinutesOutputDataSchema.safeParse(raw);
     return parsed.success ? parsed.data : null;
   }
+  if (kind === "soap_note") {
+    const parsed = SoapNoteOutputDataSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+  if (kind === "patient_instructions") {
+    const parsed = PatientInstructionsOutputDataSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
   const parsed = ActionItemsOutputDataSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }
@@ -169,6 +187,18 @@ export async function createSessionOutput(
   const sessionRow = await getOwnedSessionRow(ctx, sessionId);
   const db = getDb();
   const spec = getOutputSpec(kind);
+  const clinical = isClinicalOutputKind(kind);
+
+  if (clinical) {
+    const eligible = await isDoctorBetaEligible(ctx.email);
+    if (!eligible) {
+      throw new ApiError(
+        403,
+        "doctor_beta_required",
+        "Tính năng Gói bác sĩ chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+      );
+    }
+  }
 
   // Chỉ lấy bản chữ (KHÔNG lấy vị trí, tiêu đề hay thông tin cá nhân khác)
   const segRows = await db
@@ -193,6 +223,12 @@ export async function createSessionOutput(
   }
 
   const inputHash = computeOutputInputHash(segments, kind, spec.version, options);
+  const siblingKind: OutputKind | null = clinical
+    ? kind === "soap_note"
+      ? "patient_instructions"
+      : "soap_note"
+    : null;
+  const siblingHash = siblingKind ? computeOutputInputHash(segments, siblingKind, spec.version, options) : null;
   const limit = await getUserOutputLimit(ctx.userId);
 
   const existingRows = await db
@@ -233,8 +269,19 @@ export async function createSessionOutput(
         };
       }
     }
+    const cachedSibling =
+      siblingKind && siblingHash
+        ? existingRows.find(
+            (r) =>
+              r.kind === siblingKind &&
+              r.inputHash === siblingHash &&
+              r.version === spec.version &&
+              r.status === "ready",
+          )
+        : undefined;
     return {
       output: toRecord(cachedRow),
+      ...(cachedSibling ? { sibling_output: toRecord(cachedSibling) } : {}),
       cached: true,
       limit,
       used_count: shownUsed(attemptsSoFar),
@@ -262,7 +309,132 @@ export async function createSessionOutput(
   }
   const usedAfter = attemptsSoFar + 1;
 
-  // 3. Tạo dòng pending trước, rồi gọi AI
+  // 3a. Gói bác sĩ: 1 lời gọi AI duy nhất trả đồng thời cả soap_note và patient_instructions
+  if (clinical && siblingKind && siblingHash) {
+    const now = new Date();
+    const [insertedPrimary] = await db
+      .insert(sessionOutputs)
+      .values({
+        sessionId,
+        userId: ctx.userId,
+        kind,
+        data: null,
+        version: spec.version,
+        inputHash,
+        status: "pending",
+        errorCode: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    const [insertedSibling] = await db
+      .insert(sessionOutputs)
+      .values({
+        sessionId,
+        userId: ctx.userId,
+        kind: siblingKind,
+        data: null,
+        version: spec.version,
+        inputHash: siblingHash,
+        status: "pending",
+        errorCode: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    if (!insertedPrimary) {
+      throw new ApiError(500, "ai_failed", "Không thể tạo đầu ra lúc này.");
+    }
+
+    const userRow = (
+      await db.select({ doctorPrefs: users.doctorPrefs }).from(users).where(eq(users.id, ctx.userId)).limit(1)
+    )[0];
+    const customTerms = normalizeDoctorPrefs(userRow?.doctorPrefs).custom_terms;
+
+    try {
+      const bundle = await generateClinicalBundle(segments, {
+        ...options,
+        referenceDateVN: sessionRow.createdAt,
+        customTerms,
+      });
+      const primaryData = kind === "soap_note" ? bundle.soap_note : bundle.patient_instructions;
+      const siblingData = siblingKind === "soap_note" ? bundle.soap_note : bundle.patient_instructions;
+
+      const updatedAt = new Date();
+      const [updatedPrimary] = await db
+        .update(sessionOutputs)
+        .set({
+          data: primaryData,
+          status: "ready",
+          errorCode: null,
+          updatedAt,
+        })
+        .where(eq(sessionOutputs.id, insertedPrimary.id))
+        .returning();
+
+      let updatedSibling: SessionOutputRow | undefined;
+      if (insertedSibling) {
+        const [row] = await db
+          .update(sessionOutputs)
+          .set({
+            data: siblingData,
+            status: "ready",
+            errorCode: null,
+            updatedAt,
+          })
+          .where(eq(sessionOutputs.id, insertedSibling.id))
+          .returning();
+        updatedSibling = row;
+      }
+
+      await recordAuditLog({
+        workspaceId: ctx.workspaceId,
+        actorUserId: ctx.userId,
+        action: "output_created",
+        targetType: "session_output",
+        targetId: updatedPrimary.id,
+        meta: { session_id: sessionId, kind, bundle: true, version: spec.version },
+      });
+
+      return {
+        output: toRecord(updatedPrimary),
+        ...(updatedSibling ? { sibling_output: toRecord(updatedSibling) } : {}),
+        cached: false,
+        limit,
+        used_count: shownUsed(usedAfter),
+      };
+    } catch (err) {
+      const errorCode = safeErrorCode(err);
+      const failedAt = new Date();
+      const [failedPrimary] = await db
+        .update(sessionOutputs)
+        .set({ status: "failed", errorCode, updatedAt: failedAt })
+        .where(eq(sessionOutputs.id, insertedPrimary.id))
+        .returning();
+      let failedSibling: SessionOutputRow | undefined;
+      if (insertedSibling) {
+        const [row] = await db
+          .update(sessionOutputs)
+          .set({ status: "failed", errorCode, updatedAt: failedAt })
+          .where(eq(sessionOutputs.id, insertedSibling.id))
+          .returning();
+        failedSibling = row;
+      }
+      return {
+        output: toRecord(failedPrimary),
+        ...(failedSibling ? { sibling_output: toRecord(failedSibling) } : {}),
+        cached: false,
+        limit,
+        used_count: shownUsed(usedAfter),
+      };
+    }
+  }
+
+  // 3b. Các đầu ra thông thường: tạo dòng pending trước, rồi gọi AI
   const now = new Date();
   const [inserted] = await db
     .insert(sessionOutputs)
@@ -435,6 +607,151 @@ export async function confirmOutputItemDueDate(
     targetType: "session_output",
     targetId: row.id,
     meta: { session_id: sessionId, item_index: itemIndex },
+  });
+
+  return toRecord(updated ?? row);
+}
+
+export type ClinicalOutputPatchAction =
+  | { action: "update_soap"; data: SoapNoteOutputData }
+  | { action: "update_patient_instructions"; data: PatientInstructionsOutputData }
+  | { action: "confirm_follow_up_date"; date_iso?: string };
+
+/**
+ * P1 Phase 1.7a — Sửa từng ý trong bản nháp SOAP / dặn dò bệnh nhân, hoặc xác nhận ngày tái khám.
+ * Luôn giữ nguyên dòng lưu ý bản nháp không thể gỡ; không ghi nội dung y tế vào `audit_log`.
+ */
+export async function updateClinicalOutput(
+  ctx: ServerContext,
+  sessionId: string,
+  outputId: string,
+  patch: ClinicalOutputPatchAction,
+): Promise<SessionOutputRecord> {
+  await getOwnedSessionRow(ctx, sessionId);
+  if (!(await isDoctorBetaEligible(ctx.email))) {
+    throw new ApiError(
+      403,
+      "doctor_beta_required",
+      "Tính năng Gói bác sĩ chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+    );
+  }
+  if (!UUID_REGEX.test(outputId)) {
+    throw new ApiError(404, "not_found", "Không tìm thấy đầu ra này.");
+  }
+
+  const db = getDb();
+  const row = (
+    await db
+      .select()
+      .from(sessionOutputs)
+      .where(
+        and(
+          eq(sessionOutputs.id, outputId),
+          eq(sessionOutputs.sessionId, sessionId),
+          eq(sessionOutputs.userId, ctx.userId),
+        ),
+      )
+      .limit(1)
+  )[0];
+
+  if (!row) {
+    throw new ApiError(404, "not_found", "Không tìm thấy đầu ra này.");
+  }
+  if (row.status !== "ready") {
+    throw new ApiError(400, "invalid_output_status", "Đầu ra chưa sẵn sàng để cập nhật.");
+  }
+
+  if (patch.action === "update_soap") {
+    if (row.kind !== "soap_note") {
+      throw new ApiError(400, "invalid_output_kind", "Đầu ra này không phải bản nháp bệnh án SOAP.");
+    }
+    const nextData = SoapNoteOutputDataSchema.parse({
+      ...patch.data,
+      disclaimer: DOCTOR_DRAFT_DISCLAIMER_VI,
+    });
+    const [updated] = await db
+      .update(sessionOutputs)
+      .set({ data: nextData, updatedAt: new Date() })
+      .where(eq(sessionOutputs.id, row.id))
+      .returning();
+
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "output_edited",
+      targetType: "session_output",
+      targetId: row.id,
+      meta: { session_id: sessionId, kind: "soap_note" },
+    });
+    return toRecord(updated ?? row);
+  }
+
+  if (patch.action === "update_patient_instructions") {
+    if (row.kind !== "patient_instructions") {
+      throw new ApiError(400, "invalid_output_kind", "Đầu ra này không phải bản dặn dò bệnh nhân.");
+    }
+    const nextData = PatientInstructionsOutputDataSchema.parse({
+      ...patch.data,
+      disclaimer: DOCTOR_DRAFT_DISCLAIMER_VI,
+    });
+    const [updated] = await db
+      .update(sessionOutputs)
+      .set({ data: nextData, updatedAt: new Date() })
+      .where(eq(sessionOutputs.id, row.id))
+      .returning();
+
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "output_edited",
+      targetType: "session_output",
+      targetId: row.id,
+      meta: { session_id: sessionId, kind: "patient_instructions" },
+    });
+    return toRecord(updated ?? row);
+  }
+
+  // confirm_follow_up_date
+  if (row.kind !== "patient_instructions") {
+    throw new ApiError(400, "invalid_output_kind", "Đầu ra này không hỗ trợ xác nhận ngày tái khám.");
+  }
+  const parsed = PatientInstructionsOutputDataSchema.safeParse(row.data);
+  if (!parsed.success) {
+    throw new ApiError(400, "invalid_output_data", "Dữ liệu đầu ra không hợp lệ.");
+  }
+  const existing = parsed.data.tai_kham;
+  const candidateIso = patch.date_iso?.trim() || existing?.date_iso || null;
+  if (!candidateIso || !/^\d{4}-\d{2}-\d{2}$/.test(candidateIso)) {
+    throw new ApiError(400, "missing_due_date", "Chưa có ngày tái khám hợp lệ để xác nhận.");
+  }
+
+  const nextData = PatientInstructionsOutputDataSchema.parse({
+    ...parsed.data,
+    disclaimer: DOCTOR_DRAFT_DISCLAIMER_VI,
+    tai_kham: {
+      date_iso: candidateIso,
+      date_text: existing?.date_text ?? candidateIso,
+      confirmed: true,
+      note: existing?.note ?? null,
+      source_segment_ids: existing?.source_segment_ids ?? [],
+      needs_confirmation: (existing?.needs_confirmation ?? []).filter((f) => f !== "follow_up"),
+    },
+    needs_confirmation: parsed.data.needs_confirmation.filter((f) => f !== "follow_up"),
+  });
+
+  const [updated] = await db
+    .update(sessionOutputs)
+    .set({ data: nextData, updatedAt: new Date() })
+    .where(eq(sessionOutputs.id, row.id))
+    .returning();
+
+  await recordAuditLog({
+    workspaceId: ctx.workspaceId,
+    actorUserId: ctx.userId,
+    action: "output_due_date_confirmed",
+    targetType: "session_output",
+    targetId: row.id,
+    meta: { session_id: sessionId, kind: "patient_instructions" },
   });
 
   return toRecord(updated ?? row);

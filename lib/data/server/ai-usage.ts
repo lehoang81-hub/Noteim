@@ -20,8 +20,23 @@ const SONIOX_USD_PER_HOUR = 0.106;
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
+function geminiRatesForModel(model?: string | null): { inPerM: number; outPerM: number } {
+  const m = (model ?? "").toLowerCase();
+  if (!m || m.includes("lite")) {
+    return { inPerM: GEMINI_INPUT_USD_PER_M, outPerM: GEMINI_OUTPUT_USD_PER_M };
+  }
+  if (m.includes("pro")) {
+    return { inPerM: 1.25, outPerM: 10.0 };
+  }
+  if (m.includes("flash")) {
+    return { inPerM: 0.3, outPerM: 2.5 };
+  }
+  return { inPerM: GEMINI_INPUT_USD_PER_M, outPerM: GEMINI_OUTPUT_USD_PER_M };
+}
+
 export function estimateAiCostUsd(input: {
   provider: "gemini" | "soniox";
+  model?: string | null;
   inputTokens?: number;
   outputTokens?: number;
   audioSec?: number;
@@ -29,7 +44,8 @@ export function estimateAiCostUsd(input: {
   if (input.provider === "gemini") {
     const inTok = Math.max(0, Number(input.inputTokens ?? 0));
     const outTok = Math.max(0, Number(input.outputTokens ?? 0));
-    return (inTok / 1_000_000) * GEMINI_INPUT_USD_PER_M + (outTok / 1_000_000) * GEMINI_OUTPUT_USD_PER_M;
+    const rates = geminiRatesForModel(input.model);
+    return (inTok / 1_000_000) * rates.inPerM + (outTok / 1_000_000) * rates.outPerM;
   }
   const sec = Math.max(0, Number(input.audioSec ?? 0));
   return (sec / 3600) * SONIOX_USD_PER_HOUR;
@@ -52,6 +68,7 @@ export async function recordAiUsageEvent(input: {
     const audioSec = Math.max(0, Math.round(Number(input.audioSec ?? 0)));
     const estimatedCostUsd = estimateAiCostUsd({
       provider: input.provider,
+      model: input.model,
       inputTokens,
       outputTokens,
       audioSec,

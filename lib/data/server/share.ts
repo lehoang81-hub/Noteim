@@ -105,6 +105,15 @@ export async function createShareLink(
   },
 ): Promise<ShareLink> {
   const session = await getOwnedSessionRow(ctx, sessionId);
+  // P1.7a: buổi khám (dữ liệu sức khỏe) không được tạo liên kết công khai.
+  // Bản dặn dò gửi bệnh nhân đi qua nút riêng (văn bản thuần, có dòng "bản nháp").
+  if (session.isHealthData) {
+    throw new ApiError(
+      403,
+      "health_data_not_shareable",
+      "Buổi khám không thể chia sẻ bằng liên kết công khai. Hãy dùng nút gửi bản dặn dò cho bệnh nhân.",
+    );
+  }
   const db = getDb();
   const now = new Date();
   // Âm thanh tắt mặc định (chỉ mở khi người dùng chủ động chọn summary_audio)

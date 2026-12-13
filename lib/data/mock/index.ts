@@ -667,6 +667,26 @@ export const mockSource: DataSource = {
           updated_at: now,
         };
       }),
+    updateClinicalOutput: (sessionId, outputId, patch) =>
+      write(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+        const now = new Date().toISOString();
+        const kind = patch.action === "update_soap" ? "soap_note" : "patient_instructions";
+        return {
+          id: outputId,
+          session_id: sessionId,
+          kind,
+          data: patch.action === "confirm_follow_up_date" ? null : patch.data,
+          version: 1,
+          input_hash: "mock",
+          status: "ready",
+          error_code: null,
+          created_at: now,
+          updated_at: now,
+        };
+      }),
     listIntents: (sessionId) =>
       read(async () => {
         await sessionsReady();

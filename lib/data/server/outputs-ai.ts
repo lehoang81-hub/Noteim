@@ -15,6 +15,8 @@ import {
   ActionItemsOutputDataSchema,
   MeetingMinutesMetaSchema,
   MeetingMinutesOutputDataSchema,
+  PatientInstructionsOutputDataSchema,
+  SoapNoteOutputDataSchema,
   type ActionItemOutputEntry,
   type ActionItemsOutputData,
   type ConfirmationField,
@@ -23,8 +25,21 @@ import {
   type MeetingMinutesOutputData,
   type MeetingMinutesTemplate,
   type OutputKind,
+  type PatientInstructionsOutputData,
   type SessionOutputData,
+  type SoapNoteOutputData,
 } from "@/lib/outputs/types";
+import {
+  buildClinicalUserPrompt,
+  CLINICAL_BUNDLE_RESPONSE_SCHEMA,
+  CLINICAL_BUNDLE_SYSTEM_PROMPT,
+  CLINICAL_BUNDLE_VERSION,
+} from "@/lib/outputs/clinical-prompt";
+import {
+  validateClinicalBundle,
+  type RawClinicalBundle,
+  type ValidatedClinicalBundle,
+} from "@/lib/outputs/clinical-validator";
 import {
   buildMeetingMinutesSystemPrompt,
   buildMeetingMinutesUserPrompt,
@@ -33,8 +48,9 @@ import {
 import { normalizeForMatch, sanitizeActionRecipient } from "@/lib/outputs/recipient-validator";
 
 import { resolveVietnameseDate } from "@/lib/vi/date";
+import { MEDICAL_DRUG_NAMES } from "@/lib/vi/medical-terms";
 
-import { geminiJsonCall } from "./gemini";
+import { geminiDoctorModel, geminiJsonCall } from "./gemini";
 import { geminiFakeActive } from "./summarize";
 
 export type OutputTranscriptSegment = {
@@ -540,6 +556,236 @@ async function generateMeetingMinutes(
   throw new Error(lastErrorCode);
 }
 
+function extractFakeClinicalFollowUp(segments: OutputTranscriptSegment[]): {
+  date_text: string | null;
+  note: string | null;
+  source_segment_ids: string[];
+} | null {
+  const patterns: RegExp[] = [
+    /\btuần\s+sau\s+nữa\b/i,
+    /\bvài\s+(?:ngày|tuần)\s+nữa\b/i,
+    /\b\d{1,2}\/\d{1,2}\/\d{4}\b/,
+    /\b\d{1,2}\s+ngày\s+(?:nữa|sau)\b/i,
+    /(?:thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ\s+nhật|cn)\s+(?:tuần\s+(?:này|sau|tới))/i,
+    /\b(?:ngày\s+mai|ngày\s+kia|tuần\s+sau|cuối\s+tuần)\b/i,
+  ];
+  for (const seg of segments) {
+    const lower = normalizeForMatch(seg.text);
+    const mentionsFollowUp =
+      lower.includes("tai kham") || lower.includes("kham lai") || lower.includes("hen kham") || lower.includes("quay lai");
+    if (!mentionsFollowUp) continue;
+    for (const re of patterns) {
+      const m = seg.text.match(re);
+      if (m?.[0]) {
+        return {
+          date_text: m[0].trim(),
+          note: "Mang theo đơn thuốc và kết quả xét nghiệm cũ nếu có.",
+          source_segment_ids: [seg.id],
+        };
+      }
+    }
+    return {
+      date_text: null,
+      note: seg.text.replace(/\[[^\]]+\]/g, "").trim().slice(0, 180),
+      source_segment_ids: [seg.id],
+    };
+  }
+  return null;
+}
+
+function buildFakeClinicalBundle(segments: OutputTranscriptSegment[]): RawClinicalBundle {
+  const joined = segments.map((s) => s.text).join(" ");
+  if (joined.includes("[output-fail]")) {
+    throw new Error("gemini_fake_failed");
+  }
+  const first = segments[0];
+  const last = segments[segments.length - 1] ?? first;
+  const validatorTest = joined.includes("[clinical-validator-test]");
+  const badDose = validatorTest || joined.includes("[clinical-bad-dose]");
+  const ungroundedMed = validatorTest || joined.includes("[clinical-ungrounded-med]");
+  const missAllergy = validatorTest || joined.includes("[clinical-miss-allergy]");
+
+  const clean = (s: string) => s.replace(/\[[^\]]+\]/g, "").trim().slice(0, 260);
+  const normJoined = normalizeForMatch(joined);
+
+  // Tìm các thuốc thật có nhắc trong bản chữ để trả bản nháp gần thực tế
+  const detectedMeds: Array<{
+    ten_thuoc: string;
+    lieu_dung: string | null;
+    cach_dung: string | null;
+    so_ngay: string | null;
+    source_segment_ids: string[];
+  }> = [];
+
+  for (const drugName of MEDICAL_DRUG_NAMES) {
+    const drugNorm = normalizeForMatch(drugName);
+    if (drugNorm.length < 4) continue;
+    const matchedSeg = segments.find((seg) => normalizeForMatch(seg.text).includes(drugNorm));
+    if (!matchedSeg) continue;
+    const doseMatch = matchedSeg.text.match(/\b\d+(?:[.,]\d+)?\s*(?:mg|ml|mcg|g|viên|gói)\b/i);
+    const daysMatch = matchedSeg.text.match(/\b\d+\s*ngày\b/i);
+    detectedMeds.push({
+      ten_thuoc: drugName,
+      lieu_dung: badDose && detectedMeds.length === 0 ? "999mg" : (doseMatch?.[0] ?? null),
+      cach_dung: normalizeForMatch(matchedSeg.text).includes("sau an")
+        ? "Uống sau ăn"
+        : normalizeForMatch(matchedSeg.text).includes("truoc an")
+          ? "Uống trước ăn"
+          : null,
+      so_ngay: daysMatch?.[0] ?? null,
+      source_segment_ids: [matchedSeg.id],
+    });
+    if (detectedMeds.length >= 4) break;
+  }
+
+  // Cố tình chèn một thuốc không có trong bản chữ để test validator lọc bỏ
+  if (ungroundedMed && first && !normJoined.includes("aspirin")) {
+    detectedMeds.push({
+      ten_thuoc: "Aspirin 81mg",
+      lieu_dung: "1 viên",
+      cach_dung: "Uống buổi sáng",
+      so_ngay: "30 ngày",
+      source_segment_ids: [first.id],
+    });
+  }
+
+  const objectiveSegs = segments.filter((s) =>
+    /\b(?:\d{2,3}\/\d{2,3}|3[5-9](?:[.,]\d)?|4[0-2](?:[.,]\d)?|hba1c|huyết áp|nhiệt độ|cân nặng|đường huyết|khám|phổi|họng)\b/i.test(
+      s.text,
+    ),
+  );
+  const subjectiveSegs = segments.filter((s) => !objectiveSegs.includes(s)).slice(0, 3);
+  const warningSegs = segments.filter((s) => {
+    const n = normalizeForMatch(s.text);
+    return n.includes("di kham ngay") || n.includes("cap cuu") || n.includes("sot cao") || n.includes("kho tho");
+  });
+  const avoidSegs = segments.filter((s) => {
+    const n = normalizeForMatch(s.text);
+    return n.includes("kieng") || n.includes("han che") || n.includes("tranh") || n.includes("uong nhieu nuoc");
+  });
+  const allergySegs = segments.filter((s) => {
+    const n = normalizeForMatch(s.text);
+    return n.includes("di ung") || n.includes("man cam") || n.includes("chong chi dinh");
+  });
+
+  const taiKham = extractFakeClinicalFollowUp(segments);
+
+  return {
+    soap_note: {
+      ly_do_kham: first ? [{ text: clean(first.text), source_segment_ids: [first.id] }] : [],
+      benh_su: subjectiveSegs.slice(1).map((s) => ({ text: clean(s.text), source_segment_ids: [s.id] })),
+      tien_su_di_ung: missAllergy
+        ? []
+        : allergySegs.map((s) => ({ text: clean(s.text), source_segment_ids: [s.id] })),
+      thuoc_dang_dung: [],
+      kham_xet_nghiem: {
+        chu_quan: subjectiveSegs.map((s) => ({ text: clean(s.text), source_segment_ids: [s.id] })),
+        khach_quan: objectiveSegs.map((s) => ({ text: clean(s.text), source_segment_ids: [s.id] })),
+      },
+      danh_gia: last && last.id !== first?.id
+        ? [{ text: clean(last.text), source_segment_ids: [last.id] }]
+        : [],
+      ke_hoach: detectedMeds
+        .filter((m) => m.ten_thuoc !== "Aspirin 81mg")
+        .map((m) => ({
+          text: [m.ten_thuoc, m.lieu_dung, m.so_ngay].filter(Boolean).join(" "),
+          source_segment_ids: m.source_segment_ids,
+        })),
+    },
+    patient_instructions: {
+      thuoc: detectedMeds,
+      can_kieng: avoidSegs.map((s) => ({ text: clean(s.text), source_segment_ids: [s.id] })),
+      dau_hieu_can_di_kham_ngay: warningSegs.map((s) => ({ text: clean(s.text), source_segment_ids: [s.id] })),
+      tai_kham: taiKham,
+    },
+  };
+}
+
+/**
+ * P1 Phase 1.7a — Sinh ĐỒNG THỜI cả `soap_note` và `patient_instructions` trong MỘT lần gọi AI duy nhất,
+ * sau đó chạy validator xác định (`validateClinicalBundle`).
+ */
+export async function generateClinicalBundle(
+  segments: OutputTranscriptSegment[],
+  options?: OutputGenerateOptions & { customTerms?: string[] },
+): Promise<ValidatedClinicalBundle> {
+  const refDate = options?.referenceDateVN ?? new Date();
+  const customTerms = options?.customTerms ?? [];
+
+  if (geminiFakeActive()) {
+    const rawFake = buildFakeClinicalBundle(segments);
+    const validated = validateClinicalBundle(rawFake, segments, {
+      referenceDateVN: refDate,
+      customTerms,
+    });
+    return {
+      soap_note: SoapNoteOutputDataSchema.parse(validated.soap_note),
+      patient_instructions: PatientInstructionsOutputDataSchema.parse(validated.patient_instructions),
+    };
+  }
+
+  const userPrompt = buildClinicalUserPrompt(segments);
+  const modelOverride = geminiDoctorModel();
+  let lastErrorCode = "ai_failed";
+
+  // Thử tối đa 2 lần (1 lần chính + 1 lần thử lại nếu lỗi mạng hoặc JSON hỏng)
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const rawText = await geminiJsonCall({
+        system: CLINICAL_BUNDLE_SYSTEM_PROMPT,
+        user: userPrompt,
+        responseSchema: CLINICAL_BUNDLE_RESPONSE_SCHEMA,
+        maxOutputTokens: 4096,
+        logTag: "output:clinical_bundle",
+        modelOverride,
+      });
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        lastErrorCode = "gemini_invalid_json";
+        continue;
+      }
+
+      if (!parsedJson || typeof parsedJson !== "object") {
+        lastErrorCode = "gemini_schema_invalid";
+        continue;
+      }
+
+      const validated = validateClinicalBundle(parsedJson, segments, {
+        referenceDateVN: refDate,
+        customTerms,
+      });
+      return {
+        soap_note: SoapNoteOutputDataSchema.parse(validated.soap_note),
+        patient_instructions: PatientInstructionsOutputDataSchema.parse(validated.patient_instructions),
+      };
+    } catch (err) {
+      void err;
+      lastErrorCode = "gemini_call_failed";
+    }
+  }
+
+  throw new Error(lastErrorCode);
+}
+
+async function generateSoapNoteOnly(
+  segments: OutputTranscriptSegment[],
+  options?: OutputGenerateOptions,
+): Promise<SoapNoteOutputData> {
+  const bundle = await generateClinicalBundle(segments, options);
+  return bundle.soap_note;
+}
+
+async function generatePatientInstructionsOnly(
+  segments: OutputTranscriptSegment[],
+  options?: OutputGenerateOptions,
+): Promise<PatientInstructionsOutputData> {
+  const bundle = await generateClinicalBundle(segments, options);
+  return bundle.patient_instructions;
+}
+
 export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
   action_items: {
     kind: "action_items",
@@ -556,6 +802,22 @@ export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
     systemPrompt: buildMeetingMinutesSystemPrompt("agency"),
     responseSchema: MEETING_MINUTES_RESPONSE_SCHEMA,
     generate: generateMeetingMinutes,
+  },
+  soap_note: {
+    kind: "soap_note",
+    version: CLINICAL_BUNDLE_VERSION,
+    schema: SoapNoteOutputDataSchema,
+    systemPrompt: CLINICAL_BUNDLE_SYSTEM_PROMPT,
+    responseSchema: CLINICAL_BUNDLE_RESPONSE_SCHEMA,
+    generate: generateSoapNoteOnly,
+  },
+  patient_instructions: {
+    kind: "patient_instructions",
+    version: CLINICAL_BUNDLE_VERSION,
+    schema: PatientInstructionsOutputDataSchema,
+    systemPrompt: CLINICAL_BUNDLE_SYSTEM_PROMPT,
+    responseSchema: CLINICAL_BUNDLE_RESPONSE_SCHEMA,
+    generate: generatePatientInstructionsOnly,
   },
 };
 

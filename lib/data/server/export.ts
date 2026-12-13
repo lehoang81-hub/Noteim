@@ -50,6 +50,7 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
         duration_sec: row.durationSec,
         size_bytes: row.sizeBytes,
         is_sample: row.isSample,
+        is_health_data: row.isHealthData,
         trial_recording: row.trialRecording,
         created_at: row.createdAt.toISOString(),
         processing_started_at: row.processingStartedAt ? row.processingStartedAt.toISOString() : null,

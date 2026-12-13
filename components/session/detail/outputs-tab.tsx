@@ -20,6 +20,7 @@ import {
   type OutputKind,
   type SessionOutputRecord,
 } from "@/lib/outputs/types";
+import { ClinicalOutputsSection } from "./clinical-outputs-section";
 import { IntentsSection } from "./intents-section";
 import { MeetingMinutesSection } from "./meeting-minutes-section";
 
@@ -51,15 +52,29 @@ function formatIsoDateDdMmYyyy(iso: string): string {
   return `${m[3]}/${m[2]}/${m[1]}`;
 }
 
-export function OutputsTab({ detail }: { detail: SessionDetail }) {
+export function OutputsTab({
+  detail,
+  canPlay,
+  onSeek,
+}: {
+  detail: SessionDetail;
+  canPlay?: boolean;
+  onSeek?: (sec: number) => void;
+}) {
   const t = useTranslations("outputs");
   const locale = useLocale();
   const toast = useToast();
 
+  const me = useData(() => data.account.me(), []);
   const isSample = detail.is_sample === true;
+  const isClinicalSession = detail.is_health_data === true;
+  const outputsBlockedBySample = isSample && !isClinicalSession;
   const list = useData(
-    () => (isSample ? Promise.resolve({ outputs: [], limit: null, used_count: 0 }) : data.sessions.listOutputs(detail.id)),
-    [detail.id, isSample],
+    () =>
+      outputsBlockedBySample
+        ? Promise.resolve({ outputs: [], limit: null, used_count: 0 })
+        : data.sessions.listOutputs(detail.id),
+    [detail.id, outputsBlockedBySample],
   );
 
   const [generating, setGenerating] = useState(false);
@@ -69,7 +84,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
 
   async function handleGenerate(kind: OutputKind) {
-    if (generating || isSample) return;
+    if (generating || outputsBlockedBySample) return;
     setGenerating(true);
     setGenError(null);
     try {
@@ -140,7 +155,7 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
     }
   }
 
-  if (isSample) {
+  if (outputsBlockedBySample) {
     return (
       <div className="rounded-card border border-line bg-surface p-5 text-small text-ink-2">
         {t("sampleUnavailable")}
@@ -174,11 +189,26 @@ export function OutputsTab({ detail }: { detail: SessionDetail }) {
   const outputs = list.data?.outputs ?? [];
   const actionItemOutputs = outputs.filter((o) => o.kind === "action_items");
   const minutesOutputs = outputs.filter((o) => o.kind === "meeting_minutes");
+  const soapOutputs = outputs.filter((o) => o.kind === "soap_note");
+  const instructionsOutputs = outputs.filter((o) => o.kind === "patient_instructions");
   const limit = list.data?.limit ?? null;
   const usedCount = list.data?.used_count ?? 0;
 
   return (
     <div className="space-y-4" data-testid="outputs-tab-panel">
+      {isClinicalSession && me.data?.doctor_beta_eligible ? (
+        <ClinicalOutputsSection
+          detail={detail}
+          soapOutputs={soapOutputs}
+          instructionsOutputs={instructionsOutputs}
+          canPlay={canPlay}
+          onSeek={onSeek}
+          onChanged={list.reload}
+          onDelete={handleDelete}
+          deletingId={deletingId}
+        />
+      ) : null}
+
       <div className="rounded-card border border-line bg-surface p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1">

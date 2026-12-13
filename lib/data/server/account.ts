@@ -17,10 +17,12 @@ import {
   termsAcceptances,
   users,
 } from "@/lib/db/schema";
+import { normalizeDoctorPrefs } from "@/lib/doctor/types";
 import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 import type { Lang, ListeningPrefs, Profession, Quota, User } from "../types";
 
 import { recordAuditLog } from "./audit";
+import { isDoctorBetaEligible } from "./beta";
 import { ApiError, type ServerContext } from "./context";
 import {
   computeMonthlyUsedSeconds,
@@ -53,7 +55,7 @@ function defaultTemplateFor(profession: Profession | null): string {
 }
 
 /** Dòng users → hình dạng User (lib/data/types.ts). */
-export function toUser(row: UserRow): User {
+export function toUser(row: UserRow, doctorBetaEligible = false): User {
   const profession = (row.profession as Profession | null) ?? "other";
   return {
     id: row.id,
@@ -83,14 +85,19 @@ export function toUser(row: UserRow): User {
         skip_silence: true,
         skip_fillers: false,
       },
+    doctor_prefs: row.doctorPrefs ? normalizeDoctorPrefs(row.doctorPrefs) : null,
+    doctor_beta_eligible: doctorBetaEligible,
   };
 }
 
 export async function getMe(ctx: ServerContext): Promise<User> {
   const db = getDb();
-  const row = (await db.select().from(users).where(eq(users.id, ctx.userId)).limit(1))[0];
+  const [row, doctorBeta] = await Promise.all([
+    db.select().from(users).where(eq(users.id, ctx.userId)).limit(1).then((r) => r[0]),
+    isDoctorBetaEligible(ctx.email),
+  ]);
   if (!row) throw new ApiError(404, "user_missing", "Không thấy người dùng");
-  return toUser(row);
+  return toUser(row, doctorBeta);
 }
 
 /** Các trường cài đặt client được sửa; id/email/plan/current_workspace_id không nằm trong đó. */
@@ -110,6 +117,7 @@ export const UPDATABLE_USER_FIELDS = [
   "defaultReportLanguage",
   "autoTranslateOnSend",
   "listeningPrefs",
+  "doctorPrefs",
   "onboardedAt",
 ] as const;
 
@@ -131,6 +139,13 @@ export async function updateMe(ctx: ServerContext, patch: Partial<Record<(typeof
   if ("defaultReportLanguage" in patch) set.defaultReportLanguage = patch.defaultReportLanguage ?? "vi";
   if ("autoTranslateOnSend" in patch) set.autoTranslateOnSend = Boolean(patch.autoTranslateOnSend);
   if ("listeningPrefs" in patch) set.listeningPrefs = patch.listeningPrefs ?? null;
+  if ("doctorPrefs" in patch) {
+    const eligible = await isDoctorBetaEligible(ctx.email);
+    if (!eligible) {
+      throw new ApiError(403, "doctor_beta_required", "Tài khoản chưa được bật Gói bác sĩ trong danh sách beta.");
+    }
+    set.doctorPrefs = patch.doctorPrefs === null ? null : normalizeDoctorPrefs(patch.doctorPrefs);
+  }
   if ("onboardedAt" in patch && patch.onboardedAt) set.onboardedAt = new Date(patch.onboardedAt as string);
   set.updatedAt = new Date();
   if (Object.keys(set).length === 1) return; // chỉ updatedAt: không có gì sửa
@@ -143,6 +158,22 @@ export async function updateMe(ctx: ServerContext, patch: Partial<Record<(typeof
       targetType: "user",
       targetId: ctx.userId,
       meta: { enabled: Boolean(patch.geoTaggingEnabled) },
+    });
+  }
+  if ("doctorPrefs" in patch) {
+    const normalized = set.doctorPrefs ? normalizeDoctorPrefs(set.doctorPrefs) : null;
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "doctor_mode_changed",
+      targetType: "user",
+      targetId: ctx.userId,
+      // Không ghi từ riêng hay tên bác sĩ vào audit log
+      meta: {
+        enabled: normalized?.enabled ?? false,
+        default_retention_days: normalized?.default_retention_days ?? 7,
+        custom_terms_count: normalized?.custom_terms.length ?? 0,
+      },
     });
   }
 }

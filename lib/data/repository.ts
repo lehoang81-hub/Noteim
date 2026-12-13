@@ -71,7 +71,15 @@ export type RecordingDraft = {
   photos: { id: string; timestamp_sec: number; url: string }[];
   /** Âm lượng lấy mẫu 4 giá trị mỗi giây, để dựng lại dải giọng */
   levels: number[];
-  consent?: { confirmed: boolean; announced: boolean; receipts?: ConsentReceipt[] };
+  consent?: {
+    confirmed: boolean;
+    announced: boolean;
+    patient_consent_confirmed?: boolean;
+    patient_consent_at?: string;
+    receipts?: ConsentReceipt[];
+  };
+  /** P1.7a Gói bác sĩ: đánh dấu buổi khám bệnh (dữ liệu sức khỏe). */
+  is_health_data?: boolean;
   /** Thư mục gắn cho buổi mới (GC-05, đặc tả v1.1 §4.7): buổi kế thừa mẫu
    * của thư mục và được ghi vào session_ids của thư mục khi lưu. */
   folder_id?: string;
@@ -112,6 +120,7 @@ export interface SessionRepository {
         | "template_id"
         | "participant_contact_ids"
         | "audio_expires_at"
+        | "is_health_data"
         | "geo_lat"
         | "geo_lng"
         | "geo_accuracy_m"
@@ -134,6 +143,15 @@ export interface SessionRepository {
     sessionId: string,
     outputId: string,
     itemIndex: number,
+  ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
+  /** P1-7a: sửa bản nháp SOAP / dặn dò bệnh nhân hoặc xác nhận ngày tái khám. */
+  updateClinicalOutput(
+    sessionId: string,
+    outputId: string,
+    patch:
+      | { action: "update_soap"; data: import("@/lib/outputs/types").SoapNoteOutputData }
+      | { action: "update_patient_instructions"; data: import("@/lib/outputs/types").PatientInstructionsOutputData }
+      | { action: "confirm_follow_up_date"; date_iso?: string },
   ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
   /** P1-03: Intent Router (expense, poi, incident). */
   listIntents(sessionId: string): Promise<import("@/lib/intents/types").SessionIntentsListResult>;

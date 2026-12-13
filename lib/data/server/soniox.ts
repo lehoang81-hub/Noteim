@@ -103,23 +103,42 @@ async function sonioxFetch(path: string, init?: RequestInit, step: SonioxError["
   }
 }
 
+export type SonioxContext = {
+  general?: Array<{ key: string; value: string }>;
+  terms?: string[];
+  text?: string;
+};
+
 /** Tạo việc nhận dạng từ URL công khai của băng (presigned GET R2 hạn 1 giờ). */
-export async function sonioxStart(audioUrl: string): Promise<{ id: string }> {
+export async function sonioxStart(
+  audioUrl: string,
+  opts?: { context?: SonioxContext },
+): Promise<{ id: string }> {
   const started = Date.now();
-  const body = {
+  const body: Record<string, unknown> = {
     model: process.env.SONIOX_MODEL || SONIOX_MODEL_DEFAULT,
     audio_url: audioUrl,
     language_hints: SONIOX_LANG_HINTS,
     enable_language_identification: true,
     enable_speaker_diarization: true,
   };
+  if (opts?.context && (opts.context.terms?.length || opts.context.general?.length || opts.context.text)) {
+    body.context = opts.context;
+  }
   const created = (await sonioxFetch(
     "/transcriptions",
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
     "start",
   )) as { id?: string };
   if (!created?.id) throw new SonioxError("start", undefined, "không trả id việc nhận dạng");
-  console.log(`[asr] soniox start ${JSON.stringify({ ms: Date.now() - started, ts: new Date().toISOString() })}`);
+  // Không ghi danh sách thuật ngữ y khoa vào nhật ký — chỉ ghi độ trễ và cờ có ngữ cảnh hay không
+  console.log(
+    `[asr] soniox start ${JSON.stringify({
+      ms: Date.now() - started,
+      has_context: Boolean(body.context),
+      ts: new Date().toISOString(),
+    })}`,
+  );
   return { id: created.id };
 }
 
@@ -237,10 +256,59 @@ const FAKE_OVERLAP_SEGMENTS: SonioxSegment[] = [
   { speaker: "2", lang: "vi", start_sec: 13.0, end_sec: 13.6, text: "Hẹn thứ Sáu" },
 ];
 
+/**
+ * Dữ liệu thử cho buổi khám bệnh giả lập (P1-7a, CHỈ khi SONIOX_FAKE=1):
+ * gồm triệu chứng, huyết áp 140/90, dị ứng Penicillin, Paracetamol 500mg và hẹn tái khám.
+ */
+const FAKE_CLINICAL_SEGMENTS: SonioxSegment[] = [
+  {
+    speaker: "0",
+    lang: "vi",
+    start_sec: 0,
+    end_sec: 10,
+    text: "Hôm nay bệnh nhân đến khám vì sốt 38,5 độ và đau rát họng hai ngày nay.",
+  },
+  {
+    speaker: "1",
+    lang: "vi",
+    start_sec: 11,
+    end_sec: 20,
+    text: "Tôi có tiền sử dị ứng Penicillin, lần trước uống bị nổi mẩn đỏ.",
+  },
+  {
+    speaker: "0",
+    lang: "vi",
+    start_sec: 21,
+    end_sec: 32,
+    text: "Đo huyết áp 140/90 mmHg, phổi nghe trong. Bác sĩ kê Paracetamol 500mg ngày 2 lần uống sau ăn trong 5 ngày.",
+  },
+  {
+    speaker: "0",
+    lang: "vi",
+    start_sec: 33,
+    end_sec: 44,
+    text: "Lưu ý kiêng nước lạnh, nếu sốt cao trên 39 độ hoặc khó thở thì đi khám ngay. Hẹn tái khám thứ Sáu tuần sau.",
+  },
+];
+
 /** Sinh đoạn giả trải đều theo thời lượng buổi (dùng cho e2e, không gọi API). */
-export function fakeSonioxSegments(durationSec: number, title?: string): SonioxSegment[] {
+export function fakeSonioxSegments(
+  durationSec: number,
+  title?: string,
+  isHealthData?: boolean,
+): SonioxSegment[] {
   if (typeof title === "string" && title.includes("[overlap-noisy]")) {
     return FAKE_OVERLAP_SEGMENTS.map((s) => ({ ...s }));
+  }
+  if (isHealthData) {
+    const marker =
+      typeof title === "string" && title.includes("[clinical-validator-test]")
+        ? " [clinical-validator-test]"
+        : "";
+    return FAKE_CLINICAL_SEGMENTS.map((s, idx) => ({
+      ...s,
+      text: idx === 0 && marker ? `${s.text}${marker}` : s.text,
+    }));
   }
   const total = Math.max(5, durationSec);
   const n = Math.min(FAKE_LINES.length, Math.max(1, Math.round(total / 10)));
