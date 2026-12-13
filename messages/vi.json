@@ -640,7 +640,12 @@
     "cancelBody": "Âm thanh đang ghi sẽ mất.",
     "cancelConfirm": "Bỏ buổi ghi",
     "cancelTitle": "Bỏ buổi ghi này?",
-    "monthlyQuotaOutBanner": "Bạn đã hết hạn mức phút tháng này. Vẫn ghi được để lưu bản ghi, nhưng sẽ chưa xử lý AI cho đến {date}."
+    "monthlyQuotaOutBanner": "Bạn đã hết hạn mức phút tháng này. Vẫn ghi được để lưu bản ghi, nhưng sẽ chưa xử lý AI cho đến {date}.",
+    "clinicalModeToggle": "Chế độ khám bệnh (dữ liệu sức khỏe)",
+    "clinicalConsentScriptLabel": "Câu mẫu đọc cho bệnh nhân trước khi ghi:",
+    "clinicalConsentScript": "Tôi xin phép bật ghi âm buổi khám để máy giúp ghi lại lời dặn và toa thuốc cho anh chị chính xác hơn. Bản ghi âm sẽ tự động xóa sau 7 ngày. Anh chị có đồng ý không?",
+    "clinicalConsentConfirmLabel": "Bệnh nhân đã đồng ý cho ghi âm buổi khám",
+    "clinicalConsentPatientLabel": "Bệnh nhân"
   },
   "debug": {
     "title": "Bảng thử nghiệm",
@@ -756,7 +761,8 @@
     "visibilityChanged": "Đã đổi chế độ chia sẻ",
     "viewSessions": "Buổi ghi",
     "viewFolders": "Hồ sơ",
-    "viewTabs": "Chuyển giữa buổi ghi và hồ sơ"
+    "viewTabs": "Chuyển giữa buổi ghi và hồ sơ",
+    "clinicalSessionAt": "Buổi khám lúc {time}"
   },
   "folders": {
     "title": "Hồ sơ",
@@ -955,7 +961,12 @@
     "speakerSuggestOverlap": "Đoạn này có thể có 2 người",
     "assigneeUncertain": "Cần xác nhận người làm",
     "speakerOverlapBanner": "Buổi này có nhiều người nói chồng nhau, nhãn người nói có thể chưa đúng. Lần sau đặt máy gần người chính.",
-    "dismissOverlapBanner": "Đóng lời nhắc này"
+    "dismissOverlapBanner": "Đóng lời nhắc này",
+    "healthDataBadge": "Dữ liệu sức khỏe",
+    "clinicalModeTurnOn": "Đánh dấu buổi khám bệnh",
+    "clinicalModeTurnOff": "Tắt chế độ khám bệnh",
+    "clinicalModeOnToast": "Đã đánh dấu buổi khám bệnh (âm thanh mặc định giữ 7 ngày, ẩn khỏi MCP).",
+    "clinicalModeOffToast": "Đã tắt chế độ khám bệnh cho buổi này."
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",
@@ -1390,7 +1401,8 @@
       "nhom": "Nhóm",
       "tich-hop": "Tích hợp",
       "thong-bao": "Thông báo",
-      "ket-noi-ai": "Kết nối AI (MCP)"
+      "ket-noi-ai": "Kết nối AI (MCP)",
+      "goi-bac-si": "Gói bác sĩ"
     },
     "notifications": {
       "toggleLabel": "Thông báo khi buổi xử lý xong",
@@ -1946,7 +1958,11 @@
     "p4Title": "4. Quyền của người dùng",
     "p4Body": "Bạn có quyền xem, sửa, xuất dữ liệu hoặc xóa hoàn toàn tài khoản và toàn bộ buổi ghi liên quan ngay trong phần Cài đặt quyền riêng tư.",
     "p5Title": "5. Dữ liệu vị trí (tùy chọn, mặc định tắt)",
-    "p5Body": "Vị trí địa lý là dữ liệu nhạy cảm. Tính năng đóng dấu vị trí khi ghi âm mặc định tắt và chỉ hoạt động khi bạn chủ động bật trong Cài đặt. Khi bật, ứng dụng chỉ lấy tọa độ một lần lúc bắt đầu ghi, không theo dõi liên tục. Tọa độ chỉ hiển thị cho chính bạn, không xuất hiện trên trang chia sẻ công khai, không gửi tới Gemini hay Soniox, và bạn có thể xóa khỏi từng buổi bất cứ lúc nào."
+    "p5Body": "Vị trí địa lý là dữ liệu nhạy cảm. Tính năng đóng dấu vị trí khi ghi âm mặc định tắt và chỉ hoạt động khi bạn chủ động bật trong Cài đặt. Khi bật, ứng dụng chỉ lấy tọa độ một lần lúc bắt đầu ghi, không theo dõi liên tục. Tọa độ chỉ hiển thị cho chính bạn, không xuất hiện trên trang chia sẻ công khai, không gửi tới Gemini hay Soniox, và bạn có thể xóa khỏi từng buổi bất cứ lúc nào.",
+    "s5Title": "5. Gói bác sĩ (chế độ khám bệnh) [CẦN LUẬT SƯ DUYỆT]",
+    "s5Body": "[CẦN LUẬT SƯ DUYỆT] Gói bác sĩ chỉ là công cụ thư ký hỗ trợ ghi chép bản nháp bệnh án SOAP và bản dặn dò bệnh nhân từ bản ghi âm. Noteim không chẩn đoán, không kê đơn, không thay thế quyết định chuyên môn của bác sĩ và không phải thiết bị y tế hay hệ thống hồ sơ bệnh án điện tử. Bác sĩ có trách nhiệm xin sự đồng ý rõ ràng của bệnh nhân trước khi ghi âm và kiểm tra, xác nhận lại toàn bộ nội dung trước khi sử dụng hoặc gửi cho bệnh nhân.",
+    "p6Title": "6. Dữ liệu sức khỏe trong Gói bác sĩ [CẦN LUẬT SƯ DUYỆT]",
+    "p6Body": "[CẦN LUẬT SƯ DUYỆT] Buổi ghi ở chế độ khám bệnh được đánh dấu là dữ liệu sức khỏe, đặt tiêu đề trung tính không chứa tên bệnh nhân, mặc định tự động xóa tệp âm thanh sau 7 ngày (bác sĩ có thể thay đổi) và mặc định không hiển thị qua giao thức MCP (Claude, ChatGPT). Dữ liệu được gửi tới nhà cung cấp chuyển giọng nói và xử lý ngôn ngữ theo luồng đã thông báo để tạo bản nháp. Tài liệu này là bản nháp nội bộ, chưa khẳng định tuân thủ bất kỳ tiêu chuẩn hay quy định pháp lý chuyên ngành y tế nào cho tới khi có rà soát pháp lý chính thức."
   },
   "feedback": {
     "title": "Gửi góp ý",
@@ -2012,7 +2028,11 @@
     "backupErrorKind_timeout": "hết thời gian chạy",
     "backupErrorKind_not_found": "không tìm thấy bucket sao lưu",
     "backupErrorKind_not_configured": "chưa cấu hình khóa hoặc bucket sao lưu",
-    "backupErrorKind_other": "lỗi khác, xem nhật ký"
+    "backupErrorKind_other": "lỗi khác, xem nhật ký",
+    "doctorBetaEnableOnAdd": "Bật Gói bác sĩ cho tài khoản này",
+    "doctorBetaOn": "Gói bác sĩ: Đang bật",
+    "doctorBetaOff": "Gói bác sĩ: Đang tắt",
+    "doctorBetaUpdated": "Đã cập nhật quyền Gói bác sĩ."
   },
   "offline": {
     "title": "Đang ngoại tuyến",
@@ -2319,5 +2339,34 @@
     "authorizeDestinationLabel": "Mã xác thực sẽ được gửi về",
     "authorizeDestinationLocalhost": "ứng dụng chạy trên máy bạn (localhost)",
     "authorizePhishingWarning": "Chỉ bấm Cho phép nếu chính bạn vừa bấm Kết nối trong Claude hoặc ChatGPT của bạn. Nếu ai đó gửi link này cho bạn, hãy bấm Từ chối."
+  },
+  "doctor": {
+    "betaUnavailableTitle": "Gói bác sĩ chưa được mở cho tài khoản này",
+    "betaUnavailableBody": "Tính năng này đang thử nghiệm giới hạn cho nhóm bác sĩ beta do quản trị viên kích hoạt.",
+    "draftBannerTitle": "Noteim là thư ký, không phải bác sĩ",
+    "draftDisclaimer": "Bản nháp do AI soạn từ bản ghi âm. Cần bác sĩ kiểm tra và xác nhận trước khi dùng.",
+    "privacySummary": "Buổi ở chế độ khám bệnh được đánh dấu dữ liệu sức khỏe, tự xóa tệp âm thanh mặc định sau 7 ngày và ẩn khỏi MCP (Claude, ChatGPT).",
+    "defaultModeLabel": "Bật chế độ khám bệnh mặc định cho buổi ghi mới",
+    "defaultModeDescription": "Mỗi buổi ghi mới sẽ yêu cầu xác nhận bệnh nhân đồng ý trước khi bắt đầu và đặt tiêu đề trung tính không chứa tên bệnh nhân.",
+    "retentionTitle": "Thời hạn lưu tệp âm thanh buổi khám",
+    "retentionDescription": "Mặc định là 7 ngày. Hết hạn, tệp âm thanh gốc được tự động xóa trong khi bản nháp văn bản vẫn được giữ cho đến khi bạn tự xóa.",
+    "retentionDaysOption": "{days} ngày",
+    "doctorNameTitle": "Tên bác sĩ hiển thị trên bản dặn dò (tùy chọn)",
+    "doctorNameDescription": "Để trống nếu bạn không muốn in tên bác sĩ trên bản dặn dò gửi cho bệnh nhân.",
+    "doctorNameLabel": "Tên bác sĩ",
+    "doctorNamePlaceholder": "Ví dụ: BS. Nguyễn Minh",
+    "customTermsTitle": "Từ điển thuật ngữ riêng của bác sĩ",
+    "customTermsDescription": "Thêm tên thuốc, tên bệnh viện hoặc đồng nghiệp thường dùng (tối đa 200 từ, mỗi từ tối đa 60 ký tự) để bộ chép lời nhận diện chính xác hơn. Danh sách này không ghi vào nhật ký hệ thống.",
+    "customTermInputLabel": "Thuật ngữ mới",
+    "customTermPlaceholder": "Ví dụ: Augmentin, Bệnh viện Chợ Rẫy",
+    "customTermAdd": "Thêm từ",
+    "customTermsEmpty": "Chưa có từ riêng nào. Bộ từ điển y khoa chuẩn của Noteim vẫn được dùng tự động cho buổi khám.",
+    "customTermRemoveAria": "Xóa từ {term}",
+    "termInvalid": "Vui lòng nhập từ hợp lệ (tối đa 60 ký tự).",
+    "termDuplicate": "Từ này đã có trong danh sách.",
+    "termLimitReached": "Đã đạt giới hạn tối đa {max} từ riêng.",
+    "termAddedToast": "Đã thêm vào từ điển riêng.",
+    "termRemovedToast": "Đã xóa khỏi từ điển riêng.",
+    "savedToast": "Đã lưu cài đặt Gói bác sĩ."
   }
 }

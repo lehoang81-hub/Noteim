@@ -87,6 +87,8 @@ export const users = noteimSchema.table(
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
     /** P1.8 M10: thời điểm hoàn tất hoặc bỏ qua hướng dẫn 3 bước lần đầu (null = chưa xem). */
     introCompletedAt: timestamp("intro_completed_at", { withTimezone: true }),
+    /** P1.7a Gói bác sĩ: cấu hình chế độ khám bệnh, thời hạn âm thanh mặc định và từ riêng (tối đa 200 từ). */
+    doctorPrefs: jsonb("doctor_prefs"),
     anonymousUsedSessions: integer("anonymous_used_sessions")
       .notNull()
       .default(0),
@@ -383,6 +385,8 @@ export const sessions = noteimSchema.table(
     headlineTag: jsonb("headline_tag"),
     openTaskCount: integer("open_task_count").notNull().default(0),
     isSample: boolean("is_sample").notNull().default(false),
+    /** P1.7a Gói bác sĩ: đánh dấu buổi khám bệnh (dữ liệu sức khỏe), mặc định 7 ngày lưu âm thanh và ẩn khỏi MCP. */
+    isHealthData: boolean("is_health_data").notNull().default(false),
     /** P1-01 Geo-Voice Note: tọa độ lấy 1 lần lúc bắt đầu ghi âm (nullable, chỉ chủ buổi thấy). */
     geoLat: doublePrecision("geo_lat"),
     geoLng: doublePrecision("geo_lng"),
@@ -398,6 +402,8 @@ export const sessions = noteimSchema.table(
     index("sessions_workspace_idx").on(table.workspaceId),
     // Cron asr-retry quét theo stage + thời điểm cập nhật (C1-05)
     index("sessions_asr_stage_idx").on(table.asrStage, table.asrUpdatedAt),
+    // Lọc buổi khám bệnh (dữ liệu sức khỏe) trong MCP và danh sách (P1.7a)
+    index("sessions_user_health_idx").on(table.userId, table.isHealthData),
   ],
 );
 
@@ -850,6 +856,8 @@ export const betaAllowlist = noteimSchema.table("beta_allowlist", {
   email: text("email").primaryKey(),
   note: text("note"),
   addedBy: text("added_by"),
+  /** P1.7a: chỉ email được /admin bật cờ này mới thấy và dùng Gói bác sĩ. */
+  doctorBetaEnabled: boolean("doctor_beta_enabled").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

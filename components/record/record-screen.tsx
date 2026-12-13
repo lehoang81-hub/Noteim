@@ -19,7 +19,13 @@ const TemplateSheet = dynamic(() => import("@/components/record/sheets").then((m
 // dính ChunkLoadError vì bundle đã nằm sẵn từ lúc còn mạng.
 const importGapCheckSheet = () => import("@/components/record/gap-check");
 const GapCheckSheet = dynamic(() => importGapCheckSheet().then((m) => m.GapCheckSheet), { ssr: false });
-import { ConsentSheet, ConsentReceiptSheet, MicPermissionSheet, type SpeechChoice } from "@/components/record/sheets";
+import {
+  ConsentSheet,
+  ConsentReceiptSheet,
+  MicPermissionSheet,
+  type ClinicalStartChoice,
+  type SpeechChoice,
+} from "@/components/record/sheets";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Banner, MicDrawing } from "@/components/ui/feedback";
@@ -246,13 +252,20 @@ export function RecordScreen() {
 
   /* ----- Luồng bắt đầu ghi (M2-01) ----- */
 
-  function beginRecording(announce: boolean, speech?: SpeechChoice, folderId?: string | null, receipts?: ConsentReceipt[]) {
+  function beginRecording(
+    announce: boolean,
+    speech?: SpeechChoice,
+    folderId?: string | null,
+    receipts?: ConsentReceipt[],
+    clinical?: ClinicalStartChoice,
+  ) {
     if (recording.status !== "idle") return;
     // Kế thừa mẫu theo thư mục (GC-05, đặc tả v1.1 §4.7): thư mục chọn nghề
     // một lần thì buổi mới dùng mẫu đó; đổi mẫu riêng trên màn ghi vẫn được
     // (override từng buổi). Thư mục không có mẫu hoặc không chọn thư mục thì
     // theo mẫu mặc định của người dùng.
     const folder = folderId ? folders.data?.find((f) => f.id === folderId) : null;
+    const isHealthData = clinical?.isHealthData === true;
     const templateId =
       folder?.template_id ?? recording.templateId ?? me.data?.default_template_id ?? templates.data?.[0]?.id ?? null;
     // Băng thu trước lúc bấm (giai đoạn xin quyền/xác nhận) không thuộc buổi
@@ -266,8 +279,19 @@ export function RecordScreen() {
       .catch(() => undefined);
     startRecording({
       templateId,
-      // Biên nhận đồng ý đi kèm khi mẫu nhạy cảm (GC-05, đặc tả §4.6)
-      consent: { confirmed: true, announced: announce, receipts },
+      // Biên nhận đồng ý đi kèm khi mẫu nhạy cảm hoặc chế độ khám bệnh
+      consent: {
+        confirmed: true,
+        announced: announce,
+        ...(isHealthData
+          ? {
+              patient_consent_confirmed: true,
+              patient_consent_at: clinical?.patientConsentAt ?? new Date().toISOString(),
+            }
+          : {}),
+        receipts,
+      },
+      isHealthData,
       speech: speech ?? {
         primary_language: me.data?.default_speech_language ?? (locale as Lang),
         auto_detect: me.data?.auto_detect_languages ?? true,
@@ -318,7 +342,10 @@ export function RecordScreen() {
     decided.current = true;
     // P0-01: hết hạn mức tháng vẫn cho ghi âm để không mất bản ghi; hiện
     // cảnh báo rõ trên màn ghi âm và chặn ở bước xử lý AI.
-    if (me.data.consent_reminder) {
+    // P1.7a: khi tài khoản bật Gói bác sĩ (chế độ khám bệnh), LUÔN mở bảng xác nhận đồng ý bệnh nhân.
+    const mustAskClinical =
+      me.data.doctor_beta_eligible === true && me.data.doctor_prefs?.enabled === true;
+    if (me.data.consent_reminder || mustAskClinical) {
       const id = window.setTimeout(() => setGate("consent"), 0);
       return () => window.clearTimeout(id);
     }
@@ -336,7 +363,9 @@ export function RecordScreen() {
     }
     if (mic.status !== "on") return;
     markMicGranted();
-    const remind = !!me.data?.consent_reminder;
+    const mustAskClinical =
+      me.data?.doctor_beta_eligible === true && me.data?.doctor_prefs?.enabled === true;
+    const remind = !!me.data?.consent_reminder || mustAskClinical;
     const id = window.setTimeout(() => {
       if (remind) setGate("consent");
       else beginRef.current(false);
@@ -486,7 +515,10 @@ export function RecordScreen() {
       toast.show({ tone: "error", message: t("endError") });
       return;
     }
-    const title = tLib("sessionAt", { time: clockTime(snapshot.startedAtClock ?? Date.now()) });
+    const clock = clockTime(snapshot.startedAtClock ?? Date.now());
+    const title = snapshot.isHealthData
+      ? tLib("clinicalSessionAt", { time: clock })
+      : tLib("sessionAt", { time: clock });
     const geo = geoRef.current;
     setFolding(true); // khoảnh khắc "Kết thúc ghi": dải giọng gấp thành thẻ
     try {
@@ -504,6 +536,7 @@ export function RecordScreen() {
           photos: snapshot.photos.map(({ id, timestamp_sec, url }) => ({ id, timestamp_sec, url })),
           levels: snapshot.levels,
           consent: snapshot.consent,
+          is_health_data: snapshot.isHealthData || undefined,
           // Kết quả rà thiếu gần nhất và câu hỏi chờ Hỏi AI đi kèm buổi (GC-04,
           // đặc tả v1.1 §4.5): chưa rà/bấm Hỏi AI lần nào thì không có
           gap_check: snapshot.gapCheck
@@ -959,7 +992,11 @@ export function RecordScreen() {
         defaultLanguage={me.data?.default_speech_language ?? (locale as Lang)}
         defaultAutoDetect={me.data?.auto_detect_languages ?? true}
         defaultTemplateId={me.data?.default_template_id ?? templates.data?.[0]?.id ?? null}
-        onConfirm={(announced, speech, folderId, receipts) => beginRecording(announced, speech, folderId, receipts)}
+        doctorBetaEligible={me.data?.doctor_beta_eligible === true}
+        defaultClinicalMode={me.data?.doctor_prefs?.enabled === true}
+        onConfirm={(announced, speech, folderId, receipts, clinical) =>
+          beginRecording(announced, speech, folderId, receipts, clinical)
+        }
         onCancel={() => router.push("/")}
       />
       {/* Hết hạn mức tháng: nút ghi âm vẫn bấm được, bảng giải thích + gói Pro (M2-04) */}

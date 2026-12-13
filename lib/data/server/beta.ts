@@ -70,6 +70,19 @@ export async function checkBetaAccess(email: string): Promise<BetaAccessCheck> {
 
 /* ---------- Quản lý beta_allowlist (admin) ---------- */
 
+export async function isDoctorBetaEligible(email?: string | null): Promise<boolean> {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || !isDatabaseConfigured()) return false;
+  const db = getDb();
+  const [row] = await db
+    .select({ doctorBetaEnabled: betaAllowlist.doctorBetaEnabled })
+    .from(betaAllowlist)
+    .where(eq(betaAllowlist.email, normalized))
+    .limit(1);
+  return row?.doctorBetaEnabled === true;
+}
+
 export async function listBetaAllowlist() {
   const db = getDb();
   const rows = await db
@@ -80,11 +93,17 @@ export async function listBetaAllowlist() {
     email: r.email,
     note: r.note,
     added_by: r.addedBy,
+    doctor_beta_enabled: r.doctorBetaEnabled,
     created_at: r.createdAt.toISOString(),
   }));
 }
 
-export async function addBetaAllowlistEmail(email: string, note: string | null, addedBy: string) {
+export async function addBetaAllowlistEmail(
+  email: string,
+  note: string | null,
+  addedBy: string,
+  doctorBetaEnabled = false,
+) {
   const normalized = email.trim().toLowerCase();
   const db = getDb();
   const [row] = await db
@@ -93,12 +112,14 @@ export async function addBetaAllowlistEmail(email: string, note: string | null, 
       email: normalized,
       note: note?.trim() || null,
       addedBy: addedBy.trim().toLowerCase(),
+      doctorBetaEnabled: Boolean(doctorBetaEnabled),
     })
     .onConflictDoUpdate({
       target: betaAllowlist.email,
       set: {
         note: note?.trim() || null,
         addedBy: addedBy.trim().toLowerCase(),
+        doctorBetaEnabled: Boolean(doctorBetaEnabled),
       },
     })
     .returning();
@@ -106,6 +127,25 @@ export async function addBetaAllowlistEmail(email: string, note: string | null, 
     email: row.email,
     note: row.note,
     added_by: row.addedBy,
+    doctor_beta_enabled: row.doctorBetaEnabled,
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+export async function setBetaDoctorEnabled(email: string, enabled: boolean) {
+  const normalized = email.trim().toLowerCase();
+  const db = getDb();
+  const [row] = await db
+    .update(betaAllowlist)
+    .set({ doctorBetaEnabled: Boolean(enabled) })
+    .where(eq(betaAllowlist.email, normalized))
+    .returning();
+  if (!row) return null;
+  return {
+    email: row.email,
+    note: row.note,
+    added_by: row.addedBy,
+    doctor_beta_enabled: row.doctorBetaEnabled,
     created_at: row.createdAt.toISOString(),
   };
 }

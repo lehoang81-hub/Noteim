@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BookA, Building2, CircleHelp, ContactRound, FileText, Gem, HardDriveDownload, Languages, LayoutTemplate, MessageSquarePlus, Mic, Palette, Plug, Shield, ShieldCheck, Trash2, UserRound, Users, Webhook } from "lucide-react";
+import { Bell, BookA, Building2, CircleHelp, ContactRound, FileText, Gem, HardDriveDownload, Languages, LayoutTemplate, MessageSquarePlus, Mic, Palette, Plug, Shield, ShieldCheck, Stethoscope, Trash2, UserRound, Users, Webhook } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -15,6 +15,7 @@ import { StorageSection } from "./storage-section";
 import { TrashSection } from "./trash-section";
 import { IntegrationsSection } from "./integrations-section";
 import { McpSection } from "./mcp-section";
+import { DoctorSection } from "./doctor-section";
 import { PrivacySection } from "./privacy-section";
 import { AppearanceSection } from "./appearance-section";
 import { PlanSection } from "./plan-section";
@@ -36,6 +37,7 @@ import { useIsRemoteSession } from "@/lib/data";
 export const SECTION_IDS = [
   "tai-khoan",
   "ho-so",
+  "goi-bac-si",
   "mau-tom-tat",
   "tu-dien",
   "danh-ba",
@@ -60,6 +62,7 @@ const TEAM_ONLY_SECTIONS: SectionId[] = ["nhom"];
 export const SECTION_ICONS: Record<SectionId, typeof Users> = {
   "tai-khoan": UserRound,
   "ho-so": Users,
+  "goi-bac-si": Stethoscope,
   "mau-tom-tat": LayoutTemplate,
   "tu-dien": BookA,
   "danh-ba": ContactRound,
@@ -87,6 +90,8 @@ function SectionBody({ id }: { id: SectionId }) {
       return <AccountEntry variant="settings" />;
     case "ho-so":
       return <ProfileSection />;
+    case "goi-bac-si":
+      return <DoctorSection />;
     case "mau-tom-tat":
       return <TemplatesSection />;
     case "tu-dien":
@@ -125,6 +130,7 @@ function SectionMenu({ active }: { active: SectionId | null }) {
   const { isTeam } = useTeamWorkspace();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [doctorBetaEligible, setDoctorBetaEligible] = useState(false);
   const [integrationsEnabled, setIntegrationsEnabled] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
 
@@ -133,8 +139,10 @@ function SectionMenu({ active }: { active: SectionId | null }) {
     let alive = true;
     void fetch("/api/data/me", { credentials: "same-origin", cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { is_admin?: boolean } | null) => {
-        if (alive && d?.is_admin) setIsAdmin(true);
+      .then((d: { is_admin?: boolean; doctor_beta_eligible?: boolean } | null) => {
+        if (!alive) return;
+        if (d?.is_admin) setIsAdmin(true);
+        if (d?.doctor_beta_eligible) setDoctorBetaEligible(true);
       })
       .catch(() => undefined);
     void fetch("/api/data/integrations", { credentials: "same-origin", cache: "no-store" })
@@ -157,6 +165,7 @@ function SectionMenu({ active }: { active: SectionId | null }) {
       {SECTION_IDS.map((id) => {
         const Icon = SECTION_ICONS[id];
         if (!isTeam && TEAM_ONLY_SECTIONS.includes(id)) return null;
+        if (id === "goi-bac-si" && !doctorBetaEligible) return null;
         if (id === "tich-hop" && !integrationsEnabled) return null;
         if (id === "thong-bao" && !pushEnabled) return null;
         return (

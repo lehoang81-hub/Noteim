@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Trash2, UserRoundPen, X } from "lucide-react";
+import { AlertTriangle, Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Stethoscope, Trash2, UserRoundPen, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -601,12 +601,43 @@ function Loaded({
         ) : null}
         {/* Huy hiệu "Mẫu" và dòng thiếu âm thanh (sau PR #87, hết nhầm buổi mẫu/
             buổi thử với buổi thật): đặt ngay dưới dòng meta của buổi. */}
-        {detail.is_sample ? (
-          <p className="mt-2">
-            <span className="inline-flex items-center rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-medium text-ink-2">
-              {t("sampleBadge")}
-            </span>
-          </p>
+        {detail.is_sample || detail.is_health_data || me.data?.doctor_beta_eligible ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {detail.is_sample ? (
+              <span className="inline-flex items-center rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-medium text-ink-2">
+                {t("sampleBadge")}
+              </span>
+            ) : null}
+            {detail.is_health_data ? (
+              <span
+                data-testid="health-data-badge"
+                className="inline-flex items-center gap-1 rounded-pill border border-sen/40 bg-sen/10 px-2.5 py-0.5 text-caption font-medium text-ink"
+              >
+                <Stethoscope aria-hidden={true} className="size-3.5 text-sen" strokeWidth={1.75} />
+                {t("healthDataBadge")}
+              </span>
+            ) : null}
+            {me.data?.doctor_beta_eligible && !detail.is_sample ? (
+              <button
+                type="button"
+                data-testid="session-clinical-toggle"
+                onClick={async () => {
+                  try {
+                    await data.sessions.update(detail.id, { is_health_data: !detail.is_health_data });
+                    toast.show({
+                      tone: "success",
+                      message: !detail.is_health_data ? t("clinicalModeOnToast") : t("clinicalModeOffToast"),
+                    });
+                  } catch {
+                    toast.show({ tone: "error", message: t("saveError") });
+                  }
+                }}
+                className="inline-flex min-h-8 items-center gap-1 rounded-control px-2 text-caption text-ink-3 underline-offset-2 hover:bg-surface-2 hover:text-ink hover:underline"
+              >
+                {detail.is_health_data ? t("clinicalModeTurnOff") : t("clinicalModeTurnOn")}
+              </button>
+            ) : null}
+          </div>
         ) : null}
         {detail.status === "ready" && !hasAudio ? (
           pendingAudio ? (

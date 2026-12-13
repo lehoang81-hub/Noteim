@@ -22,6 +22,7 @@ type AllowlistItem = {
   email: string;
   note: string | null;
   added_by: string | null;
+  doctor_beta_enabled?: boolean;
   created_at: string;
 };
 
@@ -95,6 +96,7 @@ export function AdminScreen() {
   const [metrics, setMetrics] = useState<MetricsPayload | null>(null);
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
+  const [addDoctorBeta, setAddDoctorBeta] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
@@ -156,12 +158,35 @@ export function AdminScreen() {
       const res = await fetch("/api/admin/allowlist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), note: note.trim() || null }),
+        body: JSON.stringify({
+          email: email.trim(),
+          note: note.trim() || null,
+          doctor_beta_enabled: addDoctorBeta,
+        }),
       });
       if (!res.ok) throw new Error("add_failed");
       setEmail("");
       setNote("");
+      setAddDoctorBeta(false);
       toast.show({ tone: "success", message: t("added") });
+      await loadAll();
+    } catch {
+      toast.show({ tone: "error", message: t("actionError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleDoctorBeta(target: string, next: boolean) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/allowlist", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target, doctor_beta_enabled: next }),
+      });
+      if (!res.ok) throw new Error("patch_failed");
+      toast.show({ tone: "success", message: t("doctorBetaUpdated") });
       await loadAll();
     } catch {
       toast.show({ tone: "error", message: t("actionError") });
@@ -365,29 +390,41 @@ export function AdminScreen() {
               e.preventDefault();
               void addEmail();
             }}
-            className="flex flex-col gap-3 rounded-block border border-line bg-surface p-4 sm:flex-row sm:items-end"
+            className="flex flex-col gap-3 rounded-block border border-line bg-surface p-4"
           >
-            <div className="flex-1">
-              <TextField
-                label={t("emailLabel")}
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="ten@example.com"
-                required
-              />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <TextField
+                  label={t("emailLabel")}
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="ten@example.com"
+                  required
+                />
+              </div>
+              <div className="flex-1">
+                <TextField
+                  label={t("noteLabel")}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder={t("notePlaceholder")}
+                />
+              </div>
+              <Button type="submit" variant="primary" icon={Plus} loading={busy} disabled={busy || !email.trim()}>
+                {t("addButton")}
+              </Button>
             </div>
-            <div className="flex-1">
-              <TextField
-                label={t("noteLabel")}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder={t("notePlaceholder")}
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-small text-ink-2">
+              <input
+                type="checkbox"
+                data-testid="admin-add-doctor-beta"
+                checked={addDoctorBeta}
+                onChange={(e) => setAddDoctorBeta(e.target.checked)}
+                className="size-4 accent-[var(--sen)]"
               />
-            </div>
-            <Button type="submit" variant="primary" icon={Plus} loading={busy} disabled={busy || !email.trim()}>
-              {t("addButton")}
-            </Button>
+              <span>{t("doctorBetaEnableOnAdd")}</span>
+            </label>
           </form>
 
           {items.length === 0 ? (
@@ -395,7 +432,7 @@ export function AdminScreen() {
           ) : (
             <ul className="mt-4 divide-y divide-line rounded-block border border-line bg-surface">
               {items.map((item) => (
-                <li key={item.email} className="flex items-center justify-between gap-3 px-4 py-3">
+                <li key={item.email} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-body font-medium text-ink">{item.email}</p>
                     <p className="text-caption text-ink-3">
@@ -403,14 +440,25 @@ export function AdminScreen() {
                       {item.note ? ` (${item.note})` : ""}
                     </p>
                   </div>
-                  <Button
-                    variant="ghost"
-                    icon={Trash2}
-                    disabled={busy}
-                    onClick={() => void removeEmail(item.email)}
-                  >
-                    {t("remove")}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant={item.doctor_beta_enabled ? "primary" : "secondary"}
+                      disabled={busy}
+                      data-testid="admin-doctor-beta-toggle"
+                      data-email={item.email}
+                      onClick={() => void toggleDoctorBeta(item.email, !item.doctor_beta_enabled)}
+                    >
+                      {item.doctor_beta_enabled ? t("doctorBetaOn") : t("doctorBetaOff")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      icon={Trash2}
+                      disabled={busy}
+                      onClick={() => void removeEmail(item.email)}
+                    >
+                      {t("remove")}
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>

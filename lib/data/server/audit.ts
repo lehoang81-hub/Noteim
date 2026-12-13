@@ -34,7 +34,10 @@ export type AuditAction =
   | "backup_partial"
   | "export_docx"
   | "mcp_authorized"
-  | "mcp_revoked";
+  | "mcp_revoked"
+  | "doctor_mode_changed"
+  | "output_edited"
+  | "patient_instructions_shared";
 
 export type AuditEntry = {
   workspaceId?: string | null;

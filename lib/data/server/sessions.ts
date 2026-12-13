@@ -24,6 +24,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { MindmapTreeSchema } from "@/lib/mindmap/tree";
+import { normalizeDoctorPrefs } from "@/lib/doctor/types";
 import { mergeTranscriptSegments, type MergedSegment } from "@/lib/transcript/merge";
 import {
   analyzeTranscriptStability,
@@ -32,6 +33,7 @@ import {
   type TranscriptStabilityReport,
 } from "@/lib/transcript/stability";
 import { DataError } from "../errors";
+import { isDoctorBetaEligible } from "./beta";
 import { computeMindmapContentHash } from "./mindmap";
 import { planLimitsFor } from "./monthly-quota";
 import type { SessionAction } from "../session-actions";
@@ -116,6 +118,7 @@ export function toSession(row: SessionRow): Session {
     asr_stage: (row.asrStage as Session["asr_stage"]) ?? undefined,
     asr_error: row.asrError ?? undefined,
     is_sample: row.isSample || undefined,
+    is_health_data: row.isHealthData || undefined,
     trial_recording: row.trialRecording || undefined,
     created_at: row.createdAt.toISOString(),
     audio_expires_at: iso(row.audioExpiresAt),
@@ -127,6 +130,8 @@ export function toSession(row: SessionRow): Session {
     consent: {
       confirmed: Boolean(consent.confirmed),
       announced: Boolean(consent.announced),
+      patient_consent_confirmed: consent.patient_consent_confirmed,
+      patient_consent_at: consent.patient_consent_at,
       receipts: consent.receipts,
     },
     participant_contact_ids: row.participantContactIds ?? [],
@@ -447,6 +452,15 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
           levels: [],
         };
 
+  const wantsHealth = source.kind === "recording" && source.draft.is_health_data === true;
+  if (wantsHealth && !(await isDoctorBetaEligible(ctx.email))) {
+    throw new ApiError(403, "doctor_beta_required", "Tài khoản chưa được bật Gói bác sĩ trong danh sách beta.");
+  }
+  const doctorPrefs = normalizeDoctorPrefs(user?.doctorPrefs);
+  const initialAudioExpiresAt = wantsHealth
+    ? new Date(now.getTime() + doctorPrefs.default_retention_days * 86_400_000)
+    : null;
+
   const detail: SessionDetail = {
     id,
     user_id: ctx.userId,
@@ -465,13 +479,16 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
     duration_sec: draft.duration_sec,
     size_bytes: source.kind === "recording" ? Math.round(draft.duration_sec * 3000) : Math.round(draft.duration_sec * 16_000),
     created_at: now.toISOString(),
-    audio_expires_at: null,
+    audio_expires_at: initialAudioExpiresAt ? initialAudioExpiresAt.toISOString() : null,
+    is_health_data: wantsHealth || undefined,
     // Buổi tạo từ màn ghi âm chưa thu tiếng thật (PR 04 mới lưu R2): bản ghi thử
     trial_recording: source.kind === "recording" ? true : undefined,
     consent: draft.consent
       ? {
           confirmed: draft.consent.confirmed,
           announced: draft.consent.announced,
+          patient_consent_confirmed: draft.consent.patient_consent_confirmed,
+          patient_consent_at: draft.consent.patient_consent_at,
           receipts: draft.consent.receipts,
         }
       : { confirmed: true, announced: false },
@@ -523,6 +540,8 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
     durationSec: Math.round(detail.duration_sec),
     sizeBytes: Math.round(detail.size_bytes),
     trialRecording: source.kind === "recording",
+    isHealthData: wantsHealth,
+    audioExpiresAt: initialAudioExpiresAt,
     consent: detail.consent,
     peaksThumb: detail.peaks_thumb,
     speakerColorsThumb: detail.speaker_colors_thumb,
@@ -603,6 +622,12 @@ async function finalizeProcessing(row: SessionRow): Promise<void> {
         draft: null,
       })
       .where(eq(sessionDetails.sessionId, row.id));
+    const clinicalDays = normalizeDoctorPrefs(planRow?.doctorPrefs).default_retention_days;
+    const nextAudioExpiresAt = row.isHealthData
+      ? new Date(row.createdAt.getTime() + clinicalDays * 86400_000)
+      : (planRow?.plan ?? "free") === "free"
+        ? new Date(row.createdAt.getTime() + 7 * 86400_000)
+        : null;
     await db
       .update(sessions)
       .set({
@@ -613,9 +638,8 @@ async function finalizeProcessing(row: SessionRow): Promise<void> {
         openTaskCount: content.open_task_count,
         peaksThumb: content.peaks_thumb,
         speakerColorsThumb: content.speaker_colors_thumb,
-        // Gói Free: bản gốc tự xóa sau 7 ngày; Pro giữ đến khi tự dọn
-        audioExpiresAt:
-          (planRow?.plan ?? "free") === "free" ? new Date(row.createdAt.getTime() + 7 * 86400_000) : null,
+        // Buổi khám bệnh mặc định 7 ngày (theo doctor_prefs); Free 7 ngày; Pro giữ đến khi tự dọn
+        audioExpiresAt: nextAudioExpiresAt,
       })
       .where(eq(sessions.id, row.id));
     return;
@@ -792,6 +816,7 @@ export async function updateSession(
       | "template_id"
       | "participant_contact_ids"
       | "audio_expires_at"
+      | "is_health_data"
       | "geo_lat"
       | "geo_lng"
       | "geo_accuracy_m"
@@ -801,12 +826,25 @@ export async function updateSession(
   >,
 ): Promise<void> {
   const db = getDb();
-  await getOwnedSessionRow(ctx, id);
+  const row = await getOwnedSessionRow(ctx, id);
   const set: Record<string, unknown> = {};
   if (patch.title !== undefined) set.title = patch.title;
   if (patch.template_id !== undefined) set.templateId = patch.template_id;
   if (patch.participant_contact_ids !== undefined) set.participantContactIds = patch.participant_contact_ids;
   if (patch.audio_expires_at !== undefined) set.audioExpiresAt = patch.audio_expires_at ? new Date(patch.audio_expires_at) : null;
+  if (patch.is_health_data !== undefined) {
+    if (patch.is_health_data && !(await isDoctorBetaEligible(ctx.email))) {
+      throw new ApiError(403, "doctor_beta_required", "Tài khoản chưa được bật Gói bác sĩ trong danh sách beta.");
+    }
+    set.isHealthData = Boolean(patch.is_health_data);
+    if (patch.is_health_data && patch.audio_expires_at === undefined && !row.audioExpiresAt) {
+      const userRow = (
+        await db.select({ doctorPrefs: users.doctorPrefs }).from(users).where(eq(users.id, ctx.userId)).limit(1)
+      )[0];
+      const days = normalizeDoctorPrefs(userRow?.doctorPrefs).default_retention_days;
+      set.audioExpiresAt = new Date(Date.now() + days * 86_400_000);
+    }
+  }
   if (patch.geo_lat !== undefined) set.geoLat = patch.geo_lat ?? null;
   if (patch.geo_lng !== undefined) set.geoLng = patch.geo_lng ?? null;
   if (patch.geo_accuracy_m !== undefined) set.geoAccuracyM = patch.geo_accuracy_m ?? null;

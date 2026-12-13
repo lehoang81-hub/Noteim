@@ -71,8 +71,10 @@ export const remoteSource: DataSource = {
       if (patch.default_report_language !== undefined) snake.default_report_language = patch.default_report_language;
       if (patch.auto_translate_on_send !== undefined) snake.auto_translate_on_send = patch.auto_translate_on_send;
       if (patch.listening_prefs !== undefined) snake.listening_prefs = patch.listening_prefs ?? null;
+      if (patch.doctor_prefs !== undefined) snake.doctor_prefs = patch.doctor_prefs ?? null;
       if (patch.onboarded_at !== undefined) snake.onboarded_at = patch.onboarded_at;
       await apiSend("/api/data/me", "PATCH", snake);
+      notifyDataChanged();
     },
     quota: async () => {
       const r = await apiGet<MeResponse>("/api/data/me");

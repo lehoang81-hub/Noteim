@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 const consentSchema = z.object({
   confirmed: z.boolean(),
   announced: z.boolean(),
+  patient_consent_confirmed: z.boolean().optional(),
+  patient_consent_at: z.string().max(64).optional(),
   receipts: z
     .array(
       z.object({
@@ -51,7 +53,8 @@ const draftSchema = z
     bookmarks: z.array(z.object({ timestamp_sec: z.number(), tag: z.string().nullable(), note: z.string().max(2000).optional() })).max(500),
     photos: z.array(z.object({ id: z.string(), timestamp_sec: z.number(), url: z.string().default("") })).max(50),
     levels: z.array(z.number()).max(24 * 3600),
-    consent: z.object({ confirmed: z.boolean(), announced: z.boolean(), receipts: consentSchema.shape.receipts }).optional(),
+    consent: consentSchema.optional(),
+    is_health_data: z.boolean().optional(),
     folder_id: z.string().optional(),
     gap_check: gapCheckSchema.nullable().optional(),
     pending_ai_questions: z.array(z.string().max(1000)).max(50).optional(),

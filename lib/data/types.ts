@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DoctorPrefsSchema } from "@/lib/doctor/types";
 
 /*
  * Kiểu dữ liệu của Noteim. Nguồn sự thật: docs/04-data-contract.md.
@@ -90,6 +91,10 @@ export const User = z.object({
       skip_fillers: z.boolean().catch(false),
     })
     .catch({ enabled: false, denoise: true, level: true, skip_silence: true, skip_fillers: false }),
+  /** P1.7a Gói bác sĩ: cấu hình chế độ khám bệnh, thời hạn âm thanh và từ riêng (tối đa 200 từ). */
+  doctor_prefs: DoctorPrefsSchema.nullable().optional().catch(null),
+  /** P1.7a: chỉ true khi email có trong beta_allowlist và /admin bật Gói bác sĩ. */
+  doctor_beta_eligible: z.boolean().optional().catch(false),
 });
 export type User = z.infer<typeof User>;
 export type ListeningPrefs = NonNullable<User["listening_prefs"]>;
@@ -197,6 +202,8 @@ export const Session = z.object({
   asr_error: z.string().nullable().optional().catch(undefined),
   /** Buổi ghi mẫu theo nghề (M4-04) — huy hiệu "Mẫu" nơi liệt kê, không lẫn với buổi thật */
   is_sample: z.boolean().optional().catch(undefined),
+  /** P1.7a Gói bác sĩ: đánh dấu buổi khám bệnh (dữ liệu sức khỏe), mặc định 7 ngày âm thanh và ẩn khỏi MCP. */
+  is_health_data: z.boolean().optional().catch(false),
   /** Buổi tạo từ màn ghi âm hiện tại: chưa thu tiếng thật, không lưu âm thanh (chờ PR 04) */
   trial_recording: z.boolean().optional().catch(undefined),
   created_at: z.string(),
@@ -210,6 +217,9 @@ export const Session = z.object({
   consent: z.object({
     confirmed: z.boolean(),
     announced: z.boolean(),
+    /** P1.7a: xác nhận đồng ý ghi âm của bệnh nhân (chế độ khám bệnh). */
+    patient_consent_confirmed: z.boolean().optional().catch(undefined),
+    patient_consent_at: z.string().optional().catch(undefined),
     /** Biên nhận đồng ý ghi âm (GC-05, đặc tả v1.1 §4.6); buổi cũ không có */
     receipts: z.array(ConsentReceipt).optional().catch(undefined),
   }),

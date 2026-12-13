@@ -29,7 +29,13 @@ export type RecordingPhoto = { id: string; timestamp_sec: number; url: string };
 
 /** Biên nhận đồng ý ghi âm (GC-05, đặc tả v1.1 §4.6): buổi dùng mẫu nhạy cảm
  * bắt buộc có biên nhận (ai đồng ý, lúc nào, bằng cách nào) trước khi ghi. */
-export type RecordingConsent = { confirmed: boolean; announced: boolean; receipts?: ConsentReceipt[] };
+export type RecordingConsent = {
+  confirmed: boolean;
+  announced: boolean;
+  patient_consent_confirmed?: boolean;
+  patient_consent_at?: string;
+  receipts?: ConsentReceipt[];
+};
 
 /** Ngôn ngữ chọn ở bảng "Bắt đầu ghi" (M6-02, issue #44) */
 export type RecordingSpeech = { primary_language: Lang; auto_detect: boolean };
@@ -56,6 +62,8 @@ export type RecordingSnapshot = {
   interrupted: boolean;
   templateId: string | null;
   consent: RecordingConsent;
+  /** P1.7a: đánh dấu buổi khám bệnh (dữ liệu sức khỏe). */
+  isHealthData: boolean;
   /** Ngôn ngữ chính và công tắc "Có thể có tiếng khác" chọn lúc bắt đầu (M6-02) */
   speech: RecordingSpeech;
   /** Thư mục chọn lúc bắt đầu ghi (GC-05); null là không thuộc thư mục nào */
@@ -86,6 +94,7 @@ const INITIAL: RecordingSnapshot = {
   interrupted: false,
   templateId: null,
   consent: { confirmed: false, announced: false },
+  isHealthData: false,
   speech: { primary_language: "vi", auto_detect: true },
   folderId: null,
   startedAtClock: null,
@@ -145,6 +154,7 @@ function load(): void {
       interrupted: wasActive,
       templateId: parsed.templateId ?? null,
       consent: parsed.consent ?? INITIAL.consent,
+      isHealthData: parsed.isHealthData === true,
       speech: parsed.speech ?? { primary_language: "vi", auto_detect: true },
       folderId: typeof parsed.folderId === "string" ? parsed.folderId : null,
       startedAtClock: parsed.startedAtClock ?? null,
@@ -204,6 +214,8 @@ export function startRecording(opts: {
   speech: RecordingSpeech;
   /** Thư mục chọn ở bảng bắt đầu ghi (GC-05) */
   folderId?: string | null;
+  /** P1.7a: đánh dấu buổi khám bệnh (dữ liệu sức khỏe). */
+  isHealthData?: boolean;
 }) {
   load();
   const now = nowMs();
@@ -214,6 +226,7 @@ export function startRecording(opts: {
     interrupted: false,
     templateId: opts.templateId,
     consent: opts.consent,
+    isHealthData: opts.isHealthData === true,
     speech: opts.speech,
     folderId: opts.folderId ?? null,
     startedAtClock: now,
