@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DoctorPrefsSchema } from "@/lib/doctor/types";
+import { LawyerPrefsSchema } from "@/lib/lawyer/types";
 
 /*
  * Kiểu dữ liệu của Noteim. Nguồn sự thật: docs/04-data-contract.md.
@@ -95,6 +96,10 @@ export const User = z.object({
   doctor_prefs: DoctorPrefsSchema.nullable().optional().catch(null),
   /** P1.7a: chỉ true khi email có trong beta_allowlist và /admin bật Gói bác sĩ. */
   doctor_beta_eligible: z.boolean().optional().catch(false),
+  /** P1.7b Gói luật sư: cấu hình chế độ buổi làm việc với khách hàng. */
+  lawyer_prefs: LawyerPrefsSchema.nullable().optional().catch(null),
+  /** P1.7b: chỉ true khi email có trong beta_allowlist và /admin bật Gói luật sư. */
+  lawyer_beta_eligible: z.boolean().optional().catch(false),
 });
 export type User = z.infer<typeof User>;
 export type ListeningPrefs = NonNullable<User["listening_prefs"]>;

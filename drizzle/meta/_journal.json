@@ -127,6 +127,13 @@
       "when": 1797127684007,
       "tag": "0017_opposite_oracle",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797149612570,
+      "tag": "0018_wonderful_supernaut",
+      "breakpoints": true
     }
   ]
 }

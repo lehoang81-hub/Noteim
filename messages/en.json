@@ -1402,7 +1402,8 @@
       "tich-hop": "Integrations",
       "thong-bao": "Notifications",
       "ket-noi-ai": "AI Connections (MCP)",
-      "goi-bac-si": "Doctor Pack"
+      "goi-bac-si": "Doctor Pack",
+      "goi-luat-su": "Lawyer Pack"
     },
     "notifications": {
       "toggleLabel": "Notify when processing finishes",
@@ -2032,7 +2033,14 @@
     "doctorBetaEnableOnAdd": "Enable Doctor Pack for this account",
     "doctorBetaOn": "Doctor Pack: On",
     "doctorBetaOff": "Doctor Pack: Off",
-    "doctorBetaUpdated": "Doctor Pack access updated."
+    "doctorBetaUpdated": "Doctor Pack access updated.",
+    "lawyerBetaEnableOnAdd": "Enable the Lawyer Pack for this account",
+    "lawyerBetaOn": "Lawyer Pack: On",
+    "lawyerBetaOff": "Lawyer Pack: Off",
+    "lawyerBetaUpdated": "Lawyer Pack updated for this email.",
+    "lawyerMcpOn": "Lawyer MCP: On",
+    "lawyerMcpOff": "Lawyer MCP: Off",
+    "lawyerMcpUpdated": "Lawyer session MCP flag updated."
   },
   "offline": {
     "title": "You are offline",
@@ -2435,5 +2443,41 @@
     "sharedToast": "Opened share sheet for patient instructions.",
     "copiedForZaloToast": "Patient instructions copied. Paste into Zalo to send.",
     "shareFailed": "Could not share patient instructions right now."
+  },
+  "lawyer": {
+    "betaUnavailableTitle": "The Lawyer Pack is not enabled for this account",
+    "betaUnavailableBody": "This feature is in a limited beta for lawyers activated by an administrator.",
+    "draftBannerTitle": "Noteim is a secretary, not a lawyer",
+    "draftDisclaimer": "AI drafted this from the recording. A lawyer must review and confirm it before use.",
+    "privacySummary": "Client-meeting sessions are marked privileged, audio files auto-delete after 7 days by default, public links are blocked, and they stay hidden from MCP (Claude, ChatGPT).",
+    "introLink": "What Noteim does and does not do for lawyers? See the intro page",
+    "defaultModeLabel": "Enable client-meeting mode by default",
+    "defaultModeDescription": "Each new recording asks you to read a consent notice to the client first and uses a neutral title without client names or case numbers.",
+    "retentionTitle": "Audio retention for client meetings",
+    "retentionDescription": "Default is 7 days. After expiry the original audio file is deleted automatically while the draft text stays until you delete it.",
+    "retentionDaysOption": "{days} days",
+    "lawyerNameTitle": "Lawyer name printed on minutes and client letters (optional)",
+    "lawyerNameDescription": "Leave empty if you do not want the lawyer name printed on client documents.",
+    "lawyerNameLabel": "Lawyer name",
+    "lawyerNamePlaceholder": "Example: Le Hoang, Esq.",
+    "customTermsTitle": "Custom legal dictionary",
+    "customTermsDescription": "Add agency names, document names or terms you use often (up to 200 terms, 60 characters each) so transcription recognizes them better. This list is never logged.",
+    "customTermInputLabel": "New term",
+    "customTermPlaceholder": "Example: statute of limitations, Land Registration Office",
+    "customTermAdd": "Add term",
+    "customTermsEmpty": "No custom terms yet. Noteim's standard Vietnamese legal dictionary still applies automatically.",
+    "customTermRemoveAria": "Remove term {term}",
+    "termInvalid": "Please enter a valid term (60 characters max).",
+    "termDuplicate": "This term is already in the list.",
+    "termLimitReached": "Reached the maximum of {max} custom terms.",
+    "termAddedToast": "Added to your custom dictionary.",
+    "termRemovedToast": "Removed from your custom dictionary.",
+    "savedToast": "Lawyer Pack settings saved.",
+    "demoTitle": "Simulated consultation sessions (Demo)",
+    "demoDescription": "Open a simulated scenario (not real client data) to try consultation minutes, client letters, the deadline ledger and Word export.",
+    "demo_lease": "Commercial lease dispute",
+    "demo_company": "Company formation and capital",
+    "demo_inheritance": "Inheritance and land boundary",
+    "demoOpenError": "Could not open the simulated session right now."
   }
 }

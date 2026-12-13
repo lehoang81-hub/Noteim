@@ -1402,7 +1402,8 @@
       "tich-hop": "연동",
       "thong-bao": "알림",
       "ket-noi-ai": "AI 연결 (MCP)",
-      "goi-bac-si": "의사 패키지"
+      "goi-bac-si": "의사 패키지",
+      "goi-luat-su": "변호사 팩"
     },
     "notifications": {
       "toggleLabel": "처리 완료 시 알림",
@@ -2032,7 +2033,14 @@
     "doctorBetaEnableOnAdd": "이 계정에 의사 패키지 활성화",
     "doctorBetaOn": "의사 패키지: 켜짐",
     "doctorBetaOff": "의사 패키지: 꺼짐",
-    "doctorBetaUpdated": "의사 패키지 권한을 업데이트했습니다."
+    "doctorBetaUpdated": "의사 패키지 권한을 업데이트했습니다.",
+    "lawyerBetaEnableOnAdd": "이 계정에 변호사 팩 켜기",
+    "lawyerBetaOn": "변호사 팩: 켜짐",
+    "lawyerBetaOff": "변호사 팩: 꺼짐",
+    "lawyerBetaUpdated": "이 이메일의 변호사 팩을 업데이트했습니다.",
+    "lawyerMcpOn": "변호사 MCP: 켜짐",
+    "lawyerMcpOff": "변호사 MCP: 꺼짐",
+    "lawyerMcpUpdated": "변호사 세션 MCP 플래그를 업데이트했습니다."
   },
   "offline": {
     "title": "오프라인 상태입니다",
@@ -2435,5 +2443,41 @@
     "sharedToast": "환자 안내문 공유 창을 열었습니다.",
     "copiedForZaloToast": "환자 안내문이 복사되었습니다. Zalo에 붙여넣어 보내세요.",
     "shareFailed": "지금은 환자 안내문을 공유할 수 없습니다."
+  },
+  "lawyer": {
+    "betaUnavailableTitle": "이 계정에는 변호사 팩이 아직 열려 있지 않습니다",
+    "betaUnavailableBody": "이 기능은 관리자가 활성화한 변호사 베타 그룹을 위한 제한적 시험 기능입니다.",
+    "draftBannerTitle": "Noteim은 비서이지 변호사가 아닙니다",
+    "draftDisclaimer": "녹음을 바탕으로 AI가 작성한 초안입니다. 사용 전 변호사의 검토와 확인이 필요합니다.",
+    "privacySummary": "고객 미팅 세션은 권한 데이터로 표시되며 오디오 파일은 기본 7일 후 자동 삭제되고, 공개 링크가 차단되며, MCP(Claude, ChatGPT)에서 숨겨집니다.",
+    "introLink": "Noteim이 변호사에게 도움이 되는 것과 아닌 것은? 소개 페이지 보기",
+    "defaultModeLabel": "새 녹음에 고객 미팅 모드 기본 켜기",
+    "defaultModeDescription": "새 녹음마다 시작 전에 고객에게 동의 문구를 읽어 주고, 고객 이름이나 사건 번호가 없는 중립 제목을 사용합니다.",
+    "retentionTitle": "고객 미팅 오디오 보관 기간",
+    "retentionDescription": "기본값은 7일입니다. 만료되면 원본 오디오 파일이 자동 삭제되지만 초안 텍스트는 직접 삭제할 때까지 유지됩니다.",
+    "retentionDaysOption": "{days}일",
+    "lawyerNameTitle": "회의록과 고객 편지에 표시될 변호사 이름(선택)",
+    "lawyerNameDescription": "고객에게 보내는 문서에 변호사 이름을 인쇄하지 않으려면 비워 두세요.",
+    "lawyerNameLabel": "변호사 이름",
+    "lawyerNamePlaceholder": "예: 레 호앙 변호사",
+    "customTermsTitle": "변호사 전용 법률 용어 사전",
+    "customTermsDescription": "자주 쓰는 기관명, 문서명, 용어를 추가하세요(최대 200개, 각 60자). 받아쓰기 인식이 더 정확해집니다. 이 목록은 로그에 기록되지 않습니다.",
+    "customTermInputLabel": "새 용어",
+    "customTermPlaceholder": "예: 제척기간, 토지등기소",
+    "customTermAdd": "용어 추가",
+    "customTermsEmpty": "아직 사용자 용어가 없습니다. Noteim의 표준 베트남 법률 용어 사전이 자동으로 적용됩니다.",
+    "customTermRemoveAria": "용어 {term} 삭제",
+    "termInvalid": "유효한 용어를 입력하세요(최대 60자).",
+    "termDuplicate": "이미 목록에 있는 용어입니다.",
+    "termLimitReached": "사용자 용어 최대 {max}개에 도달했습니다.",
+    "termAddedToast": "사용자 사전에 추가했습니다.",
+    "termRemovedToast": "사용자 사전에서 삭제했습니다.",
+    "savedToast": "변호사 팩 설정을 저장했습니다.",
+    "demoTitle": "모의 상담 세션(데모)",
+    "demoDescription": "가상 시나리오(실제 고객 데이터 아님)를 열어 상담 회의록, 고객 편지, 기한 장부, Word 내보내기를 시험해 보세요.",
+    "demo_lease": "상가 임대차 분쟁",
+    "demo_company": "법인 설립과 출자",
+    "demo_inheritance": "상속과 토지 경계",
+    "demoOpenError": "지금은 모의 세션을 열 수 없습니다."
   }
 }

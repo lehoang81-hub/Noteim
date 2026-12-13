@@ -8,6 +8,8 @@ import {
   listBetaAllowlist,
   removeBetaAllowlistEmail,
   setBetaDoctorEnabled,
+  setBetaLawyerEnabled,
+  setBetaLawyerMcpEnabled,
 } from "@/lib/data/server/beta";
 
 export const runtime = "nodejs";
@@ -18,13 +20,17 @@ const addSchema = z
     email: z.string().trim().email().max(200),
     note: z.string().trim().max(300).nullable().optional(),
     doctor_beta_enabled: z.boolean().optional(),
+    lawyer_beta_enabled: z.boolean().optional(),
+    lawyer_mcp_enabled: z.boolean().optional(),
   })
   .strict();
 
 const patchSchema = z
   .object({
     email: z.string().trim().email().max(200),
-    doctor_beta_enabled: z.boolean(),
+    doctor_beta_enabled: z.boolean().optional(),
+    lawyer_beta_enabled: z.boolean().optional(),
+    lawyer_mcp_enabled: z.boolean().optional(),
   })
   .strict();
 
@@ -58,6 +64,8 @@ export const POST = routeHandler(async (request: Request) => {
     body.note ?? null,
     ctx.email,
     body.doctor_beta_enabled ?? false,
+    body.lawyer_beta_enabled ?? false,
+    body.lawyer_mcp_enabled ?? false,
   );
   return Response.json({ item });
 });
@@ -70,7 +78,16 @@ export const PATCH = routeHandler(async (request: Request) => {
   } catch {
     return Response.json({ error: "bad_request", message: "Yêu cầu không hợp lệ." }, { status: 400 });
   }
-  const item = await setBetaDoctorEnabled(body.email, body.doctor_beta_enabled);
+  let item: Awaited<ReturnType<typeof setBetaDoctorEnabled>> = null;
+  if (body.doctor_beta_enabled !== undefined) {
+    item = await setBetaDoctorEnabled(body.email, body.doctor_beta_enabled);
+  }
+  if (body.lawyer_beta_enabled !== undefined) {
+    item = await setBetaLawyerEnabled(body.email, body.lawyer_beta_enabled);
+  }
+  if (body.lawyer_mcp_enabled !== undefined) {
+    item = await setBetaLawyerMcpEnabled(body.email, body.lawyer_mcp_enabled);
+  }
   if (!item) {
     return Response.json({ error: "not_found", message: "Không tìm thấy email trong danh sách beta." }, { status: 404 });
   }

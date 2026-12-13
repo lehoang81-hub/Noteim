@@ -1402,7 +1402,8 @@
       "tich-hop": "Tích hợp",
       "thong-bao": "Thông báo",
       "ket-noi-ai": "Kết nối AI (MCP)",
-      "goi-bac-si": "Gói bác sĩ"
+      "goi-bac-si": "Gói bác sĩ",
+      "goi-luat-su": "Gói luật sư"
     },
     "notifications": {
       "toggleLabel": "Thông báo khi buổi xử lý xong",
@@ -2032,7 +2033,14 @@
     "doctorBetaEnableOnAdd": "Bật Gói bác sĩ cho tài khoản này",
     "doctorBetaOn": "Gói bác sĩ: Đang bật",
     "doctorBetaOff": "Gói bác sĩ: Đang tắt",
-    "doctorBetaUpdated": "Đã cập nhật quyền Gói bác sĩ."
+    "doctorBetaUpdated": "Đã cập nhật quyền Gói bác sĩ.",
+    "lawyerBetaEnableOnAdd": "Bật Gói luật sư cho tài khoản này",
+    "lawyerBetaOn": "Gói luật sư: Đang bật",
+    "lawyerBetaOff": "Gói luật sư: Đang tắt",
+    "lawyerBetaUpdated": "Đã cập nhật Gói luật sư cho email này.",
+    "lawyerMcpOn": "Luật sư MCP: Bật",
+    "lawyerMcpOff": "Luật sư MCP: Tắt",
+    "lawyerMcpUpdated": "Đã cập nhật cờ MCP cho buổi luật sư."
   },
   "offline": {
     "title": "Đang ngoại tuyến",
@@ -2435,5 +2443,41 @@
     "sharedToast": "Đã mở chia sẻ bản dặn dò.",
     "copiedForZaloToast": "Đã sao chép bản dặn dò, dán vào Zalo để gửi bệnh nhân.",
     "shareFailed": "Không thể chia sẻ bản dặn dò lúc này."
+  },
+  "lawyer": {
+    "betaUnavailableTitle": "Gói luật sư chưa được mở cho tài khoản này",
+    "betaUnavailableBody": "Tính năng này đang thử nghiệm giới hạn cho nhóm luật sư beta do quản trị viên kích hoạt.",
+    "draftBannerTitle": "Noteim là thư ký, không phải luật sư",
+    "draftDisclaimer": "Bản nháp do AI soạn từ bản ghi âm. Cần luật sư kiểm tra và xác nhận trước khi dùng.",
+    "privacySummary": "Buổi làm việc với khách hàng được đánh dấu privileged, tự xóa tệp âm thanh mặc định sau 7 ngày, cấm liên kết công khai và ẩn khỏi MCP (Claude, ChatGPT).",
+    "introLink": "Noteim giúp gì cho luật sư và không làm gì? Xem trang giới thiệu",
+    "defaultModeLabel": "Bật chế độ buổi làm việc với khách hàng mặc định",
+    "defaultModeDescription": "Mỗi buổi ghi mới sẽ yêu cầu đọc lời đồng ý cho khách trước khi bắt đầu và đặt tiêu đề trung tính không chứa tên khách hay số vụ việc.",
+    "retentionTitle": "Thời hạn lưu tệp âm thanh buổi làm việc",
+    "retentionDescription": "Mặc định là 7 ngày. Hết hạn, tệp âm thanh gốc được tự động xóa trong khi bản nháp văn bản vẫn được giữ cho đến khi bạn tự xóa.",
+    "retentionDaysOption": "{days} ngày",
+    "lawyerNameTitle": "Tên luật sư hiển thị trên biên bản và thư gửi khách (tùy chọn)",
+    "lawyerNameDescription": "Để trống nếu bạn không muốn in tên luật sư trên tài liệu gửi khách.",
+    "lawyerNameLabel": "Tên luật sư",
+    "lawyerNamePlaceholder": "Ví dụ: LS. Lê Hoàng",
+    "customTermsTitle": "Từ điển thuật ngữ pháp lý riêng của luật sư",
+    "customTermsDescription": "Thêm tên cơ quan, tên văn bản hay thuật ngữ thường dùng (tối đa 200 từ, mỗi từ tối đa 60 ký tự) để bộ chép lời nhận diện chính xác hơn. Danh sách này không ghi vào nhật ký hệ thống.",
+    "customTermInputLabel": "Thuật ngữ mới",
+    "customTermPlaceholder": "Ví dụ: thời hiệu, Trung tâm Phát triển Quỹ đất",
+    "customTermAdd": "Thêm từ",
+    "customTermsEmpty": "Chưa có từ riêng nào. Từ điển thuật ngữ pháp lý chuẩn của Noteim vẫn được dùng tự động.",
+    "customTermRemoveAria": "Xóa từ {term}",
+    "termInvalid": "Vui lòng nhập từ hợp lệ (tối đa 60 ký tự).",
+    "termDuplicate": "Từ này đã có trong danh sách.",
+    "termLimitReached": "Đã đạt giới hạn tối đa {max} từ riêng.",
+    "termAddedToast": "Đã thêm vào từ điển riêng.",
+    "termRemovedToast": "Đã xóa khỏi từ điển riêng.",
+    "savedToast": "Đã lưu cài đặt Gói luật sư.",
+    "demoTitle": "Buổi tư vấn mô phỏng (Demo)",
+    "demoDescription": "Bấm mở một kịch bản giả lập (không phải dữ liệu khách thật) để thử tạo biên bản tư vấn, thư gửi khách, sổ hạn và tải Word.",
+    "demo_lease": "Tranh chấp hợp đồng thuê mặt bằng",
+    "demo_company": "Thành lập công ty và góp vốn",
+    "demo_inheritance": "Thừa kế và ranh giới đất",
+    "demoOpenError": "Không thể mở buổi tư vấn mô phỏng lúc này."
   }
 }

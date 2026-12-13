@@ -36,8 +36,14 @@ export type AuditAction =
   | "mcp_authorized"
   | "mcp_revoked"
   | "doctor_mode_changed"
+  | "lawyer_mode_changed"
   | "output_edited"
-  | "patient_instructions_shared";
+  | "patient_instructions_shared"
+  | "legal_client_letter_shared"
+  | "legal_minutes_reviewed"
+  | "legal_deadline_confirmed"
+  | "legal_mcp_allowed_changed"
+  | "mcp_session_read";
 
 export type AuditEntry = {
   workspaceId?: string | null;

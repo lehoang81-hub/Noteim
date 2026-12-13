@@ -23,6 +23,8 @@ type AllowlistItem = {
   note: string | null;
   added_by: string | null;
   doctor_beta_enabled?: boolean;
+  lawyer_beta_enabled?: boolean;
+  lawyer_mcp_enabled?: boolean;
   created_at: string;
 };
 
@@ -97,6 +99,7 @@ export function AdminScreen() {
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [addDoctorBeta, setAddDoctorBeta] = useState(false);
+  const [addLawyerBeta, setAddLawyerBeta] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
@@ -162,12 +165,14 @@ export function AdminScreen() {
           email: email.trim(),
           note: note.trim() || null,
           doctor_beta_enabled: addDoctorBeta,
+          lawyer_beta_enabled: addLawyerBeta,
         }),
       });
       if (!res.ok) throw new Error("add_failed");
       setEmail("");
       setNote("");
       setAddDoctorBeta(false);
+      setAddLawyerBeta(false);
       toast.show({ tone: "success", message: t("added") });
       await loadAll();
     } catch {
@@ -187,6 +192,42 @@ export function AdminScreen() {
       });
       if (!res.ok) throw new Error("patch_failed");
       toast.show({ tone: "success", message: t("doctorBetaUpdated") });
+      await loadAll();
+    } catch {
+      toast.show({ tone: "error", message: t("actionError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleLawyerBeta(target: string, next: boolean) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/allowlist", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target, lawyer_beta_enabled: next }),
+      });
+      if (!res.ok) throw new Error("patch_failed");
+      toast.show({ tone: "success", message: t("lawyerBetaUpdated") });
+      await loadAll();
+    } catch {
+      toast.show({ tone: "error", message: t("actionError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleLawyerMcp(target: string, next: boolean) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/allowlist", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target, lawyer_mcp_enabled: next }),
+      });
+      if (!res.ok) throw new Error("patch_failed");
+      toast.show({ tone: "success", message: t("lawyerMcpUpdated") });
       await loadAll();
     } catch {
       toast.show({ tone: "error", message: t("actionError") });
@@ -425,6 +466,16 @@ export function AdminScreen() {
               />
               <span>{t("doctorBetaEnableOnAdd")}</span>
             </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-small text-ink-2">
+              <input
+                type="checkbox"
+                data-testid="admin-add-lawyer-beta"
+                checked={addLawyerBeta}
+                onChange={(e) => setAddLawyerBeta(e.target.checked)}
+                className="size-4 accent-[var(--sen)]"
+              />
+              <span>{t("lawyerBetaEnableOnAdd")}</span>
+            </label>
           </form>
 
           {items.length === 0 ? (
@@ -450,6 +501,26 @@ export function AdminScreen() {
                     >
                       {item.doctor_beta_enabled ? t("doctorBetaOn") : t("doctorBetaOff")}
                     </Button>
+                    <Button
+                      variant={item.lawyer_beta_enabled ? "primary" : "secondary"}
+                      disabled={busy}
+                      data-testid="admin-lawyer-beta-toggle"
+                      data-email={item.email}
+                      onClick={() => void toggleLawyerBeta(item.email, !item.lawyer_beta_enabled)}
+                    >
+                      {item.lawyer_beta_enabled ? t("lawyerBetaOn") : t("lawyerBetaOff")}
+                    </Button>
+                    {item.lawyer_beta_enabled ? (
+                      <Button
+                        variant={item.lawyer_mcp_enabled ? "primary" : "secondary"}
+                        disabled={busy}
+                        data-testid="admin-lawyer-mcp-toggle"
+                        data-email={item.email}
+                        onClick={() => void toggleLawyerMcp(item.email, !item.lawyer_mcp_enabled)}
+                      >
+                        {item.lawyer_mcp_enabled ? t("lawyerMcpOn") : t("lawyerMcpOff")}
+                      </Button>
+                    ) : null}
                     <Button
                       variant="ghost"
                       icon={Trash2}

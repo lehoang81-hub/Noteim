@@ -1744,6 +1744,96 @@ console.log("== 5s. P1.7a: Gói bác sĩ (beta_allowlist.doctor_beta_enabled, us
   );
 }
 
+/* ---------- 5t. P1.7b: Gói luật sư (lawyer_beta_enabled, lawyer_mcp_enabled, lawyer_prefs, is_privileged, mcp_allowed) ---------- */
+console.log("== 5t. P1.7b: Gói luật sư (beta_allowlist.lawyer_*, users.lawyer_prefs, sessions.is_privileged/mcp_allowed) ==");
+{
+  await db.query(
+    `insert into "noteim"."beta_allowlist" (email, note, added_by, lawyer_beta_enabled, lawyer_mcp_enabled)
+     values ($1, 'Luật sư thử nghiệm', 'admin@test.local', true, true)
+     on conflict (email) do update set lawyer_beta_enabled = excluded.lawyer_beta_enabled, lawyer_mcp_enabled = excluded.lawyer_mcp_enabled`,
+    ["lawyer-beta@test.local"],
+  );
+  const lawyerBetaRow = (
+    await db.query(
+      'select lawyer_beta_enabled, lawyer_mcp_enabled from "noteim"."beta_allowlist" where email = $1',
+      ["lawyer-beta@test.local"],
+    )
+  ).rows[0];
+  await db.query('delete from "noteim"."beta_allowlist" where email = $1', ["lawyer-beta@test.local"]);
+
+  const legalPrefsJson = JSON.stringify({
+    enabled: true,
+    default_retention_days: 7,
+    custom_terms: ["thời hiệu", "Trung tâm Phát triển Quỹ đất"],
+    lawyer_display_name: "LS. Lê Hoàng",
+  });
+  await db.query('update "noteim"."users" set lawyer_prefs = $1::jsonb where id = $2', [legalPrefsJson, USER_A]);
+  const lawyerPrefsRow = (
+    await db.query('select lawyer_prefs from "noteim"."users" where id = $1', [USER_A])
+  ).rows[0];
+  await db.query('update "noteim"."users" set lawyer_prefs = null where id = $1', [USER_A]);
+
+  // Buổi luật sư ẩn khỏi MCP khi chưa bật công tắc; bật mcp_allowed thì xuất hiện lại trong truy vấn lọc.
+  // Buổi khám bệnh (is_health_data = true) vẫn ẩn bất kể mcp_allowed.
+  await db.query(
+    `insert into "noteim"."sessions" (
+       id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at, is_privileged, mcp_allowed
+     ) values
+       ('p17b-lawyer-off', $1, $1, 'Buổi làm việc lúc 10:00', 'meeting', 'ready', 120, now(), true, false),
+       ('p17b-lawyer-on', $1, $1, 'Buổi làm việc lúc 11:00', 'meeting', 'ready', 120, now(), true, true),
+       ('p17b-normal', $1, $1, 'Họp nhóm chiều', 'meeting', 'ready', 120, now(), false, false)`,
+    [USER_A],
+  );
+  const mcpBaseVisible = (
+    await db.query(
+      `select id from "noteim"."sessions"
+       where user_id = $1 and deleted_at is null and is_sample = false and is_health_data = false and is_privileged = false
+         and id in ('p17b-lawyer-off', 'p17b-lawyer-on', 'p17b-normal')`,
+      [USER_A],
+    )
+  ).rows.map((r) => r.id);
+  const mcpAllowedVisible = (
+    await db.query(
+      `select id from "noteim"."sessions"
+       where user_id = $1 and deleted_at is null and is_sample = false and is_health_data = false
+         and (is_privileged = false or mcp_allowed = true)
+         and id in ('p17b-lawyer-off', 'p17b-lawyer-on', 'p17b-normal')`,
+      [USER_A],
+    )
+  ).rows.map((r) => r.id);
+  const mcpAllowedVisibleWithHealth = (
+    await db.query(
+      `select id from "noteim"."sessions"
+       where user_id = $1 and deleted_at is null and is_sample = false and is_health_data = false
+         and (is_privileged = false or mcp_allowed = true)
+         and id in ('p17b-lawyer-on', 'p17a-clinical')`,
+      [USER_A],
+    )
+  ).rows.map((r) => r.id);
+  await db.query(
+    'delete from "noteim"."sessions" where id in ($1, $2, $3)',
+    ["p17b-lawyer-off", "p17b-lawyer-on", "p17b-normal"],
+  );
+
+  check(
+    lawyerBetaRow?.lawyer_beta_enabled === true &&
+      lawyerBetaRow?.lawyer_mcp_enabled === true &&
+      lawyerPrefsRow?.lawyer_prefs?.enabled === true &&
+      lawyerPrefsRow?.lawyer_prefs?.default_retention_days === 7 &&
+      Array.isArray(lawyerPrefsRow?.lawyer_prefs?.custom_terms) &&
+      lawyerPrefsRow?.lawyer_prefs?.custom_terms.length === 2 &&
+      mcpBaseVisible.length === 1 &&
+      mcpBaseVisible[0] === "p17b-normal" &&
+      mcpAllowedVisible.length === 2 &&
+      mcpAllowedVisible.includes("p17b-lawyer-on") &&
+      mcpAllowedVisible.includes("p17b-normal") &&
+      mcpAllowedVisibleWithHealth.length === 1 &&
+      mcpAllowedVisibleWithHealth[0] === "p17b-lawyer-on",
+    "Role noteim_app CRUD đủ lawyer_beta_enabled/lawyer_mcp_enabled, users.lawyer_prefs, sessions.is_privileged/mcp_allowed (buổi luật sư ẩn khỏi MCP đến khi bật công tắc, buổi khám vẫn ẩn)",
+    `Lỗi kiểm P1.7b: ${JSON.stringify({ lawyerBetaRow, lawyerPrefsRow, mcpBaseVisible, mcpAllowedVisible, mcpAllowedVisibleWithHealth })}`,
+  );
+}
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
