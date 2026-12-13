@@ -867,7 +867,7 @@ function Loaded({
               />
             </TabsContent>
             <TabsContent value="outputs">
-              <OutputsTab detail={detail} />
+              <OutputsTab detail={detail} canPlay={canPlay} onSeek={seek} />
             </TabsContent>
           </div>
         </Tabs>

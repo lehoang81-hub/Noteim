@@ -4,7 +4,12 @@
  * Tải file Word (.docx) từ route `/api/data/sessions/[id]/export/docx` phía trình duyệt.
  * Trả về mã lỗi cố định nếu máy chủ từ chối (rate_limited, export_too_large, export_failed).
  */
-export type DocxExportKind = "summary" | "transcript" | "minutes";
+export type DocxExportKind =
+  | "summary"
+  | "transcript"
+  | "minutes"
+  | "soap_note"
+  | "patient_instructions";
 
 function parseFilenameFromHeader(header: string | null, fallback: string): string {
   if (!header) return fallback;

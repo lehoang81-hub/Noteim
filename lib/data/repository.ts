@@ -144,6 +144,15 @@ export interface SessionRepository {
     outputId: string,
     itemIndex: number,
   ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
+  /** P1-7a: sửa bản nháp SOAP / dặn dò bệnh nhân hoặc xác nhận ngày tái khám. */
+  updateClinicalOutput(
+    sessionId: string,
+    outputId: string,
+    patch:
+      | { action: "update_soap"; data: import("@/lib/outputs/types").SoapNoteOutputData }
+      | { action: "update_patient_instructions"; data: import("@/lib/outputs/types").PatientInstructionsOutputData }
+      | { action: "confirm_follow_up_date"; date_iso?: string },
+  ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
   /** P1-03: Intent Router (expense, poi, incident). */
   listIntents(sessionId: string): Promise<import("@/lib/intents/types").SessionIntentsListResult>;
   detectIntents(
