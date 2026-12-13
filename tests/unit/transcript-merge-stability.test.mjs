@@ -34,6 +34,28 @@ test("merge.ts: gộp 'C' + 'ó thể' không nuốt chữ, giữ khoảng cách
   assert.equal(withSpace[0].text, "A nói đúng rồi");
 });
 
+test("merge.ts: dán đúng mảnh cắt giữa âm tiết, KHÔNG dán từ chỉ có nguyên âm (dữ liệu thật)", () => {
+  const glue = (a, b) =>
+    mergeTranscriptSegments([
+      { speaker_id: "S", start_sec: 0, end_sec: 1, text: a },
+      { speaker_id: "S", start_sec: 1.5, end_sec: 2.5, text: b },
+    ])[0].text;
+  assert.equal(glue("Nh", "ưng mà trong quá trình"), "Nhưng mà trong quá trình");
+  assert.equal(glue("Ch", "ị bỏ được phương án hẳn chưa?"), "Chị bỏ được phương án hẳn chưa?");
+  assert.equal(glue("B", "ỏ đi xin được"), "Bỏ đi xin được");
+  assert.equal(glue("R", "ồi có một số bên"), "Rồi có một số bên");
+  assert.equal(glue("Ngh", "ĩ lại đi"), "Nghĩ lại đi");
+  // Từ chỉ có nguyên âm là từ thật: phải có dấu cách
+  assert.equal(glue("À", "thế ạ."), "À thế ạ.");
+  assert.equal(glue("Ừ", "tôi biết"), "Ừ tôi biết");
+  assert.equal(glue("Ờ,", "nó."), "Ờ, nó.");
+  assert.equal(glue("Dạ", "em nghe"), "Dạ em nghe");
+  // Phụ âm đứng riêng nhưng mảnh sau mở bằng phụ âm: không dán
+  assert.equal(glue("k", "biết"), "k biết");
+  // Chữ cuối của một câu dài vẫn xét theo từ cuối
+  assert.equal(glue("Em thấy Nh", "ưng thế"), "Em thấy Nhưng thế");
+});
+
 test("merge.ts: cách nhau > 2 giây KHÔNG gộp, khác người KHÔNG gộp, trần 600 ký tự", () => {
   const merged = mergeTranscriptSegments([
     { speaker_id: "SPK_01", start_sec: 0, end_sec: 2, text: "Đoạn một" },

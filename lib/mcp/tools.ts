@@ -63,6 +63,8 @@ const SPEAKER_ATTRIBUTION_NOTE =
   "When stating who promised or will do something, quote the original utterance verbatim with its timestamp in seconds, and write 'chưa rõ ai nói' if the segment is flagged with speaker_unstable.";
 
 const MAX_TRANSCRIPT_SEGMENTS_LOAD = 10_000;
+/** Trần số buổi đọc đoạn thoại trong một lượt gọi công cụ (tránh đọc cả kho khi kết quả trải nhiều buổi). */
+const MAX_STABILITY_SESSIONS_PER_CALL = 40;
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -134,7 +136,7 @@ type SessionStabilityData = {
 async function loadMergedAndStabilityBySession(
   sessionIds: string[],
 ): Promise<Map<string, SessionStabilityData>> {
-  const uniqueIds = Array.from(new Set(sessionIds.filter(Boolean)));
+  const uniqueIds = Array.from(new Set(sessionIds.filter(Boolean))).slice(0, MAX_STABILITY_SESSIONS_PER_CALL);
   const result = new Map<string, SessionStabilityData>();
   if (uniqueIds.length === 0) return result;
 
@@ -646,9 +648,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
                   t.timestampSec,
                   STABILITY_CONFIG.actionWindowSec,
                 )
-              : t.timestampSec == null
-                ? null
-                : false,
+              : null,
         })),
         structured_action_items: parsedActionOutputs?.success ? parsedActionOutputs.data.items : [],
         intents: intentRows
@@ -912,7 +912,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
                   it.timestamp_sec,
                   STABILITY_CONFIG.actionWindowSec,
                 )
-              : false;
+              : null; // thiếu dữ liệu đoạn thoại (vượt trần buổi/không có bản chép): chưa biết, KHÔNG báo "ổn định"
 
         const owner =
           it.source === "task"

@@ -86,13 +86,14 @@ export async function listTasks(ctx: ServerContext, filter?: { mine?: boolean; l
   }
 
   // P1-13: tính `assignee_uncertain` lúc đọc cho các việc có người phụ trách và có timestamp_sec
+  // Chỉ việc chưa xong (nhãn chỉ hiện ở việc chưa xong) và tối đa 40 buổi/lượt để không đọc cả kho đoạn thoại
   const sidsToCheck = Array.from(
     new Set(
       items
-        .filter((a) => (a.assignee_contact_id || a.assignee_user_id) && a.timestamp_sec !== null)
+        .filter((a) => !a.done && (a.assignee_contact_id || a.assignee_user_id) && a.timestamp_sec !== null)
         .map((a) => a.session_id),
     ),
-  );
+  ).slice(0, 40);
   if (sidsToCheck.length > 0) {
     const segRows = await db
       .select({
@@ -133,7 +134,7 @@ export async function listTasks(ctx: ServerContext, filter?: { mine?: boolean; l
     }
 
     items = items.map((a) => {
-      if (!(a.assignee_contact_id || a.assignee_user_id) || a.timestamp_sec === null) {
+      if (a.done || !(a.assignee_contact_id || a.assignee_user_id) || a.timestamp_sec === null) {
         return a;
       }
       const info = stabilityBySession.get(a.session_id);

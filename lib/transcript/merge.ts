@@ -3,9 +3,11 @@
  *
  * Quy tắc:
  * - Gộp các đoạn liền nhau, cùng người nói, cách nhau <= 2 giây thành một đoạn.
- * - Nối văn bản: không nuốt chữ; nếu mảnh trước là đúng 1 chữ cái đơn (ví dụ "C")
- *   và mảnh sau KHÔNG bắt đầu bằng khoảng trắng (ví dụ "ó thể") thì nối trực tiếp ("Có thể"),
- *   ngược lại nối bằng một dấu cách.
+ * - Nối văn bản: không nuốt chữ. Văn bản đã lưu bị cắt khoảng trắng đầu/cuối nên không còn dấu
+ *   hiệu "mảnh liền chữ". Soniox chỉ cắt giữa âm tiết khi mảnh trước là phụ âm đầu mồ côi
+ *   ("C", "Nh", "Ch", "B", "R") và mảnh sau bắt đầu bằng nguyên âm ("ó thể", "ưng mà", "ị bỏ"):
+ *   khi đó nối trực tiếp ("Có thể", "Nhưng mà"). Mọi trường hợp khác nối bằng một dấu cách, kể cả
+ *   từ chỉ có nguyên âm như "À", "Ừ", "Ờ", "Ạ" ("À thế ạ").
  * - Giữ `start_sec` của đoạn đầu, cập nhật `end_sec`, trần 600 ký tự một đoạn gộp.
  * - Module thuần, không chạm DB, không bao giờ ném lỗi với đầu vào bất kỳ.
  * - Chỉ dùng cho đầu ra MCP / phân tích độ ổn định; không đổi dữ liệu gốc trong DB.
@@ -35,9 +37,29 @@ export type MergedSegment = {
   source_count: number;
 };
 
-const SINGLE_LETTER_RE = /^\p{L}$/u;
 const LEADING_SPACE_RE = /^\s/;
-const LEADING_LETTER_RE = /^\p{L}/u;
+const LETTERS_ONLY_RE = /^\p{L}{1,3}$/u;
+const VIET_VOWEL_RE = /[aeiouy]/;
+
+function foldViet(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/đ/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Mảnh cuối của đoạn trước là phụ âm đầu mồ côi (không có nguyên âm, tối đa 3 chữ: "C", "Nh", "Ngh"). */
+function endsWithOrphanConsonant(prevPieceTrimmed: string): boolean {
+  const lastWord = prevPieceTrimmed.split(/\s+/).pop() ?? "";
+  return LETTERS_ONLY_RE.test(lastWord) && !VIET_VOWEL_RE.test(foldViet(lastWord));
+}
+
+/** Mảnh sau mở đầu bằng nguyên âm (kể cả có dấu: "ó", "ưng", "ị", "ồi"). */
+function startsWithVowel(rawNext: string): boolean {
+  const first = foldViet(rawNext.trimStart()).charAt(0);
+  return VIET_VOWEL_RE.test(first);
+}
 
 function safeSec(value: unknown, fallback = 0): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
@@ -56,21 +78,21 @@ function resolveSpeakerKey(seg: MergeableSegment): string {
 
 /**
  * Nối mảnh sau vào đoạn hiện tại:
- * - Nếu mảnh trước vừa nối là một chữ cái đơn (ví dụ "C") và mảnh sau không bắt đầu bằng
- *   khoảng trắng và mở đầu bằng chữ cái (ví dụ "ó thể") -> nối trực tiếp ("Có thể").
- * - Ngược lại nối bằng một dấu cách.
+ * - Mảnh trước kết thúc bằng phụ âm đầu mồ côi ("C", "Nh") và mảnh sau không có khoảng trắng đầu
+ *   và mở đầu bằng nguyên âm ("ó thể") -> nối trực tiếp ("Có thể").
+ * - Ngược lại nối bằng một dấu cách ("À" + "thế ạ" -> "À thế ạ").
  */
 function joinPiece(currentText: string, prevPieceTrimmed: string, rawNext: string): string {
   const nextTrimmed = rawNext.trim();
   if (!nextTrimmed) return currentText;
   if (!currentText) return nextTrimmed;
 
-  const isSingleLetterGlue =
-    SINGLE_LETTER_RE.test(prevPieceTrimmed) &&
+  const isFragmentGlue =
+    endsWithOrphanConsonant(prevPieceTrimmed) &&
     !LEADING_SPACE_RE.test(rawNext) &&
-    LEADING_LETTER_RE.test(rawNext);
+    startsWithVowel(rawNext);
 
-  return isSingleLetterGlue ? `${currentText}${nextTrimmed}` : `${currentText} ${nextTrimmed}`;
+  return isFragmentGlue ? `${currentText}${nextTrimmed}` : `${currentText} ${nextTrimmed}`;
 }
 
 /**
