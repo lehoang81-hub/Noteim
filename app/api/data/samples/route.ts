@@ -8,7 +8,7 @@
 import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
-import { importClinicalDemo, importSample } from "@/lib/data/server/sessions";
+import { importClinicalDemo, importLawyerDemo, importSample } from "@/lib/data/server/sessions";
 import { Profession } from "@/lib/data/types";
 
 export const runtime = "nodejs";
@@ -17,6 +17,7 @@ export const dynamic = "force-dynamic";
 const postSchema = z.union([
   z.object({ profession: Profession }).strict(),
   z.object({ clinical_demo: z.enum(["general", "chronic", "pediatric"]) }).strict(),
+  z.object({ lawyer_demo: z.enum(["lease", "company", "inheritance"]) }).strict(),
 ]);
 
 export const POST = routeHandler(async (request: Request) => {
@@ -30,6 +31,8 @@ export const POST = routeHandler(async (request: Request) => {
   const result =
     "clinical_demo" in body
       ? await importClinicalDemo(ctx, body.clinical_demo)
-      : await importSample(ctx, body.profession);
+      : "lawyer_demo" in body
+        ? await importLawyerDemo(ctx, body.lawyer_demo)
+        : await importSample(ctx, body.profession);
   return Response.json(result);
 });

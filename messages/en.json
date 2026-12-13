@@ -2559,5 +2559,23 @@
     "downloadLedgerIcs": "Add to calendar (.ics)",
     "icsDownloaded": "Ledger .ics downloaded (confirmed entries only).",
     "icsFailed": "No confirmed deadline to export yet."
+  },
+  "lawyerIntro": {
+    "title": "What Noteim does and does not do for lawyers",
+    "subtitle": "A short intro to the Lawyer Pack (draft consultation minutes, client letters and the deadline ledger).",
+    "helpsTitle": "What Noteim helps with",
+    "help_draftMinutes": "Drafts consultation minutes from the meeting recording; tap any item to replay the exact source part.",
+    "help_clientLetter": "Drafts a polite, easy-to-read summary letter for the client via Zalo or email, including what to prepare.",
+    "help_deadlineLedger": "Keeps a deadline ledger with an owner and a source per item; relative deadlines become dates only when the start milestone was stated.",
+    "help_replaySource": "Every item links to transcript segment ids so you can replay and quickly verify the AI quoted correctly.",
+    "help_wordExport": "Exports minutes and letters to Word, always with an unremovable draft notice.",
+    "help_vietnamTerms": "Recognizes Vietnamese legal terms (contracts, land, business, labor, litigation) plus the custom terms you add.",
+    "limitsTitle": "What Noteim does NOT do",
+    "limit_notLawyer": "Noteim is not a lawyer and does not replace the lawyer's professional authority.",
+    "limit_noLegalOpinion": "It does not give legal advice or recommend whether to sue.",
+    "limit_noCitations": "It does not quote statutes from memory; phrases like 'under Article N' are kept only when that article number appears in the transcript.",
+    "limit_noPredictions": "It does not predict case outcomes or judge who wins.",
+    "limit_noNewObligations": "It does not invent new obligations or deadlines absent from the meeting; items without a source are dropped.",
+    "draftNotice": "Every draft carries this line: AI drafted this from the recording. A lawyer must review and confirm it before use."
   }
 }

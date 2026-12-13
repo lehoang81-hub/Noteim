@@ -20,6 +20,9 @@ const SAMPLES: Record<string, SampleLoader> = {
   "s-sample-doctor-chronic": () => import("@/fixtures/samples/doctor_chronic.json"),
   "s-sample-doctor-pediatric": () => import("@/fixtures/samples/doctor_pediatric.json"),
   "s-sample-lawyer": () => import("@/fixtures/samples/lawyer.json"),
+  "s-sample-lawyer-lease": () => import("@/fixtures/samples/lawyer_lease.json"),
+  "s-sample-lawyer-company": () => import("@/fixtures/samples/lawyer_company.json"),
+  "s-sample-lawyer-inheritance": () => import("@/fixtures/samples/lawyer_inheritance.json"),
   "s-sample-architect": () => import("@/fixtures/samples/architect.json"),
   "s-sample-notary": () => import("@/fixtures/samples/notary.json"),
 };

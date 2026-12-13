@@ -2559,5 +2559,23 @@
     "downloadLedgerIcs": "캘린더에 추가(.ics)",
     "icsDownloaded": "장부 .ics를 내려받았습니다(확인된 항목만).",
     "icsFailed": "아직 내보낼 확인된 기한이 없습니다."
+  },
+  "lawyerIntro": {
+    "title": "Noteim이 변호사에게 도움이 되는 것과 하지 않는 것",
+    "subtitle": "변호사 팩(상담 회의록 초안, 고객 편지, 기한 장부) 소개 페이지입니다.",
+    "helpsTitle": "Noteim이 도와주는 것",
+    "help_draftMinutes": "미팅 녹음으로 상담 회의록 초안을 작성하고 항목별로 원본 구간을 다시 들을 수 있습니다.",
+    "help_clientLetter": "Zalo나 이메일로 보낼 공손하고 이해하기 쉬운 요약 편지와 준비물을 작성합니다.",
+    "help_deadlineLedger": "항목마다 책임자와 출처가 있는 기한 장부를 만들며, 상대적 기한은 시작 시점이 명확할 때만 날짜로 바꿉니다.",
+    "help_replaySource": "모든 항목에 녹취 구간 id가 붙어 다시 들으며 AI 인용을 빠르게 검증할 수 있습니다.",
+    "help_wordExport": "회의록과 편지를 Word로 내보내며 지울 수 없는 초안 문구가 항상 들어갑니다.",
+    "help_vietnamTerms": "베트남 법률 용어(계약, 토지, 법인, 노동, 소송)와 직접 추가한 용어를 인식합니다.",
+    "limitsTitle": "Noteim이 하지 않는 것",
+    "limit_notLawyer": "Noteim은 변호사가 아니며 변호사의 직업적 권한을 대체하지 않습니다.",
+    "limit_noLegalOpinion": "법률 의견을 제시하거나 소 제기 여부를 권하지 않습니다.",
+    "limit_noCitations": "기억에서 조문을 인용하지 않습니다. '제 N조에 따라' 같은 문구는 그 조 번호가 녹취에 있을 때만 남습니다.",
+    "limit_noPredictions": "사건 결과나 승패를 예측하지 않습니다.",
+    "limit_noNewObligations": "미팅에 없는 새로운 의무나 기한을 만들지 않으며 출처 없는 항목은 삭제합니다.",
+    "draftNotice": "모든 초안에는 다음 문구가 붙습니다: 녹음을 바탕으로 AI가 작성한 초안입니다. 사용 전 변호사의 검토와 확인이 필요합니다."
   }
 }

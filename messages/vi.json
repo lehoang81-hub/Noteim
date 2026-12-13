@@ -2559,5 +2559,23 @@
     "downloadLedgerIcs": "Thêm vào lịch (.ics)",
     "icsDownloaded": "Đã tải sổ hạn .ics (chỉ mục đã xác nhận).",
     "icsFailed": "Chưa có hạn nào đã xác nhận để xuất lịch."
+  },
+  "lawyerIntro": {
+    "title": "Noteim giúp gì cho luật sư, không làm gì",
+    "subtitle": "Trang giới thiệu ngắn của Gói luật sư (bản nháp biên bản tư vấn, thư gửi khách và sổ hạn).",
+    "helpsTitle": "Noteim giúp gì",
+    "help_draftMinutes": "Soạn bản nháp biên bản tư vấn từ bản ghi âm buổi làm việc, bấm vào từng ý để nghe lại đúng đoạn gốc.",
+    "help_clientLetter": "Soạn thư tóm tắt lịch sự, dễ hiểu gửi khách qua Zalo hoặc email, kèm những gì khách cần chuẩn bị.",
+    "help_deadlineLedger": "Ghi sổ hạn và nghĩa vụ, mỗi mục có người chịu trách nhiệm và nguồn; hạn tương đối chỉ quy ra ngày khi mốc bắt đầu được nói rõ.",
+    "help_replaySource": "Mọi ý đều gắn mã đoạn bản ghi âm để bấm nghe lại, kiểm tra nhanh AI có trích đúng không.",
+    "help_wordExport": "Xuất biên bản và thư ra file Word, luôn có dòng bản nháp không gỡ được.",
+    "help_vietnamTerms": "Nhận diện thuật ngữ pháp lý Việt Nam (hợp đồng, đất đai, doanh nghiệp, lao động, tố tụng) và thuật ngữ riêng bạn thêm vào.",
+    "limitsTitle": "Noteim KHÔNG làm gì",
+    "limit_notLawyer": "Noteim không phải luật sư, không thay thế thẩm quyền nghề nghiệp của luật sư.",
+    "limit_noLegalOpinion": "Không đưa ý kiến pháp lý, không khuyên nên hay không nên khởi kiện.",
+    "limit_noCitations": "Không trích điều luật từ trí nhớ; cụm kiểu 'theo Điều N' chỉ được giữ khi số điều có trong bản ghi.",
+    "limit_noPredictions": "Không dự đoán kết quả vụ việc, không đánh giá thắng thua.",
+    "limit_noNewObligations": "Không thêm nghĩa vụ hay hạn mới không có trong buổi nói; thiếu nguồn thì tự loại.",
+    "draftNotice": "Mọi bản nháp đều gắn dòng: Bản nháp do AI soạn từ bản ghi âm. Cần luật sư kiểm tra và xác nhận trước khi dùng."
   }
 }
