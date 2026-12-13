@@ -542,7 +542,9 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         return mcpErr(MCP_ERROR_CODES.NOT_FOUND);
       }
 
-      const [detailRow, taskRows, intentRows, outputRows, folderRows, contactNames, stabilityMap] =
+      // Pooler transaction của Supabase (Supavisor) treo khi đẩy quá 3 truy vấn song song từ một lượt gọi
+      // (sự cố production 13/12: get_session timeout 60 giây). Chia lô tối đa 3 truy vấn đồng thời.
+      const [detailRow, taskRows, intentRows] =
         await Promise.all([
           db
             .select({
@@ -575,6 +577,10 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
             })
             .from(intents)
             .where(and(eq(intents.sessionId, sessionRow.id), eq(intents.userId, caller.userId))),
+        ]);
+
+      const [outputRows, folderRows, contactNames] =
+        await Promise.all([
           db
             .select({
               id: sessionOutputs.id,
@@ -596,8 +602,9 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
             .from(folderSessions)
             .where(eq(folderSessions.sessionId, sessionRow.id)),
           loadContactNameMap(caller.userId),
-          loadMergedAndStabilityBySession([sessionRow.id]),
         ]);
+
+      const stabilityMap = await loadMergedAndStabilityBySession([sessionRow.id]);
 
       const readyMinutes = outputRows.find((o) => o.kind === "meeting_minutes");
       const parsedMinutes = readyMinutes
