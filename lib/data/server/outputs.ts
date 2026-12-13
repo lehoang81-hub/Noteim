@@ -190,7 +190,7 @@ export async function createSessionOutput(
   const clinical = isClinicalOutputKind(kind);
 
   if (clinical) {
-    const eligible = await isDoctorBetaEligible(ctx.userId);
+    const eligible = await isDoctorBetaEligible(ctx.email);
     if (!eligible) {
       throw new ApiError(
         403,
@@ -628,7 +628,7 @@ export async function updateClinicalOutput(
   patch: ClinicalOutputPatchAction,
 ): Promise<SessionOutputRecord> {
   await getOwnedSessionRow(ctx, sessionId);
-  if (!(await isDoctorBetaEligible(ctx.userId))) {
+  if (!(await isDoctorBetaEligible(ctx.email))) {
     throw new ApiError(
       403,
       "doctor_beta_required",

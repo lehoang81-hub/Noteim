@@ -34,6 +34,11 @@ export function DoctorSection() {
   const [openingDemo, setOpeningDemo] = useState<(typeof DEMO_SCENARIOS)[number] | null>(null);
   const [termInput, setTermInput] = useState("");
   const [doctorNameDraft, setDoctorNameDraft] = useState<string | null>(null);
+  // Bản lưu lạc quan: các thao tác liên tiếp phải dựa trên giá trị vừa lưu, không phải bản cũ chưa tải lại
+  const [optimisticState, setOptimistic] = useState<{ base: string; value: DoctorPrefs } | null>(null);
+  const serverPrefs = me.data?.doctor_prefs;
+  const serverKey = JSON.stringify(serverPrefs ?? null);
+  const optimistic = optimisticState && optimisticState.base === serverKey ? optimisticState.value : null;
 
   if (me.initialLoading) {
     return (
@@ -56,19 +61,23 @@ export function DoctorSection() {
     );
   }
 
-  const prefs: DoctorPrefs = me.data.doctor_prefs
-    ? normalizeDoctorPrefs(me.data.doctor_prefs)
-    : { ...DEFAULT_DOCTOR_PREFS, custom_terms: [] };
+  const prefs: DoctorPrefs =
+    optimistic ??
+    (me.data.doctor_prefs
+      ? normalizeDoctorPrefs(me.data.doctor_prefs)
+      : { ...DEFAULT_DOCTOR_PREFS, custom_terms: [] });
 
   const effectiveDoctorName =
     doctorNameDraft !== null ? doctorNameDraft : (prefs.doctor_display_name ?? "");
 
   async function savePrefs(next: DoctorPrefs, successMsg?: string) {
     setSaving(true);
+    setOptimistic({ base: serverKey, value: next });
     try {
       await data.account.updateMe({ doctor_prefs: next });
       toast.show({ tone: "success", message: successMsg ?? t("savedToast") });
     } catch {
+      setOptimistic(null);
       toast.show({ tone: "error", message: ts("saveError") });
     } finally {
       setSaving(false);
@@ -151,7 +160,7 @@ export function DoctorSection() {
         <Switch
           checked={prefs.enabled}
           onCheckedChange={(v) => {
-            if (!saving) void savePrefs({ ...prefs, enabled: v });
+            void savePrefs({ ...prefs, enabled: v });
           }}
           label={t("defaultModeLabel")}
           description={t("defaultModeDescription")}

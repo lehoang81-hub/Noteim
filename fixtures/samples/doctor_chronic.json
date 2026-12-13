@@ -101,7 +101,6 @@
       1
     ],
     "open_task_count": 0,
-    "headline_tag": null,
     "executive_summary": "Kịch bản mô phỏng (không phải dữ liệu bệnh nhân thật): tái khám tăng huyết áp 145/90 mmHg và đái tháo đường type 2, HbA1c 7,2%, duy trì Metformin 850mg và Amlodipine 5mg, tái khám 25/12/2026.",
     "speakers": [
       {
@@ -133,11 +132,15 @@
             "text": "Kịch bản mô phỏng (không phải dữ liệu bệnh nhân thật): tái khám tăng huyết áp 145/90 mmHg và đái tháo đường type 2, HbA1c 7,2%, duy trì Metformin 850mg và Amlodipine 5mg, tái khám 25/12/2026.",
             "timestamp_sec": 0,
             "speaker_id": "SPK_01",
-            "segment_ids": [
-              "seg-00"
-            ]
+            "is_quote": false,
+            "edited": false,
+            "note_ids": []
           }
-        ]
+        ],
+        "section_id": "tpl-doctor-s1",
+        "start_sec": 0.0,
+        "end_sec": 98.0,
+        "tag": "pending"
       }
     ],
     "action_items": [],

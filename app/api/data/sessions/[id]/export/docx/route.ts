@@ -119,7 +119,7 @@ export const GET = routeHandler(async (request: Request, { params }: Params) => 
 
   try {
     if (kind === "soap_note" || kind === "patient_instructions") {
-      if (!(await isDoctorBetaEligible(ctx.userId))) {
+      if (!(await isDoctorBetaEligible(ctx.email))) {
         throw new ApiError(403, "doctor_beta_required", "Tính năng Gói bác sĩ chưa được mở cho tài khoản này.");
       }
       if (outputId && !UUID_RE.test(outputId)) {

@@ -1748,7 +1748,7 @@ export async function importClinicalDemo(
   scenario: ClinicalDemoScenario,
 ): Promise<{ id: string }> {
   const { isDoctorBetaEligible } = await import("./beta");
-  if (!(await isDoctorBetaEligible(ctx.userId))) {
+  if (!(await isDoctorBetaEligible(ctx.email))) {
     throw new ApiError(
       403,
       "doctor_beta_required",

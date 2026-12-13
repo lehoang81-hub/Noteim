@@ -101,7 +101,6 @@
       1
     ],
     "open_task_count": 0,
-    "headline_tag": null,
     "executive_summary": "Kịch bản mô phỏng (không phải dữ liệu bệnh nhân thật): sốt 38,5 độ, đau rát họng 2 ngày, dùng Paracetamol 500mg và Oresol, hẹn tái khám thứ Sáu tuần sau.",
     "speakers": [
       {
@@ -133,11 +132,15 @@
             "text": "Kịch bản mô phỏng (không phải dữ liệu bệnh nhân thật): sốt 38,5 độ, đau rát họng 2 ngày, dùng Paracetamol 500mg và Oresol, hẹn tái khám thứ Sáu tuần sau.",
             "timestamp_sec": 0,
             "speaker_id": "SPK_01",
-            "segment_ids": [
-              "seg-00"
-            ]
+            "is_quote": false,
+            "edited": false,
+            "note_ids": []
           }
-        ]
+        ],
+        "section_id": "tpl-doctor-s1",
+        "start_sec": 0.0,
+        "end_sec": 112.0,
+        "tag": "pending"
       }
     ],
     "action_items": [],
