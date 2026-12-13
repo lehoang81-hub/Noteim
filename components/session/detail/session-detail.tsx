@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { ResummarizeBanner } from "./resummarize-banner";
+import { LegalMcpPanel } from "./legal-mcp-panel";
 import { FloatingPlayer } from "@/components/session/floating-player";
 import { Button } from "@/components/ui/button";
 import { SpeakerName } from "@/components/ui/chips";
@@ -796,6 +797,10 @@ function Loaded({
               setTab("ai");
             }}
           />
+          {/* P1.7b bước 5: công tắc "Cho phép Claude đọc buổi này" — chỉ buổi luật sư */}
+          <div className="mt-4">
+            <LegalMcpPanel detail={detail} />
+          </div>
           <Tabs value={tab} onValueChange={setTab} className="mt-4 flex-1">
           <div className="sticky top-0 z-10 bg-bg px-page lg:px-8">
             <TabsList label={t("tabs")}>

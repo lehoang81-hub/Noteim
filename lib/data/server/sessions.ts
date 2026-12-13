@@ -34,7 +34,8 @@ import {
   type TranscriptStabilityReport,
 } from "@/lib/transcript/stability";
 import { DataError } from "../errors";
-import { isDoctorBetaEligible, isLawyerBetaEligible } from "./beta";
+import { isDoctorBetaEligible, isLawyerBetaEligible, isLawyerMcpEligible } from "./beta";
+import { recordAuditLog } from "./audit";
 import { computeMindmapContentHash } from "./mindmap";
 import { planLimitsFor } from "./monthly-quota";
 import type { SessionAction } from "../session-actions";
@@ -888,7 +889,20 @@ export async function updateSession(
     if (!row.isPrivileged) {
       throw new ApiError(400, "mcp_switch_requires_privileged", "Công tắc MCP chỉ áp dụng cho buổi làm việc với khách hàng.");
     }
+    // Bật công tắc cần /admin đã bật cờ lawyer_mcp_enabled cho tài khoản; tắt thì luôn cho phép.
+    if (patch.mcp_allowed && !(await isLawyerMcpEligible(ctx.email))) {
+      throw new ApiError(403, "lawyer_mcp_flag_required", "Quản trị viên chưa bật quyền MCP cho buổi luật sư của tài khoản này.");
+    }
     set.mcpAllowed = Boolean(patch.mcp_allowed);
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "legal_mcp_allowed_changed",
+      targetType: "session",
+      targetId: id,
+      // Không ghi nội dung buổi, tên khách hay số vụ việc vào audit log
+      meta: { enabled: Boolean(patch.mcp_allowed) },
+    });
   }
   if (patch.geo_lat !== undefined) set.geoLat = patch.geo_lat ?? null;
   if (patch.geo_lng !== undefined) set.geoLng = patch.geo_lng ?? null;

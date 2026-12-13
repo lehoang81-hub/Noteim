@@ -716,6 +716,20 @@ export const mockSource: DataSource = {
           updated_at: now,
         };
       }),
+    getMcpAccessLog: (sessionId) =>
+      read(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+        return { entries: [] };
+      }),
+    getLegalMaskTable: (sessionId) =>
+      read(async () => {
+        await sessionsReady();
+        const fx = await findFixture(sessionId);
+        assertOwnSession(fx.detail);
+        return { table: [] };
+      }),
     listIntents: (sessionId) =>
       read(async () => {
         await sessionsReady();

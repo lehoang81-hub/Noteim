@@ -323,6 +323,14 @@ export const remoteSource: DataSource = {
       notifyDataChanged();
       return r.output;
     },
+    getMcpAccessLog: async (sessionId) =>
+      apiGet<{ entries: Array<{ at: string; tool: string }> }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/mcp-access`,
+      ),
+    getLegalMaskTable: async (sessionId) =>
+      apiGet<{ table: Array<{ code: string; original: string }> }>(
+        `/api/data/sessions/${encodeURIComponent(sessionId)}/legal-mask`,
+      ),
     listIntents: async (sessionId) =>
       apiGet<import("@/lib/intents/types").SessionIntentsListResult>(
         `/api/data/sessions/${encodeURIComponent(sessionId)}/intents`,

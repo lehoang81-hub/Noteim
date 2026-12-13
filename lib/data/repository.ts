@@ -170,6 +170,10 @@ export interface SessionRepository {
       | { action: "confirm_deadline_entry"; entry_index: number; date_iso?: string }
       | { action: "mark_minutes_reviewed" },
   ): Promise<import("@/lib/outputs/types").SessionOutputRecord>;
+  /** P1.7b bước 5: lịch sử truy cập MCP của buổi luật sư (chỉ chủ buổi). */
+  getMcpAccessLog(sessionId: string): Promise<{ entries: Array<{ at: string; tool: string }> }>;
+  /** P1.7b bước 5: bảng mã che tên KH-01... của buổi luật sư (chỉ chủ buổi, không qua MCP). */
+  getLegalMaskTable(sessionId: string): Promise<{ table: Array<{ code: string; original: string }> }>;
   /** P1-03: Intent Router (expense, poi, incident). */
   listIntents(sessionId: string): Promise<import("@/lib/intents/types").SessionIntentsListResult>;
   detectIntents(

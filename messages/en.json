@@ -2577,5 +2577,31 @@
     "limit_noPredictions": "It does not predict case outcomes or judge who wins.",
     "limit_noNewObligations": "It does not invent new obligations or deadlines absent from the meeting; items without a source are dropped.",
     "draftNotice": "Every draft carries this line: AI drafted this from the recording. A lawyer must review and confirm it before use."
+  },
+  "legalMcp": {
+    "panelLabel": "MCP reading switch",
+    "title": "Allow Claude to read this session",
+    "description": "Applies only to client-meeting sessions. Doctor (clinical) sessions stay hidden from MCP at all times.",
+    "stateOn": "ON: MCP tools can read the limited payload of this session.",
+    "stateOff": "OFF: this session is fully hidden from MCP (Claude, ChatGPT).",
+    "turnOn": "Allow Claude to read this session",
+    "turnOff": "Turn off now",
+    "onToast": "Enabled. Returned content is limited and client names are replaced by codes.",
+    "offToast": "Disabled. The session is fully hidden from MCP again.",
+    "flagRequired": "The administrator has not enabled lawyer-session MCP for this account.",
+    "changeFailed": "Could not change the switch right now.",
+    "confirmTitle": "Confirm before enabling",
+    "confirmPoint1": "Content will be sent to Claude/ChatGPT (a third-party service).",
+    "confirmPoint2": "You are responsible for having the client's consent before enabling.",
+    "confirmPoint3": "Only minutes marked as reviewed, the confirmed deadline ledger, and the neutral title are returned.",
+    "confirmPoint4": "Client names are replaced by codes (KH-01); the code table is visible only to you in the app, and every read is recorded in the access history.",
+    "confirmDraftNotice": "The full transcript is never returned through MCP.",
+    "confirmEnable": "I understand, allow reading",
+    "confirmCancel": "Not now",
+    "draftReminder": "Returned content is an AI draft, not legal advice. A lawyer must review and confirm it before use.",
+    "historyTitle": "MCP access history",
+    "historyEmpty": "No MCP read recorded yet.",
+    "maskTitle": "Name-mask code table (visible only to you)",
+    "maskEmpty": "No names to mask yet. Generate a draft first to build the table."
   }
 }

@@ -2577,5 +2577,31 @@
     "limit_noPredictions": "Không dự đoán kết quả vụ việc, không đánh giá thắng thua.",
     "limit_noNewObligations": "Không thêm nghĩa vụ hay hạn mới không có trong buổi nói; thiếu nguồn thì tự loại.",
     "draftNotice": "Mọi bản nháp đều gắn dòng: Bản nháp do AI soạn từ bản ghi âm. Cần luật sư kiểm tra và xác nhận trước khi dùng."
+  },
+  "legalMcp": {
+    "panelLabel": "Công tắc cho phép đọc buổi qua MCP",
+    "title": "Cho phép Claude đọc buổi này",
+    "description": "Chỉ áp dụng cho buổi làm việc với khách hàng. Buổi khám bệnh (bác sĩ) vẫn luôn ẩn khỏi MCP.",
+    "stateOn": "Đang MỞ: công cụ MCP có thể đọc bản hạn chế của buổi này.",
+    "stateOff": "Đang TẮT: buổi này ẩn hoàn toàn khỏi MCP (Claude, ChatGPT).",
+    "turnOn": "Cho phép Claude đọc buổi này",
+    "turnOff": "Tắt lại ngay",
+    "onToast": "Đã bật. Nội dung trả ra bị giới hạn và tên khách được thay bằng mã.",
+    "offToast": "Đã tắt. Buổi trở lại ẩn hoàn toàn khỏi MCP.",
+    "flagRequired": "Quản trị viên chưa bật quyền MCP cho buổi luật sư của tài khoản này.",
+    "changeFailed": "Không đổi được công tắc lúc này.",
+    "confirmTitle": "Xác nhận trước khi bật",
+    "confirmPoint1": "Nội dung sẽ được gửi sang Claude/ChatGPT (dịch vụ bên thứ ba).",
+    "confirmPoint2": "Bạn chịu trách nhiệm đảm bảo có sự đồng ý của khách trước khi bật.",
+    "confirmPoint3": "Chỉ biên bản đã bấm Đã kiểm tra, sổ hạn đã xác nhận và tiêu đề trung tính được trả ra.",
+    "confirmPoint4": "Tên khách được thay bằng mã (KH-01); bảng mã chỉ bạn thấy trong app; mọi lần đọc được ghi lịch sử truy cập.",
+    "confirmDraftNotice": "Bản chép lời đầy đủ không bao giờ được trả qua MCP.",
+    "confirmEnable": "Tôi hiểu, cho phép đọc",
+    "confirmCancel": "Để tạm",
+    "draftReminder": "Nội dung trả ra là bản nháp do AI soạn, chưa phải ý kiến pháp lý. Cần luật sư kiểm tra và xác nhận trước khi dùng.",
+    "historyTitle": "Lịch sử truy cập qua MCP",
+    "historyEmpty": "Chưa có lần đọc nào được ghi.",
+    "maskTitle": "Bảng mã che tên (chỉ bạn thấy)",
+    "maskEmpty": "Chưa có tên nào cần che. Tạo bản nháp trước để có bảng mã."
   }
 }
