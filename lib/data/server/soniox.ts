@@ -103,23 +103,42 @@ async function sonioxFetch(path: string, init?: RequestInit, step: SonioxError["
   }
 }
 
+export type SonioxContext = {
+  general?: Array<{ key: string; value: string }>;
+  terms?: string[];
+  text?: string;
+};
+
 /** Tạo việc nhận dạng từ URL công khai của băng (presigned GET R2 hạn 1 giờ). */
-export async function sonioxStart(audioUrl: string): Promise<{ id: string }> {
+export async function sonioxStart(
+  audioUrl: string,
+  opts?: { context?: SonioxContext },
+): Promise<{ id: string }> {
   const started = Date.now();
-  const body = {
+  const body: Record<string, unknown> = {
     model: process.env.SONIOX_MODEL || SONIOX_MODEL_DEFAULT,
     audio_url: audioUrl,
     language_hints: SONIOX_LANG_HINTS,
     enable_language_identification: true,
     enable_speaker_diarization: true,
   };
+  if (opts?.context && (opts.context.terms?.length || opts.context.general?.length || opts.context.text)) {
+    body.context = opts.context;
+  }
   const created = (await sonioxFetch(
     "/transcriptions",
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
     "start",
   )) as { id?: string };
   if (!created?.id) throw new SonioxError("start", undefined, "không trả id việc nhận dạng");
-  console.log(`[asr] soniox start ${JSON.stringify({ ms: Date.now() - started, ts: new Date().toISOString() })}`);
+  // Không ghi danh sách thuật ngữ y khoa vào nhật ký — chỉ ghi độ trễ và cờ có ngữ cảnh hay không
+  console.log(
+    `[asr] soniox start ${JSON.stringify({
+      ms: Date.now() - started,
+      has_context: Boolean(body.context),
+      ts: new Date().toISOString(),
+    })}`,
+  );
   return { id: created.id };
 }
 

@@ -28,6 +28,8 @@ import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { actionItems, sessionDetails, sessions, summaryVersions, transcriptSegments, users } from "@/lib/db/schema";
 import { fallbackPeaks, resampleMax, PEAK_COUNT, THUMB_COUNT } from "@/lib/data/mock/generate";
+import { normalizeDoctorPrefs } from "@/lib/doctor/types";
+import { buildSonioxMedicalContext } from "@/lib/vi/medical-terms";
 import { recordAiUsageEvent } from "./ai-usage";
 import { ApiError } from "./context";
 import { validateCleanSegment } from "./clean-validator";
@@ -176,7 +178,13 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
   const durationSec = Math.max(row.durationSec, Math.round(draft?.duration_sec ?? 0));
 
   // Trần phút theo buổi — vượt thì báo rõ, KHÔNG gọi nhà cung cấp
-  const planRow = (await db.select({ plan: users.plan }).from(users).where(eq(users.id, row.userId)).limit(1))[0];
+  const planRow = (
+    await db
+      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs })
+      .from(users)
+      .where(eq(users.id, row.userId))
+      .limit(1)
+  )[0];
   const capMinutes = minuteCapForPlan(planRow?.plan ?? "free");
   if (durationSec > capMinutes * 60) {
     await markFailed(row, "quota_exceeded");
@@ -230,9 +238,12 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
   const url = await presignGetUrl(row.audioPath as string, ASR_AUDIO_URL_TTL_SEC);
   const started = Date.now();
   try {
-    const { id } = await sonioxStart(url);
+    const context = row.isHealthData
+      ? buildSonioxMedicalContext(normalizeDoctorPrefs(planRow?.doctorPrefs).custom_terms)
+      : undefined;
+    const { id } = await sonioxStart(url, context ? { context } : undefined);
     await setStage(row, "transcribing", { asrTranscriptionId: id });
-    logEvent(row.id, "queued", { ms: Date.now() - started });
+    logEvent(row.id, "queued", { ms: Date.now() - started, clinical: row.isHealthData });
   } catch (error) {
     await markFailed(row, error instanceof SonioxError ? `soniox_${error.step}` : "asr_start_failed");
   }
