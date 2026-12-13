@@ -3,10 +3,22 @@
  * Mọi truy vấn gắn với buổi của PHIÊN: việc của buổi người khác không đọc
  * được, không tick được.
  */
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { actionItems, sessionDetails, sessions, summaryVersions } from "@/lib/db/schema";
+import {
+  actionItems,
+  sessionDetails,
+  sessions,
+  summaryVersions,
+  transcriptSegments,
+} from "@/lib/db/schema";
+import { mergeTranscriptSegments } from "@/lib/transcript/merge";
+import {
+  analyzeTranscriptStability,
+  isTimestampUnstable,
+  STABILITY_CONFIG,
+} from "@/lib/transcript/stability";
 import { DataError } from "../errors";
 import type { ActionItem, Lang } from "../types";
 
@@ -72,6 +84,70 @@ export async function listTasks(ctx: ServerContext, filter?: { mine?: boolean; l
   if (filter?.mine) {
     items = items.filter((a) => a.assignee_contact_id === "c-me" || a.assignee_user_id === ctx.userId);
   }
+
+  // P1-13: tính `assignee_uncertain` lúc đọc cho các việc có người phụ trách và có timestamp_sec
+  // Chỉ việc chưa xong (nhãn chỉ hiện ở việc chưa xong) và tối đa 40 buổi/lượt để không đọc cả kho đoạn thoại
+  const sidsToCheck = Array.from(
+    new Set(
+      items
+        .filter((a) => !a.done && (a.assignee_contact_id || a.assignee_user_id) && a.timestamp_sec !== null)
+        .map((a) => a.session_id),
+    ),
+  ).slice(0, 40);
+  if (sidsToCheck.length > 0) {
+    const segRows = await db
+      .select({
+        sessionId: transcriptSegments.sessionId,
+        speakerId: transcriptSegments.speakerId,
+        startSec: transcriptSegments.startSec,
+        endSec: transcriptSegments.endSec,
+        text: transcriptSegments.text,
+        textClean: transcriptSegments.textClean,
+      })
+      .from(transcriptSegments)
+      .where(inArray(transcriptSegments.sessionId, sidsToCheck))
+      .orderBy(asc(transcriptSegments.startSec), asc(transcriptSegments.id));
+
+    const bySession = new Map<
+      string,
+      Array<{ speaker_id: string; start_sec: number; end_sec: number; text: string }>
+    >();
+    for (const s of segRows) {
+      const arr = bySession.get(s.sessionId) ?? [];
+      arr.push({
+        speaker_id: s.speakerId,
+        start_sec: s.startSec,
+        end_sec: s.endSec,
+        text: s.textClean || s.text || "",
+      });
+      bySession.set(s.sessionId, arr);
+    }
+
+    const stabilityBySession = new Map<
+      string,
+      { merged: ReturnType<typeof mergeTranscriptSegments>; report: ReturnType<typeof analyzeTranscriptStability> }
+    >();
+    for (const sid of sidsToCheck) {
+      const merged = mergeTranscriptSegments(bySession.get(sid) ?? []);
+      const report = analyzeTranscriptStability(merged);
+      stabilityBySession.set(sid, { merged, report });
+    }
+
+    items = items.map((a) => {
+      if (a.done || !(a.assignee_contact_id || a.assignee_user_id) || a.timestamp_sec === null) {
+        return a;
+      }
+      const info = stabilityBySession.get(a.session_id);
+      if (
+        info &&
+        isTimestampUnstable(info.merged, info.report, a.timestamp_sec, STABILITY_CONFIG.actionWindowSec) === true
+      ) {
+        return { ...a, assignee_uncertain: true };
+      }
+      return a;
+    });
+  }
+
   return items;
 }
 

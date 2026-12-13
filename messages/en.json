@@ -859,7 +859,10 @@
     "speakerUncertainRapid": "Speakers switch rapidly within a short segment.",
     "speakerUncertainMany": "Detected {count, plural, one {# speaker} other {# speakers}}.",
     "speakerSuggestMerge": "Consider merging {a} with {b}",
-    "speakerSuggestOverlap": "This segment may have 2 speakers"
+    "speakerSuggestOverlap": "This segment may have 2 speakers",
+    "assigneeUncertain": "Confirm assignee",
+    "speakerOverlapBanner": "Multiple speakers overlapped in this session, so speaker labels may be inaccurate. Next time, place the device closer to the main speaker.",
+    "dismissOverlapBanner": "Dismiss this notice"
   },
   "transcript": {
     "searchLabel": "Search in transcript",
@@ -2041,6 +2044,7 @@
     "dueDateLabel": "Due date",
     "needsConfirmation": "Needs confirmation",
     "numbersNeedConfirmation": "Numbers need confirmation",
+    "recipientNeedsConfirmation": "Recipient needs confirmation",
     "createdToast": "Action items list created",
     "cachedToast": "Transcript unchanged, showing saved result",
     "empty": "No outputs yet for this session. Tap the button above to create one.",

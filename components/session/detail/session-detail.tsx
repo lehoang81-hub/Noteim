@@ -4,7 +4,7 @@ import { AlertTriangle, Archive, ArrowLeft, Check, Ellipsis, ExternalLink, Folde
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { ResummarizeBanner } from "./resummarize-banner";
 import { FloatingPlayer } from "@/components/session/floating-player";
@@ -63,6 +63,66 @@ const TAB_LABEL: Record<TabId, string> = {
   ai: "tAi",
   outputs: "tOutputs",
 };
+
+const sessionPrefsListeners = new Set<() => void>();
+function subscribeSessionPrefs(cb: () => void) {
+  sessionPrefsListeners.add(cb);
+  return () => {
+    sessionPrefsListeners.delete(cb);
+  };
+}
+function notifySessionPrefs() {
+  for (const cb of sessionPrefsListeners) cb();
+}
+
+function overlapDismissKey(sessionId: string): string {
+  return `noteim-overlap-banner-dismissed:${sessionId}`;
+}
+function confirmedAssigneesKey(sessionId: string): string {
+  return `noteim-task-assignee-confirmed:${sessionId}`;
+}
+
+function readOverlapDismissed(sessionId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(overlapDismissKey(sessionId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function dismissOverlapBannerForSession(sessionId: string): void {
+  try {
+    window.localStorage.setItem(overlapDismissKey(sessionId), "1");
+  } catch {
+    // bộ nhớ trình duyệt đầy/khóa -> vẫn cập nhật trạng thái trong phiên hiện tại
+  }
+  notifySessionPrefs();
+}
+
+function readConfirmedAssigneesRaw(sessionId: string): string {
+  if (typeof window === "undefined") return "[]";
+  try {
+    return window.localStorage.getItem(confirmedAssigneesKey(sessionId)) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function markTaskAssigneeConfirmed(sessionId: string, taskId: string): void {
+  try {
+    const prevRaw = window.localStorage.getItem(confirmedAssigneesKey(sessionId));
+    const parsed = prevRaw ? (JSON.parse(prevRaw) as unknown) : [];
+    const list = Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    if (!list.includes(taskId)) {
+      list.push(taskId);
+      window.localStorage.setItem(confirmedAssigneesKey(sessionId), JSON.stringify(list));
+    }
+  } catch {
+    // bỏ qua lỗi localStorage
+  }
+  notifySessionPrefs();
+}
 
 export function SessionDetailScreen() {
   const { id } = useParams<{ id: string }>();
@@ -168,6 +228,24 @@ function Loaded({
   const now = dataNow();
   const isRemote = useIsRemoteSession();
   const me = useData(() => data.account.me(), []);
+  const overlapDismissed = useSyncExternalStore(
+    subscribeSessionPrefs,
+    () => readOverlapDismissed(detail.id),
+    () => false,
+  );
+  const confirmedAssigneesRaw = useSyncExternalStore(
+    subscribeSessionPrefs,
+    () => readConfirmedAssigneesRaw(detail.id),
+    () => "[]",
+  );
+  const confirmedAssigneeIds = useMemo(() => {
+    try {
+      const arr = JSON.parse(confirmedAssigneesRaw) as unknown;
+      return new Set(Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      return new Set<string>();
+    }
+  }, [confirmedAssigneesRaw]);
   // Thành viên nhóm để giao việc và hiện tên người phụ trách (M7-01);
   // chỉ buổi thuộc không gian Nhóm mới cần
   const members = useData(
@@ -590,6 +668,27 @@ function Loaded({
         ) : null}
       </div>
 
+      {detail.status === "ready" && detail.speaker_reliability === "low" && !overlapDismissed ? (
+        <div data-testid="speaker-overlap-banner" className="mt-3 lg:px-8">
+          <Banner
+            kind="offline"
+            icon={AlertTriangle}
+            action={
+              <button
+                type="button"
+                data-testid="speaker-overlap-banner-dismiss"
+                aria-label={t("dismissOverlapBanner")}
+                onClick={() => dismissOverlapBannerForSession(detail.id)}
+                className="-m-2 inline-flex size-11 items-center justify-center rounded-control text-ink-2 hover:text-ink"
+              >
+                <X aria-hidden={true} className="size-4" strokeWidth={1.75} />
+              </button>
+            }
+          >
+            {t("speakerOverlapBanner")}
+          </Banner>
+        </div>
+      ) : null}
       {unnamed && detail.status === "ready" ? (
         <Banner
           kind="offline"
@@ -688,6 +787,7 @@ function Loaded({
                 onOpen={(a) => (setEditingTask(a), setTaskSheet(true))}
                 onAdd={() => (setEditingTask(null), setTaskSheet(true))}
                 onEmail={isRemote ? undefined : () => setSending(true)}
+                confirmedAssigneeIds={confirmedAssigneeIds}
               />
             </TabsContent>
             {(["transcript"] as const).map((id) => (
@@ -771,7 +871,15 @@ function Loaded({
 
       {/* Sửa / thêm việc (M3-04) */}
       {taskSheetOnce ? (
-        <TaskSheet session={detail} contacts={contacts} members={members.data ?? []} item={editingTask} open={taskSheet} onOpenChange={setTaskSheet} />
+        <TaskSheet
+          session={detail}
+          contacts={contacts}
+          members={members.data ?? []}
+          item={editingTask}
+          open={taskSheet}
+          onOpenChange={setTaskSheet}
+          onSaved={(saved) => markTaskAssigneeConfirmed(detail.id, saved.id)}
+        />
       ) : null}
 
       {/* Gửi biên bản và giao việc, ba bước (M3-04) */}

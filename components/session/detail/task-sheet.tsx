@@ -21,6 +21,7 @@ export function TaskSheet({
   item,
   open,
   onOpenChange,
+  onSaved,
 }: {
   session: SessionDetail;
   contacts: Contact[];
@@ -30,9 +31,12 @@ export function TaskSheet({
   item: ActionItem | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Gọi sau khi lưu thành công (P1-13: đánh dấu người phụ trách đã được xác nhận) */
+  onSaved?: (saved: ActionItem) => void;
 }) {
   const t = useTranslations("taskEdit");
   const ts = useTranslations("session");
+  const tr = useTranslations();
   const toast = useToast();
 
   const [task, setTask] = useState("");
@@ -60,6 +64,7 @@ export function TaskSheet({
     .map((s) => contacts.find((c) => c.id === s.contact_id))
     .filter((c): c is Contact => !!c);
   const speakerIds = new Set(namedSpeakers.map((c) => c.id));
+  const hasMeInNamedSpeakers = speakerIds.has("c-me");
   const otherContacts = contacts.filter((c) => !speakerIds.has(c.id) && c.id !== "c-me");
   // Thành viên nhóm giao việc được (M7-01): bỏ lời mời chưa tham gia và chính mình
   const teamMembers = members.filter((m) => m.user_id);
@@ -83,15 +88,17 @@ export function TaskSheet({
       };
     // "u:<id>" là thành viên nhóm, "c:<id>" là liên hệ (M7-01)
     const isMember = assignee.startsWith("u:");
+    const nextItem: ActionItem = {
+      ...base,
+      task: text,
+      assignee_contact_id: isMember ? null : assignee || null,
+      assignee_user_id: isMember ? assignee.slice(2) : null,
+      due_date: dueDate || null,
+      priority,
+    };
     try {
-      await data.tasks.upsert({
-        ...base,
-        task: text,
-        assignee_contact_id: isMember ? null : assignee || null,
-        assignee_user_id: isMember ? assignee.slice(2) : null,
-        due_date: dueDate || null,
-        priority,
-      });
+      await data.tasks.upsert(nextItem);
+      onSaved?.(nextItem);
       onOpenChange(false);
       toast.show({ tone: "success", message: t("saved") });
     } catch {
@@ -127,6 +134,7 @@ export function TaskSheet({
             className="h-11 w-full rounded-control border border-line bg-surface px-2 text-body text-ink"
           >
             <option value="">{t("assigneeNone")}</option>
+            {!hasMeInNamedSpeakers ? <option value="c-me">{tr("speakerYou")}</option> : null}
             {teamMembers.length ? (
               <optgroup label={t("assigneeGroupMembers")}>
                 {teamMembers.map((m) => (
@@ -140,7 +148,7 @@ export function TaskSheet({
               <optgroup label={t("assigneeGroupSpeakers")}>
                 {namedSpeakers.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {c.id === "c-me" ? tr("speakerYou") : c.name}
                   </option>
                 ))}
               </optgroup>

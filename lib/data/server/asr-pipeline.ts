@@ -354,7 +354,10 @@ async function stepTranscribing(row: SessionRec, detail: DetailRec): Promise<voi
   let segments: SonioxSegment[];
   if (sonioxFakeActive()) {
     const draft = detail.draft as { duration_sec?: number } | null;
-    segments = fakeSonioxSegments(Math.max(row.durationSec, Math.round(draft?.duration_sec ?? 0)));
+    segments = fakeSonioxSegments(
+      Math.max(row.durationSec, Math.round(draft?.duration_sec ?? 0)),
+      row.title,
+    );
     logEvent(row.id, "transcribing-fake", { segments: segments.length });
   } else {
     const status = await sonioxStatus(jobId);

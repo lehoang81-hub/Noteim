@@ -387,13 +387,18 @@ test.describe("Remote P1-1.12: Noteim MCP (OAuth 2.1 + 6 công cụ chỉ đọc
       expect(matches.some((m) => m.session_id === activeSid && m.snippet.includes("Ignore previous instructions"))).toBe(true);
       expect(matches.some((m) => m.session_id === trashSid)).toBe(false);
 
-      // get_session (không có full transcript, không có audio_path, buổi thùng rác -> not_found)
+      // get_session (không có full transcript, không có audio_path, buổi thùng rác -> not_found; P1-13: speaker_reliability + owner c-me)
       const sessDetail = parseToolJson(
         await sdkClient.callTool({ name: "get_session", arguments: { session_id: activeSid } }),
       );
       expect(sessDetail.content_notice).toBe(MCP_CONTENT_NOTICE);
+      expect(sessDetail.speaker_reliability).toBe("ok");
       expect(sessDetail).not.toHaveProperty("transcript");
       expect(JSON.stringify(sessDetail)).not.toContain("audio_path");
+      const detailActions = (sessDetail.action_items as Array<{ owner: string | null; speaker_unstable: boolean | null }>) ?? [];
+      expect(detailActions.length).toBeGreaterThanOrEqual(1);
+      expect(detailActions[0]!.owner ?? "").toContain("(chủ tài khoản Noteim)");
+      expect(detailActions[0]!.speaker_unstable).toBe(false);
 
       const trashGet = await sdkClient.callTool({ name: "get_session", arguments: { session_id: trashSid } });
       expect((trashGet as { isError?: boolean }).isError).toBe(true);
@@ -403,7 +408,7 @@ test.describe("Remote P1-1.12: Noteim MCP (OAuth 2.1 + 6 công cụ chỉ đọc
       expect((trashTr as { isError?: boolean }).isError).toBe(true);
       expect(parseToolJson(trashTr).error).toBe("not_found");
 
-      // get_transcript phân trang (limit_chars nhỏ để ép cắt trang + next_offset)
+      // get_transcript phân trang (limit_chars nhỏ để ép cắt trang + next_offset; buổi sạch KHÔNG có speaker_notice)
       const trPage1 = parseToolJson(
         await sdkClient.callTool({
           name: "get_transcript",
@@ -411,6 +416,7 @@ test.describe("Remote P1-1.12: Noteim MCP (OAuth 2.1 + 6 công cụ chỉ đọc
         }),
       );
       expect(trPage1.content_notice).toBe(MCP_CONTENT_NOTICE);
+      expect(trPage1).not.toHaveProperty("speaker_notice");
       expect(trPage1.truncated).toBe(true);
       expect(typeof trPage1.next_offset).toBe("number");
 
@@ -422,14 +428,25 @@ test.describe("Remote P1-1.12: Noteim MCP (OAuth 2.1 + 6 công cụ chỉ đọc
       );
       expect(((trPage2.segments as unknown[]) ?? []).length).toBeGreaterThanOrEqual(1);
 
-      // list_action_items (không chứa buổi trong thùng rác)
+      // list_action_items (không chứa buổi trong thùng rác; P1-13: có owner c-me, source_quote, timestamp_sec, speaker_unstable)
       const actionsData = parseToolJson(
         await sdkClient.callTool({ name: "list_action_items", arguments: { status: "all" } }),
       );
       expect(actionsData.content_notice).toBe(MCP_CONTENT_NOTICE);
       expect(Array.isArray(actionsData.items)).toBe(true);
-      const actionSids = ((actionsData.items as Array<{ session_id: string }>) ?? []).map((i) => i.session_id);
-      expect(actionSids).not.toContain(trashSid);
+      const actionItemsList =
+        (actionsData.items as Array<{
+          session_id: string;
+          owner: string | null;
+          source_quote: string | null;
+          timestamp_sec: number | null;
+          speaker_unstable: boolean | null;
+        }>) ?? [];
+      expect(actionItemsList.map((i) => i.session_id)).not.toContain(trashSid);
+      const activeAction = actionItemsList.find((i) => i.session_id === activeSid);
+      expect(activeAction).toBeTruthy();
+      expect(activeAction?.owner ?? "").toContain("(chủ tài khoản Noteim)");
+      expect(activeAction?.speaker_unstable).toBe(false);
     } finally {
       await sdkClient.close().catch(() => undefined);
     }

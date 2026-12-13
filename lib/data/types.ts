@@ -295,6 +295,8 @@ export const ActionItem = z.object({
   done_at: z.string().nullable(),
   source_quote: z.string().nullable(),
   timestamp_sec: z.number().nullable(),
+  /** P1-13: tính lúc đọc (không lưu DB) — true khi có người phụ trách và timestamp_sec rơi vào đoạn nhiều người nói chồng */
+  assignee_uncertain: z.boolean().nullish().catch(undefined),
 });
 export type ActionItem = z.infer<typeof ActionItem>;
 
@@ -384,6 +386,8 @@ export const SessionDetail = Session.extend({
   transcript_stale: z.boolean().nullish().catch(undefined),
   /** C1-09 mục 4: số lần đã tóm tắt lại thành công (Free tối đa 3 mỗi buổi) */
   resummarize_count: z.number().nullish().catch(undefined),
+  /** P1-13: độ tin cậy nhãn người nói của buổi (tính lúc đọc, không lưu DB) */
+  speaker_reliability: z.enum(["ok", "low"]).nullish().catch(undefined),
 });
 export type SessionDetail = z.infer<typeof SessionDetail>;
 

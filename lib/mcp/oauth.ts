@@ -487,6 +487,7 @@ export async function rotateMcpRefreshToken(
 export type AuthenticatedMcpCaller = {
   userId: string;
   email: string;
+  displayName: string | null;
   plan: "free" | "pro";
   workspaceId: string;
   tokenId: string;
@@ -525,6 +526,7 @@ export async function authenticateMcpBearer(request: Request): Promise<Authentic
         rotatedAt: mcpTokens.rotatedAt,
         lastUsedAt: mcpTokens.lastUsedAt,
         email: users.email,
+        displayName: users.displayName,
         plan: users.plan,
       })
       .from(mcpTokens)
@@ -554,6 +556,7 @@ export async function authenticateMcpBearer(request: Request): Promise<Authentic
   return {
     userId: row.userId,
     email: row.email ?? "",
+    displayName: row.displayName ?? null,
     plan: row.plan === "pro" ? "pro" : "free",
     workspaceId: ctx.workspaceId,
     tokenId: row.tokenId,
