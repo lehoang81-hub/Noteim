@@ -816,3 +816,10 @@ Chỉ sửa tài liệu: thêm 4 mục vào "Backlog mở rộng" của `docs/06
 - **Không migration DB, không biến môi trường mới, không tự merge** — dừng chờ duyệt PR nháp #122.
 
 
+
+## 2026-12-13, Antigravity, P1 Phase 1.7a: Gói bác sĩ (bản nháp SOAP + dặn dò) (PR #124, nhánh p1-7a-goi-bac-si)
+
+- Chế độ khám bệnh có đồng ý bệnh nhân, beta theo `/admin`, loại khỏi MCP; từ điển thuật ngữ y khoa; 1 lần gọi AI sinh SOAP và dặn dò; bộ kiểm tra bằng mã (số đo, thuốc, dị ứng, nguồn, ngày tái khám); xuất Word; chia sẻ Zalo; 3 buổi khám mô phỏng.
+- Sửa lỗi tìm được qua E2E: `isDoctorBetaEligible` bị gọi bằng `userId` thay vì email ở 4 nơi; Cài đặt Gói bác sĩ lưu theo bản cũ; fixture mô phỏng thiếu trường `Topic`.
+- Migration `0017_opposite_oracle.sql` CHƯA áp prod. Chỉ có biến tùy chọn `GEMINI_DOCTOR_MODEL`.
+- **Chưa sẵn sàng cho dữ liệu bệnh nhân thật** cho tới khi: luật sư duyệt, bác sĩ rà, xác nhận chi phí, kiểm nơi lưu dữ liệu.

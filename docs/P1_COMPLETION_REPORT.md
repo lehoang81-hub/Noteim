@@ -1121,3 +1121,79 @@ Nhánh: `p1-13-loi-hua-nguoi-noi` (PR nháp **#122**, tách từ `main` commit `
   - `get_transcript` nạp tối đa 10.000 đoạn của một buổi để gộp và tính cửa sổ bất ổn; với buổi cực dài (nhiều giờ nói liên tục > 10.000 đoạn thô), phần sau mốc 10.000 sẽ bị chặn theo trần an toàn bộ nhớ.
 
 
+
+## Phase 1.7a — Gói bác sĩ (bản nháp bệnh án SOAP + dặn dò bệnh nhân) (PR #124, nhánh `p1-7a-goi-bac-si`)
+
+> **CẢNH BÁO: Gói bác sĩ CHƯA sẵn sàng cho dữ liệu bệnh nhân thật** cho tới khi xong đủ 4 cổng: (a) luật sư duyệt `/terms` và `/privacy` (mục Gói bác sĩ đang gắn `[CẦN LUẬT SƯ DUYỆT]`), (b) bác sĩ thật rà chất lượng bản nháp, (c) chủ sản phẩm xác nhận chi phí, (d) kiểm nơi lưu dữ liệu y tế (data residency). Noteim là người ghi chép, không phải bác sĩ: không chẩn đoán, không kê đơn, không thêm kiến thức y khoa.
+
+### 1. Đã làm
+
+1. **Chế độ khám bệnh** (`sessions.is_health_data`, `users.doctor_prefs`, `beta_allowlist.doctor_beta_enabled`): chỉ tài khoản được bật ở `/admin` (tab "Danh sách mời") mới thấy mục Cài đặt > Gói bác sĩ. Ghi âm ở chế độ khám bệnh buộc tích "đã được bệnh nhân đồng ý" (hộp không tự đóng), tiêu đề mặc định trung tính "Buổi khám lúc HH:MM", lưu âm thanh mặc định 7 ngày.
+2. **Từ điển thuật ngữ y khoa Việt Nam** (`lib/vi/medical-terms.ts`, nguồn: danh mục thuốc/thuật ngữ phổ biến tự tổng hợp, chưa có bác sĩ duyệt) đưa vào ngữ cảnh Soniox; thuật ngữ riêng của bác sĩ (tối đa số lượng cố định) không bao giờ được ghi log.
+3. **1 lần gọi AI sinh cả hai bản** (`lib/outputs/clinical-prompt.ts`, `generateClinicalBundle`): bản nháp SOAP và bản dặn dò bệnh nhân, trừ đúng 1 lượt hạn mức. Có biến tùy chọn `GEMINI_DOCTOR_MODEL` (không bắt buộc).
+4. **Bộ kiểm tra xác định bằng mã, không phải AI** (`lib/outputs/clinical-validator.ts`): số đo y khoa phải có trong bản chữ (nếu không: ô để trống + nhãn "Cần xác nhận"), tên thuốc phải có trong bản chữ (nếu không: loại bỏ và báo), đoạn có từ khóa dị ứng được tự chèn vào mục dị ứng, mỗi mục phải trỏ về đoạn nguồn hợp lệ (nếu không: bỏ), ngày tái khám dùng `lib/vi/date.ts` (mơ hồ: không có ngày và không có `.ics`; tương đối: phải bác sĩ xác nhận trước khi tạo `.ics`). Chống chèn lệnh: `<` và `>` trong bản chữ được thoát thành `\u003c`, `\u003e`.
+5. **Giao diện** (`components/session/detail/clinical-outputs-section.tsx`): thẻ SOAP và dặn dò, khối dị ứng nổi bật, danh sách thuốc bị loại, nghe lại đoạn nguồn, sửa tại chỗ, xác nhận ngày tái khám, `.ics`, Gửi qua Zalo (Web Share hoặc sao chép văn bản thuần, không kèm bản chữ), xuất Word. Dòng cảnh báo bắt buộc "Bản nháp do AI soạn từ bản ghi âm. Cần bác sĩ kiểm tra và xác nhận trước khi dùng." không thể ẩn, có trong cả file Word (vi/en/ko).
+6. **Xuất Word** (`lib/export/docx/clinical.ts`): `Ban-nhap-SOAP-YYYY-MM-DD.docx` và `Dan-do-benh-nhan-YYYY-MM-DD.docx`, tên file trung tính, không có tên bệnh nhân.
+7. **Loại khỏi MCP**: buổi khám bệnh bị loại khỏi cả 6 công cụ MCP (danh sách, tìm kiếm, xem chi tiết, bản chữ, việc, thư mục).
+8. **3 buổi khám mô phỏng** (khám tổng quát, bệnh mạn tính, khám nhi) mở từ Cài đặt > Gói bác sĩ, ghi rõ là dữ liệu mô phỏng.
+9. **Pháp lý**: mục Gói bác sĩ trong `/terms`, `/privacy`, gắn `[CẦN LUẬT SƯ DUYỆT]`. Không đổi `CURRENT_TERMS_VERSION`/`CURRENT_PRIVACY_VERSION`.
+
+### 2. Ước tính chi phí mỗi buổi khám (ước tính, CHƯA đo bằng hóa đơn thật)
+
+Giả định buổi khám 15 phút (khoảng 2.500 từ, khoảng 7.000 token vào kể cả prompt, khoảng 2.000 token ra):
+
+| Thành phần | Đơn giá | Chi phí mỗi buổi |
+|---|---|---|
+| Soniox (âm thanh) | khoảng 0,106 USD/giờ | khoảng 0,027 USD |
+| Gemini flash-lite (mặc định) | 0,10 USD / 0,40 USD mỗi 1 triệu token vào/ra | khoảng 0,0015 USD |
+| Gemini 2.5 flash (nếu đặt `GEMINI_DOCTOR_MODEL`) | 0,30 USD / 2,50 USD mỗi 1 triệu token vào/ra | khoảng 0,007 USD |
+| **Tổng** | | **khoảng 0,03 USD** (flash-lite) tới 0,035 USD (2.5 flash) |
+
+Trần ngân sách 5 USD tương ứng khoảng 140 đến 160 buổi 15 phút. Đơn giá lấy từ bảng giá công khai tại thời điểm viết; cần chủ sản phẩm xác nhận lại (cổng c).
+
+### 3. Migration `0017_opposite_oracle.sql` (CHƯA áp lên prod)
+
+Thêm cột `beta_allowlist.doctor_beta_enabled`, `users.doctor_prefs`, `sessions.is_health_data` và chỉ mục `sessions_user_health_idx`. Lệnh GRANT bọc trong `DO $$ ... IF EXISTS (vai trò noteim_app) ... $$` để chạy được cả trên PGlite khi kiểm thử.
+
+Rollback (chạy thủ công nếu cần):
+
+```sql
+DROP INDEX IF EXISTS noteim.sessions_user_health_idx;
+ALTER TABLE noteim.sessions DROP COLUMN IF EXISTS is_health_data;
+ALTER TABLE noteim.users DROP COLUMN IF EXISTS doctor_prefs;
+ALTER TABLE noteim.beta_allowlist DROP COLUMN IF EXISTS doctor_beta_enabled;
+```
+
+Biến môi trường: chỉ có biến TÙY CHỌN `GEMINI_DOCTOR_MODEL`. Không thêm biến bắt buộc mới.
+
+### 4. Lỗi tìm được khi chạy E2E và đã sửa
+
+- `isDoctorBetaEligible` nhận email nhưng 4 nơi (tạo đầu ra lâm sàng, xuất Word, mở buổi mô phỏng, cập nhật `is_health_data`) truyền `userId`, nên người được bật beta vẫn bị 403. Đã sửa cả bốn thành `ctx.email`.
+- Màn Gói bác sĩ lưu cài đặt dựa trên bản cũ chưa tải lại, nên thao tác liên tiếp (đổi tên rồi thêm thuật ngữ) ghi đè lẫn nhau. Đã thêm bản lưu lạc quan gắn với dấu vân tay của bản máy chủ.
+- 3 fixture mô phỏng thiếu trường bắt buộc của `Topic` nên bị loại khi nạp (404 `not_found`). Đã bổ sung.
+
+### 5. Kiểm thử
+
+- Unit: 108 bài đạt (gồm `clinical-validator`, `clinical-docx`, `medical-terms`).
+- E2E `tests/e2e/p1-7a.spec.ts` (phone + desktop): đạt. Phủ: giới hạn beta, đồng ý bệnh nhân, đúng 1 lượt hạn mức, validator (thuốc bịa, liều sai, dị ứng tự chèn), sửa tại chỗ, ngày tái khám mơ hồ không có `.ics`, Word 200 và hợp lệ, chia sẻ Zalo, cách ly tài khoản, loại khỏi MCP.
+
+### 6. CHƯA kiểm
+
+- Gemini và Soniox THẬT với giọng khám bệnh thật (mọi kiểm thử dùng `GEMINI_FAKE`/`SONIOX_FAKE`).
+- Thiết bị iPhone/Android thật (Web Share, mở Zalo, mở file Word, quyền micro).
+- Luật sư chưa duyệt; bác sĩ chưa rà chất lượng bản nháp; chi phí chưa đo thật; chưa kiểm nơi lưu dữ liệu.
+
+### 7. Rủi ro còn lại
+
+- AI thật có thể diễn đạt khác bản giả lập; bộ kiểm tra bắt số đo, tên thuốc và dị ứng nhưng không bắt được câu sai về ngữ nghĩa.
+- Từ điển thuốc chưa đầy đủ: thuốc ngoài từ điển và ngoài thuật ngữ riêng của bác sĩ có thể bị nhận sai chính tả.
+- Từ khóa dị ứng là danh sách cố định; cách nói lạ có thể lọt.
+- Cần lưu ý nơi lưu bản ghi và bản nháp (Supabase, R2, Gemini) khi nói tới dữ liệu sức khỏe.
+
+### 8. Hoàng thử trên điện thoại
+
+1. Vào `/admin`, tab "Danh sách mời", bật "Gói bác sĩ" cho email của bạn.
+2. Cài đặt > Gói bác sĩ: nhập tên bác sĩ, thêm một thuật ngữ, bấm mở một buổi khám mô phỏng.
+3. Ở buổi mô phỏng, tab Đầu ra, bấm tạo bệnh án SOAP và dặn dò. Kiểm: dòng cảnh báo, khối dị ứng, ngày tái khám.
+4. Thử Gửi qua Zalo và Xuất Word.
+5. Thử ghi âm: bật chế độ khám bệnh, kiểm hộp đồng ý bệnh nhân không tự đóng.
