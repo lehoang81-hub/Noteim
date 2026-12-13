@@ -80,6 +80,10 @@ export function MicPermissionSheet({
 export type ClinicalStartChoice = {
   isHealthData: boolean;
   patientConsentAt?: string;
+  /** P1.7b: buổi làm việc với khách hàng (Gói luật sư). */
+  isPrivileged?: boolean;
+  /** Mốc thời điểm khách đồng ý ghi âm (ISO). */
+  clientConsentAt?: string;
 };
 
 export function ConsentSheet({
@@ -89,6 +93,8 @@ export function ConsentSheet({
   defaultTemplateId,
   doctorBetaEligible = false,
   defaultClinicalMode = false,
+  lawyerBetaEligible = false,
+  defaultLawyerMode = false,
   onConfirm,
   onCancel,
 }: {
@@ -103,6 +109,10 @@ export function ConsentSheet({
   doctorBetaEligible?: boolean;
   /** P1.7a: mặc định bật chế độ khám bệnh theo Cài đặt > Gói bác sĩ */
   defaultClinicalMode?: boolean;
+  /** P1.7b: chỉ tài khoản được bật beta Gói luật sư mới thấy công tắc buổi làm việc với khách hàng */
+  lawyerBetaEligible?: boolean;
+  /** P1.7b: mặc định bật theo Cài đặt > Gói luật sư */
+  defaultLawyerMode?: boolean;
   /** announced: có phát câu thông báo ghi âm hay không; folderId: thư mục
    * chọn cho buổi mới (null là không thuộc thư mục nào); receipts: biên nhận
    * khi mẫu nhạy cảm (không có khi mẫu thường); clinical: chế độ khám bệnh */
@@ -126,6 +136,8 @@ export function ConsentSheet({
   const [who, setWho] = useState("");
   const [clinicalMode, setClinicalMode] = useState<boolean>(doctorBetaEligible && defaultClinicalMode);
   const [clinicalConsentChecked, setClinicalConsentChecked] = useState(false);
+  const [lawyerMode, setLawyerMode] = useState<boolean>(lawyerBetaEligible && defaultLawyerMode);
+  const [lawyerConsentChecked, setLawyerConsentChecked] = useState(false);
 
   // Đồng bộ công tắc mặc định khi hồ sơ vừa nạp xong và bảng mới mở
   const [prevDefaultClinical, setPrevDefaultClinical] = useState(doctorBetaEligible && defaultClinicalMode);
@@ -134,23 +146,52 @@ export function ConsentSheet({
     setPrevDefaultClinical(nextDefaultClinical);
     setClinicalMode(nextDefaultClinical);
   }
+  const [prevDefaultLawyer, setPrevDefaultLawyer] = useState(lawyerBetaEligible && defaultLawyerMode);
+  const nextDefaultLawyer = lawyerBetaEligible && defaultLawyerMode;
+  if (nextDefaultLawyer !== prevDefaultLawyer) {
+    setPrevDefaultLawyer(nextDefaultLawyer);
+    setLawyerMode(nextDefaultLawyer);
+  }
 
-  const latest = useRef({ announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked });
+  const latest = useRef({
+    announce,
+    language,
+    autoDetect,
+    folderId,
+    who,
+    clinicalMode,
+    clinicalConsentChecked,
+    lawyerMode,
+    lawyerConsentChecked,
+  });
   useEffect(() => {
-    latest.current = { announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked };
-  }, [announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked]);
+    latest.current = {
+      announce,
+      language,
+      autoDetect,
+      folderId,
+      who,
+      clinicalMode,
+      clinicalConsentChecked,
+      lawyerMode,
+      lawyerConsentChecked,
+    };
+  }, [announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked, lawyerMode, lawyerConsentChecked]);
 
   // Mẫu sẽ dùng theo thư mục chọn (kế thừa, đặc tả §4.7); mẫu nhạy cảm cần
-  // biên nhận trước khi ghi (đặc tả §4.6). Khi đang bật chế độ khám bệnh (P1.7a),
-  // dùng ô xác nhận bệnh nhân đồng ý (không yêu cầu nhập tên bệnh nhân để tránh lộ PII).
+  // biên nhận trước khi ghi (đặc tả §4.6). Khi đang bật chế độ khám bệnh (P1.7a)
+  // hay buổi làm việc với khách hàng (P1.7b), dùng ô xác nhận đồng ý (không yêu cầu
+  // nhập tên để tránh lộ PII).
   const folder = folderId ? (folders.data ?? []).find((f) => f.id === folderId) : null;
   const resolvedTemplateId = folder?.template_id ?? defaultTemplateId ?? (templates.data?.[0]?.id ?? null);
   const resolvedProfession = templates.data?.find((tp) => tp.id === resolvedTemplateId)?.profession;
-  const needsReceipt = !clinicalMode && professionRequiresConsent(resolvedProfession);
-  const blocksAutoClose = needsReceipt || clinicalMode;
+  const needsReceipt = !clinicalMode && !lawyerMode && professionRequiresConsent(resolvedProfession);
+  const blocksAutoClose = needsReceipt || clinicalMode || lawyerMode;
   const receiptReady = clinicalMode
     ? clinicalConsentChecked
-    : !needsReceipt || who.trim().length > 0;
+    : lawyerMode
+      ? lawyerConsentChecked
+      : !needsReceipt || who.trim().length > 0;
 
   // Tự đóng sau 3 giây: đóng là coi như đồng ý (docs/03-screens.md mục 2).
   // Bấm chip ngôn ngữ hay công tắc thì hẹn giờ chạy lại — người dùng đang
@@ -174,9 +215,27 @@ export function ConsentSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, interactedAt, blocksAutoClose]);
 
-  /** Biên nhận khi mẫu nhạy cảm hoặc chế độ khám bệnh. */
+  /** Biên nhận khi mẫu nhạy cảm, chế độ khám bệnh hoặc buổi làm việc với khách hàng. */
   function buildConfirmPayload(): { receipts?: ConsentReceipt[]; clinical: ClinicalStartChoice } {
     const nowIso = new Date().toISOString();
+    if (latest.current.lawyerMode) {
+      return {
+        receipts: [
+          {
+            id: `cr-${Date.now().toString(36)}`,
+            who: [t("lawyerConsentClientLabel")],
+            at: nowIso,
+            method: "button",
+            announcement_text: t("lawyerConsentScript"),
+          },
+        ],
+        clinical: {
+          isHealthData: false,
+          isPrivileged: true,
+          clientConsentAt: nowIso,
+        },
+      };
+    }
     if (latest.current.clinicalMode) {
       return {
         receipts: [
@@ -230,6 +289,44 @@ export function ConsentSheet({
       size="half"
     >
       <div className="flex flex-col gap-3 py-1">
+        {lawyerBetaEligible ? (
+          <div className="rounded-block border border-line bg-surface-2 p-3" data-testid="lawyer-mode-box">
+            <Switch
+              checked={lawyerMode}
+              onCheckedChange={(v) => {
+                setLawyerMode(v);
+                setLawyerConsentChecked(false);
+                if (v) {
+                  setClinicalMode(false);
+                  setClinicalConsentChecked(false);
+                }
+                setInteractedAt((n) => n + 1);
+              }}
+              label={t("lawyerModeToggle")}
+            />
+            {lawyerMode ? (
+              <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+                <p className="text-caption font-medium text-ink">{t("lawyerConsentScriptLabel")}</p>
+                <p
+                  data-testid="lawyer-consent-script"
+                  className="rounded-control border border-line bg-surface p-2.5 text-small italic text-ink-2"
+                >
+                  {t("lawyerConsentScript")}
+                </p>
+                <label className="flex min-h-11 cursor-pointer items-start gap-2.5 pt-1 text-small font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    data-testid="lawyer-consent-checkbox"
+                    checked={lawyerConsentChecked}
+                    onChange={(e) => setLawyerConsentChecked(e.target.checked)}
+                    className="mt-0.5 size-5 shrink-0 accent-[var(--sen)]"
+                  />
+                  <span>{t("lawyerConsentConfirmLabel")}</span>
+                </label>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {doctorBetaEligible ? (
           <div className="rounded-block border border-line bg-surface-2 p-3" data-testid="clinical-mode-box">
             <Switch
@@ -237,6 +334,10 @@ export function ConsentSheet({
               onCheckedChange={(v) => {
                 setClinicalMode(v);
                 setClinicalConsentChecked(false);
+                if (v) {
+                  setLawyerMode(false);
+                  setLawyerConsentChecked(false);
+                }
                 setInteractedAt((n) => n + 1);
               }}
               label={t("clinicalModeToggle")}

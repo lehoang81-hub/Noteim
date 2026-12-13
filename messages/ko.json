@@ -645,7 +645,12 @@
     "clinicalConsentScriptLabel": "녹음 전 환자에게 읽어줄 안내 문구:",
     "clinicalConsentScript": "복약 지도와 안내 사항을 정확히 정리하기 위해 진료 내용을 녹음해도 될까요? 음성 파일은 7일 후 자동으로 삭제됩니다. 동의하시나요?",
     "clinicalConsentConfirmLabel": "환자가 진료 녹음에 동의했습니다",
-    "clinicalConsentPatientLabel": "환자"
+    "clinicalConsentPatientLabel": "환자",
+    "lawyerModeToggle": "고객 미팅 세션(변호사 팩)",
+    "lawyerConsentScriptLabel": "녹음 전 고객에게 읽어 줄 동의 문구",
+    "lawyerConsentScript": "시작하기 전에 허락을 부탁드립니다: 오늘 미팅은 상담 회의록 초안을 만들기 위해 Noteim으로 녹음됩니다. 녹음은 이 미팅에만 사용되며 7일 후 자동 삭제되고 공개적으로 공유되지 않습니다. 녹음에 동의하십니까?",
+    "lawyerConsentConfirmLabel": "고객이 안내를 듣고 녹음에 동의했습니다",
+    "lawyerConsentClientLabel": "고객"
   },
   "debug": {
     "title": "테스트 패널",
@@ -762,7 +767,8 @@
     "viewSessions": "녹음 세션",
     "viewFolders": "프로필",
     "viewTabs": "세션과 프로필 전환",
-    "clinicalSessionAt": "{time} 진료 기록"
+    "clinicalSessionAt": "{time} 진료 기록",
+    "clientMeetingSessionAt": "고객 미팅 {time}"
   },
   "folders": {
     "title": "프로필",
@@ -966,7 +972,12 @@
     "clinicalModeTurnOn": "진료 기록으로 표시",
     "clinicalModeTurnOff": "진료 모드 끄기",
     "clinicalModeOnToast": "진료 기록으로 표시했습니다 (기본 7일 보관, MCP에서 제외).",
-    "clinicalModeOffToast": "이 기록의 진료 모드를 껐습니다."
+    "clinicalModeOffToast": "이 기록의 진료 모드를 껐습니다.",
+    "privilegedDataBadge": "고객 미팅 세션",
+    "privilegedModeTurnOn": "고객 미팅 세션으로 표시",
+    "privilegedModeTurnOff": "고객 미팅 표시 해제",
+    "privilegedModeOnToast": "표시됨: 오디오 7일 보관(조정 가능), 공개 링크 차단, MCP에서 숨김.",
+    "privilegedModeOffToast": "고객 미팅 표시를 해제했습니다."
   },
   "transcript": {
     "searchLabel": "녹취록에서 검색",
@@ -1963,7 +1974,11 @@
     "s5Title": "5. 의사 패키지 (진료 모드) [법률 검토 필요]",
     "s5Body": "[법률 검토 필요] 의사 패키지는 녹음을 바탕으로 SOAP 진료 초안과 환자 안내 초안을 작성하는 기록 보조 도구입니다. Noteim은 진단하거나 처방하지 않으며 의료진의 전문적 판단을 대체하지 않고 의료기기나 전자의무기록 시스템이 아닙니다. 의료진은 녹음 전 환자의 명확한 동의를 받고 사용 전 모든 초안을 직접 검토하고 확인해야 합니다.",
     "p6Title": "6. 의사 패키지의 건강 데이터 [법률 검토 필요]",
-    "p6Body": "[법률 검토 필요] 진료 모드로 녹음된 세션은 건강 데이터로 표시되며 환자 이름 없는 중립 제목이 부여됩니다. 음성 파일은 기본 7일 후 자동 삭제(변경 가능)되며 MCP(Claude, ChatGPT)에는 기본적으로 노출되지 않습니다. 본 초안은 정식 법률 검토 전까지 특정 의료 법규 준수를 보장하지 않습니다."
+    "p6Body": "[법률 검토 필요] 진료 모드로 녹음된 세션은 건강 데이터로 표시되며 환자 이름 없는 중립 제목이 부여됩니다. 음성 파일은 기본 7일 후 자동 삭제(변경 가능)되며 MCP(Claude, ChatGPT)에는 기본적으로 노출되지 않습니다. 본 초안은 정식 법률 검토 전까지 특정 의료 법규 준수를 보장하지 않습니다.",
+    "s6Title": "6. 변호사 팩(고객 미팅 세션) [법률 검토 필요]",
+    "s6Body": "[법률 검토 필요] 변호사 팩은 미팅 녹음으로 상담 회의록, 고객 요약 편지, 기한 장부 초안을 작성하는 비서 도구일 뿐입니다. Noteim은 변호사가 아니며 법률 의견을 제시하지 않고, 기억에서 조문을 인용하지 않고, 사건 결과를 예측하지 않으며 변호사의 직업적 권한을 대체하지 않습니다. 변호사는 녹음 전 고객에게 동의 문구를 읽어 주고 사용 또는 발송 전에 초안 전체를 검토하고 확인해야 합니다. MCP 읽기 스위치는 변호사가 직접 켰을 때만 효력이 있으며 반환되는 내용은 여전히 초안이지 법률 의견이 아닙니다.",
+    "p7Title": "7. 변호사 팩의 고객 미팅 세션 [법률 검토 필요]",
+    "p7Body": "[법률 검토 필요] 고객 미팅 세션은 권한 데이터로 표시됩니다: 고객 이름이나 사건 번호가 없는 중립 제목, 기본 7일 후 오디오 자동 삭제(변호사 조정 가능), 공개 공유 링크 차단, MCP(Claude, ChatGPT)에서 기본 숨김. 변호사가 MCP 읽기 스위치를 켜면 반환되는 내용은 변호사가 검토 확인한 회의록, 확인된 기한 장부, 고객 이름을 코드로 대체한 것으로 제한되며, 시스템 로그는 내용이 아닌 행동과 시점만 기록합니다. 이 문서는 내부 초안이며 정식 법률 검토 전에는 변호사 직업 비밀 관련 규정 준수를 주장하지 않습니다."
   },
   "feedback": {
     "title": "의견 보내기",

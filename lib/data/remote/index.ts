@@ -259,6 +259,8 @@ export const remoteSource: DataSource = {
         participant_contact_ids: patch.participant_contact_ids,
         audio_expires_at: patch.audio_expires_at,
         is_health_data: patch.is_health_data,
+        is_privileged: patch.is_privileged,
+        mcp_allowed: patch.mcp_allowed,
         geo_lat: patch.geo_lat,
         geo_lng: patch.geo_lng,
         geo_accuracy_m: patch.geo_accuracy_m,

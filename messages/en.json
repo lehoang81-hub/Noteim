@@ -664,7 +664,8 @@
     "viewSessions": "Sessions",
     "viewFolders": "Profiles",
     "viewTabs": "Switch between sessions and profiles",
-    "clinicalSessionAt": "Clinic visit at {time}"
+    "clinicalSessionAt": "Clinic visit at {time}",
+    "clientMeetingSessionAt": "Client meeting at {time}"
   },
   "folders": {
     "title": "Profiles",
@@ -868,7 +869,12 @@
     "clinicalModeTurnOn": "Mark as clinical visit",
     "clinicalModeTurnOff": "Turn off clinical mode",
     "clinicalModeOnToast": "Marked as clinical visit (7-day default audio retention, hidden from MCP).",
-    "clinicalModeOffToast": "Clinical mode turned off for this session."
+    "clinicalModeOffToast": "Clinical mode turned off for this session.",
+    "privilegedDataBadge": "Client-meeting session",
+    "privilegedModeTurnOn": "Mark as client-meeting session",
+    "privilegedModeTurnOff": "Unmark client-meeting session",
+    "privilegedModeOnToast": "Marked: audio kept 7 days (adjustable), public links blocked, hidden from MCP.",
+    "privilegedModeOffToast": "Client-meeting mark removed."
   },
   "transcript": {
     "searchLabel": "Search in transcript",
@@ -1199,7 +1205,12 @@
     "clinicalConsentScriptLabel": "Sample script to read to the patient before recording:",
     "clinicalConsentScript": "May I record this visit so my note assistant can help draft accurate care instructions and medications? The audio will be automatically deleted after 7 days. Do you agree?",
     "clinicalConsentConfirmLabel": "The patient has consented to recording this visit",
-    "clinicalConsentPatientLabel": "Patient"
+    "clinicalConsentPatientLabel": "Patient",
+    "lawyerModeToggle": "Client-meeting session (Lawyer Pack)",
+    "lawyerConsentScriptLabel": "Consent script to read to the client before recording",
+    "lawyerConsentScript": "Before we start, may I ask for your permission: today's meeting is recorded with Noteim to draft consultation minutes. The recording is used only for this meeting, auto-deleted after 7 days and never shared publicly. Do you agree to the recording?",
+    "lawyerConsentConfirmLabel": "The client heard and agreed to the recording",
+    "lawyerConsentClientLabel": "Client"
   },
   "processing": {
     "step1": "Recording saved",
@@ -1963,7 +1974,11 @@
     "s5Title": "5. Doctor Pack (clinical visit mode) [LEGAL REVIEW REQUIRED]",
     "s5Body": "[LEGAL REVIEW REQUIRED] Doctor Pack is strictly a drafting assistant for SOAP note drafts and patient instructions based on visit recordings. Noteim does not diagnose, prescribe, replace clinical judgment, or operate as a medical device or electronic health record system. Clinicians are responsible for obtaining clear patient consent prior to recording and reviewing and verifying every draft before use.",
     "p6Title": "6. Health data in Doctor Pack [LEGAL REVIEW REQUIRED]",
-    "p6Body": "[LEGAL REVIEW REQUIRED] Clinical visit recordings are marked as health data, given neutral titles without patient names, default to automatic audio deletion after 7 days (configurable by the clinician), and are excluded from MCP (Claude, ChatGPT) by default. Recordings are processed by speech-to-text and language model providers solely to produce drafts. This draft policy makes no claim of regulatory healthcare compliance pending formal legal review."
+    "p6Body": "[LEGAL REVIEW REQUIRED] Clinical visit recordings are marked as health data, given neutral titles without patient names, default to automatic audio deletion after 7 days (configurable by the clinician), and are excluded from MCP (Claude, ChatGPT) by default. Recordings are processed by speech-to-text and language model providers solely to produce drafts. This draft policy makes no claim of regulatory healthcare compliance pending formal legal review.",
+    "s6Title": "6. Lawyer Pack (client-meeting sessions) [LEGAL REVIEW REQUIRED]",
+    "s6Body": "[LEGAL REVIEW REQUIRED] The Lawyer Pack is only a secretary tool that drafts consultation minutes, client summary letters and a deadline ledger from the meeting recording. Noteim is not a lawyer, does not give legal advice, does not quote statutes from memory, does not predict case outcomes and does not replace the lawyer's professional authority. The lawyer must read the consent notice to the client before recording and review and confirm the whole draft before use or delivery. The MCP reading switch only takes effect when the lawyer turns it on, and whatever is returned remains a draft, not legal advice.",
+    "p7Title": "7. Client-meeting sessions in the Lawyer Pack [LEGAL REVIEW REQUIRED]",
+    "p7Body": "[LEGAL REVIEW REQUIRED] Client-meeting sessions are marked privileged: neutral titles without client names or case numbers, audio files auto-deleted after 7 days by default (adjustable by the lawyer), public share links blocked, and hidden from MCP (Claude, ChatGPT) by default. When the lawyer turns on the MCP reading switch, the returned content is limited to minutes the lawyer marked as reviewed, the confirmed deadline ledger, and client names replaced by codes; system logs record actions and times only, never session content. This document is an internal draft and does not claim compliance with any lawyer professional-secrecy rules until formally reviewed."
   },
   "feedback": {
     "title": "Send feedback",

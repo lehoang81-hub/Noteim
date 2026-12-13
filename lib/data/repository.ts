@@ -76,10 +76,14 @@ export type RecordingDraft = {
     announced: boolean;
     patient_consent_confirmed?: boolean;
     patient_consent_at?: string;
+    client_consent_confirmed?: boolean;
+    client_consent_at?: string;
     receipts?: ConsentReceipt[];
   };
   /** P1.7a Gói bác sĩ: đánh dấu buổi khám bệnh (dữ liệu sức khỏe). */
   is_health_data?: boolean;
+  /** P1.7b Gói luật sư: đánh dấu buổi làm việc với khách hàng (dữ liệu privileged). */
+  is_privileged?: boolean;
   /** Thư mục gắn cho buổi mới (GC-05, đặc tả v1.1 §4.7): buổi kế thừa mẫu
    * của thư mục và được ghi vào session_ids của thư mục khi lưu. */
   folder_id?: string;
@@ -121,6 +125,8 @@ export interface SessionRepository {
         | "participant_contact_ids"
         | "audio_expires_at"
         | "is_health_data"
+        | "is_privileged"
+        | "mcp_allowed"
         | "geo_lat"
         | "geo_lng"
         | "geo_accuracy_m"

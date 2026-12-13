@@ -645,7 +645,12 @@
     "clinicalConsentScriptLabel": "Câu mẫu đọc cho bệnh nhân trước khi ghi:",
     "clinicalConsentScript": "Tôi xin phép bật ghi âm buổi khám để máy giúp ghi lại lời dặn và toa thuốc cho anh chị chính xác hơn. Bản ghi âm sẽ tự động xóa sau 7 ngày. Anh chị có đồng ý không?",
     "clinicalConsentConfirmLabel": "Bệnh nhân đã đồng ý cho ghi âm buổi khám",
-    "clinicalConsentPatientLabel": "Bệnh nhân"
+    "clinicalConsentPatientLabel": "Bệnh nhân",
+    "lawyerModeToggle": "Buổi làm việc với khách hàng (Gói luật sư)",
+    "lawyerConsentScriptLabel": "Lời đọc mẫu cho khách trước khi ghi",
+    "lawyerConsentScript": "Trước khi bắt đầu, xin phép anh chị: buổi làm việc hôm nay được ghi âm bằng phần mềm Noteim để làm bản nháp biên bản tư vấn. Bản ghi âm chỉ dùng cho buổi làm việc này, tự động xóa sau 7 ngày và không chia sẻ công khai. Anh chị đồng ý cho ghi âm nhé?",
+    "lawyerConsentConfirmLabel": "Khách đã nghe và đồng ý cho ghi âm",
+    "lawyerConsentClientLabel": "Khách hàng"
   },
   "debug": {
     "title": "Bảng thử nghiệm",
@@ -762,7 +767,8 @@
     "viewSessions": "Buổi ghi",
     "viewFolders": "Hồ sơ",
     "viewTabs": "Chuyển giữa buổi ghi và hồ sơ",
-    "clinicalSessionAt": "Buổi khám lúc {time}"
+    "clinicalSessionAt": "Buổi khám lúc {time}",
+    "clientMeetingSessionAt": "Buổi làm việc lúc {time}"
   },
   "folders": {
     "title": "Hồ sơ",
@@ -966,7 +972,12 @@
     "clinicalModeTurnOn": "Đánh dấu buổi khám bệnh",
     "clinicalModeTurnOff": "Tắt chế độ khám bệnh",
     "clinicalModeOnToast": "Đã đánh dấu buổi khám bệnh (âm thanh mặc định giữ 7 ngày, ẩn khỏi MCP).",
-    "clinicalModeOffToast": "Đã tắt chế độ khám bệnh cho buổi này."
+    "clinicalModeOffToast": "Đã tắt chế độ khám bệnh cho buổi này.",
+    "privilegedDataBadge": "Buổi làm việc với khách hàng",
+    "privilegedModeTurnOn": "Đánh dấu buổi làm việc với khách hàng",
+    "privilegedModeTurnOff": "Bỏ đánh dấu buổi làm việc",
+    "privilegedModeOnToast": "Đã đánh dấu: âm thanh giữ 7 ngày (chỉnh được), cấm link công khai, ẩn khỏi MCP.",
+    "privilegedModeOffToast": "Đã bỏ đánh dấu buổi làm việc với khách hàng."
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",
@@ -1963,7 +1974,11 @@
     "s5Title": "5. Gói bác sĩ (chế độ khám bệnh) [CẦN LUẬT SƯ DUYỆT]",
     "s5Body": "[CẦN LUẬT SƯ DUYỆT] Gói bác sĩ chỉ là công cụ thư ký hỗ trợ ghi chép bản nháp bệnh án SOAP và bản dặn dò bệnh nhân từ bản ghi âm. Noteim không chẩn đoán, không kê đơn, không thay thế quyết định chuyên môn của bác sĩ và không phải thiết bị y tế hay hệ thống hồ sơ bệnh án điện tử. Bác sĩ có trách nhiệm xin sự đồng ý rõ ràng của bệnh nhân trước khi ghi âm và kiểm tra, xác nhận lại toàn bộ nội dung trước khi sử dụng hoặc gửi cho bệnh nhân.",
     "p6Title": "6. Dữ liệu sức khỏe trong Gói bác sĩ [CẦN LUẬT SƯ DUYỆT]",
-    "p6Body": "[CẦN LUẬT SƯ DUYỆT] Buổi ghi ở chế độ khám bệnh được đánh dấu là dữ liệu sức khỏe, đặt tiêu đề trung tính không chứa tên bệnh nhân, mặc định tự động xóa tệp âm thanh sau 7 ngày (bác sĩ có thể thay đổi) và mặc định không hiển thị qua giao thức MCP (Claude, ChatGPT). Dữ liệu được gửi tới nhà cung cấp chuyển giọng nói và xử lý ngôn ngữ theo luồng đã thông báo để tạo bản nháp. Tài liệu này là bản nháp nội bộ, chưa khẳng định tuân thủ bất kỳ tiêu chuẩn hay quy định pháp lý chuyên ngành y tế nào cho tới khi có rà soát pháp lý chính thức."
+    "p6Body": "[CẦN LUẬT SƯ DUYỆT] Buổi ghi ở chế độ khám bệnh được đánh dấu là dữ liệu sức khỏe, đặt tiêu đề trung tính không chứa tên bệnh nhân, mặc định tự động xóa tệp âm thanh sau 7 ngày (bác sĩ có thể thay đổi) và mặc định không hiển thị qua giao thức MCP (Claude, ChatGPT). Dữ liệu được gửi tới nhà cung cấp chuyển giọng nói và xử lý ngôn ngữ theo luồng đã thông báo để tạo bản nháp. Tài liệu này là bản nháp nội bộ, chưa khẳng định tuân thủ bất kỳ tiêu chuẩn hay quy định pháp lý chuyên ngành y tế nào cho tới khi có rà soát pháp lý chính thức.",
+    "s6Title": "6. Gói luật sư (buổi làm việc với khách hàng) [CẦN LUẬT SƯ DUYỆT]",
+    "s6Body": "[CẦN LUẬT SƯ DUYỆT] Gói luật sư chỉ là công cụ thư ký hỗ trợ soạn bản nháp biên bản tư vấn, thư tóm tắt gửi khách và sổ hạn từ bản ghi âm buổi làm việc. Noteim không phải luật sư, không đưa ý kiến pháp lý, không trích dẫn điều luật từ trí nhớ, không dự đoán kết quả vụ việc và không thay thế thẩm quyền nghề nghiệp của luật sư. Luật sư có trách nhiệm đọc lời đồng ý ghi âm cho khách trước khi ghi và kiểm tra, xác nhận lại toàn bộ nội dung bản nháp trước khi dùng hoặc gửi cho khách. Công tắc cho phép đọc buổi qua MCP chỉ có hiệu lực khi luật sư chủ động bật, và nội dung trả ra vẫn là bản nháp chưa phải ý kiến pháp lý.",
+    "p7Title": "7. Buổi làm việc với khách hàng trong Gói luật sư [CẦN LUẬT SƯ DUYỆT]",
+    "p7Body": "[CẦN LUẬT SƯ DUYỆT] Buổi làm việc với khách hàng được đánh dấu dữ liệu privileged: tiêu đề trung tính không chứa tên khách hay số vụ việc, tệp âm thanh mặc định tự xóa sau 7 ngày (luật sư chỉnh được), không cho tạo liên kết chia sẻ công khai và mặc định ẩn khỏi MCP (Claude, ChatGPT). Khi luật sư bật công tắc cho phép đọc buổi qua MCP, nội dung trả ra bị giới hạn: biên bản đã được luật sư bấm xác nhận đã kiểm, sổ hạn đã xác nhận và tên khách được thay bằng mã; nhật ký hệ thống chỉ ghi hành động và thời điểm, không ghi nội dung buổi. Tài liệu này là bản nháp nội bộ, chưa khẳng định tuân thủ bất kỳ quy định bảo mật nghề nghiệp luật sư nào cho tới khi có rà soát pháp lý chính thức."
   },
   "feedback": {
     "title": "Gửi góp ý",

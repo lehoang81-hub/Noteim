@@ -26,6 +26,7 @@ import {
 import { getOwnedSessionRow } from "@/lib/data/server/sessions";
 import { driveProcess, initPipeline } from "@/lib/data/server/asr-pipeline";
 import { normalizeDoctorPrefs } from "@/lib/doctor/types";
+import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,14 +86,16 @@ export const POST = routeHandler(async (request: Request) => {
 
   const planRow = (
     await db
-      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs })
+      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs })
       .from(users)
       .where(eq(users.id, ctx.userId))
       .limit(1)
   )[0];
   const retentionDays = session.isHealthData
     ? normalizeDoctorPrefs(planRow?.doctorPrefs).default_retention_days
-    : audioExpiryDaysForPlan(planRow?.plan ?? "free");
+    : session.isPrivileged
+      ? normalizeLawyerPrefs(planRow?.lawyerPrefs).default_retention_days
+      : audioExpiryDaysForPlan(planRow?.plan ?? "free");
   const expiry = new Date(Date.now() + retentionDays * 86_400_000);
 
   await db

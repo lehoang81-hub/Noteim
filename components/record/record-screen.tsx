@@ -266,6 +266,7 @@ export function RecordScreen() {
     // theo mẫu mặc định của người dùng.
     const folder = folderId ? folders.data?.find((f) => f.id === folderId) : null;
     const isHealthData = clinical?.isHealthData === true;
+    const isPrivileged = clinical?.isPrivileged === true;
     const templateId =
       folder?.template_id ?? recording.templateId ?? me.data?.default_template_id ?? templates.data?.[0]?.id ?? null;
     // Băng thu trước lúc bấm (giai đoạn xin quyền/xác nhận) không thuộc buổi
@@ -279,7 +280,7 @@ export function RecordScreen() {
       .catch(() => undefined);
     startRecording({
       templateId,
-      // Biên nhận đồng ý đi kèm khi mẫu nhạy cảm hoặc chế độ khám bệnh
+      // Biên nhận đồng ý đi kèm khi mẫu nhạy cảm, chế độ khám bệnh hoặc buổi làm việc với khách
       consent: {
         confirmed: true,
         announced: announce,
@@ -289,9 +290,16 @@ export function RecordScreen() {
               patient_consent_at: clinical?.patientConsentAt ?? new Date().toISOString(),
             }
           : {}),
+        ...(isPrivileged
+          ? {
+              client_consent_confirmed: true,
+              client_consent_at: clinical?.clientConsentAt ?? new Date().toISOString(),
+            }
+          : {}),
         receipts,
       },
       isHealthData,
+      isPrivileged,
       speech: speech ?? {
         primary_language: me.data?.default_speech_language ?? (locale as Lang),
         auto_detect: me.data?.auto_detect_languages ?? true,
@@ -343,9 +351,12 @@ export function RecordScreen() {
     // P0-01: hết hạn mức tháng vẫn cho ghi âm để không mất bản ghi; hiện
     // cảnh báo rõ trên màn ghi âm và chặn ở bước xử lý AI.
     // P1.7a: khi tài khoản bật Gói bác sĩ (chế độ khám bệnh), LUÔN mở bảng xác nhận đồng ý bệnh nhân.
+    // P1.7b: tương tự cho Gói luật sư (buổi làm việc với khách hàng — đọc lời đồng ý cho khách).
     const mustAskClinical =
       me.data.doctor_beta_eligible === true && me.data.doctor_prefs?.enabled === true;
-    if (me.data.consent_reminder || mustAskClinical) {
+    const mustAskLawyer =
+      me.data.lawyer_beta_eligible === true && me.data.lawyer_prefs?.enabled === true;
+    if (me.data.consent_reminder || mustAskClinical || mustAskLawyer) {
       const id = window.setTimeout(() => setGate("consent"), 0);
       return () => window.clearTimeout(id);
     }
@@ -516,9 +527,12 @@ export function RecordScreen() {
       return;
     }
     const clock = clockTime(snapshot.startedAtClock ?? Date.now());
+    // Tiêu đề trung tính (P1.7a/1.7b): không chứa tên bệnh nhân/khách hay số vụ việc
     const title = snapshot.isHealthData
       ? tLib("clinicalSessionAt", { time: clock })
-      : tLib("sessionAt", { time: clock });
+      : snapshot.isPrivileged
+        ? tLib("clientMeetingSessionAt", { time: clock })
+        : tLib("sessionAt", { time: clock });
     const geo = geoRef.current;
     setFolding(true); // khoảnh khắc "Kết thúc ghi": dải giọng gấp thành thẻ
     try {
@@ -537,6 +551,7 @@ export function RecordScreen() {
           levels: snapshot.levels,
           consent: snapshot.consent,
           is_health_data: snapshot.isHealthData || undefined,
+          is_privileged: snapshot.isPrivileged || undefined,
           // Kết quả rà thiếu gần nhất và câu hỏi chờ Hỏi AI đi kèm buổi (GC-04,
           // đặc tả v1.1 §4.5): chưa rà/bấm Hỏi AI lần nào thì không có
           gap_check: snapshot.gapCheck
@@ -994,6 +1009,8 @@ export function RecordScreen() {
         defaultTemplateId={me.data?.default_template_id ?? templates.data?.[0]?.id ?? null}
         doctorBetaEligible={me.data?.doctor_beta_eligible === true}
         defaultClinicalMode={me.data?.doctor_prefs?.enabled === true}
+        lawyerBetaEligible={me.data?.lawyer_beta_eligible === true}
+        defaultLawyerMode={me.data?.lawyer_prefs?.enabled === true}
         onConfirm={(announced, speech, folderId, receipts, clinical) =>
           beginRecording(announced, speech, folderId, receipts, clinical)
         }

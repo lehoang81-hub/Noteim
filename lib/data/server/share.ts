@@ -114,6 +114,15 @@ export async function createShareLink(
       "Buổi khám không thể chia sẻ bằng liên kết công khai. Hãy dùng nút gửi bản dặn dò cho bệnh nhân.",
     );
   }
+  // P1.7b: buổi làm việc với khách hàng (Gói luật sư) cũng cấm liên kết công khai.
+  // Biên bản và thư gửi khách đi qua nút riêng (văn bản thuần, có dòng "bản nháp").
+  if (session.isPrivileged) {
+    throw new ApiError(
+      403,
+      "legal_data_not_shareable",
+      "Buổi làm việc với khách hàng không thể chia sẻ bằng liên kết công khai. Hãy dùng nút gửi thư tóm tắt cho khách.",
+    );
+  }
   const db = getDb();
   const now = new Date();
   // Âm thanh tắt mặc định (chỉ mở khi người dùng chủ động chọn summary_audio)

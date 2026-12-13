@@ -209,6 +209,10 @@ export const Session = z.object({
   is_sample: z.boolean().optional().catch(undefined),
   /** P1.7a Gói bác sĩ: đánh dấu buổi khám bệnh (dữ liệu sức khỏe), mặc định 7 ngày âm thanh và ẩn khỏi MCP. */
   is_health_data: z.boolean().optional().catch(false),
+  /** P1.7b Gói luật sư: buổi làm việc với khách hàng (dữ liệu privileged), mặc định 7 ngày âm thanh, cấm link công khai và ẩn khỏi MCP. */
+  is_privileged: z.boolean().optional().catch(false),
+  /** P1.7b bước 5: công tắc "Cho phép Claude đọc buổi này" — chỉ buổi luật sư, mặc định TẮT. */
+  mcp_allowed: z.boolean().optional().catch(false),
   /** Buổi tạo từ màn ghi âm hiện tại: chưa thu tiếng thật, không lưu âm thanh (chờ PR 04) */
   trial_recording: z.boolean().optional().catch(undefined),
   created_at: z.string(),
@@ -225,6 +229,9 @@ export const Session = z.object({
     /** P1.7a: xác nhận đồng ý ghi âm của bệnh nhân (chế độ khám bệnh). */
     patient_consent_confirmed: z.boolean().optional().catch(undefined),
     patient_consent_at: z.string().optional().catch(undefined),
+    /** P1.7b: mốc đồng ý ghi âm của khách (buổi làm việc với luật sư). */
+    client_consent_confirmed: z.boolean().optional().catch(undefined),
+    client_consent_at: z.string().optional().catch(undefined),
     /** Biên nhận đồng ý ghi âm (GC-05, đặc tả v1.1 §4.6); buổi cũ không có */
     receipts: z.array(ConsentReceipt).optional().catch(undefined),
   }),

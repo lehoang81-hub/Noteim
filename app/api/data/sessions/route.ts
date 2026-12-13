@@ -18,6 +18,8 @@ const consentSchema = z.object({
   announced: z.boolean(),
   patient_consent_confirmed: z.boolean().optional(),
   patient_consent_at: z.string().max(64).optional(),
+  client_consent_confirmed: z.boolean().optional(),
+  client_consent_at: z.string().max(64).optional(),
   receipts: z
     .array(
       z.object({
@@ -55,6 +57,7 @@ const draftSchema = z
     levels: z.array(z.number()).max(24 * 3600),
     consent: consentSchema.optional(),
     is_health_data: z.boolean().optional(),
+    is_privileged: z.boolean().optional(),
     folder_id: z.string().optional(),
     gap_check: gapCheckSchema.nullable().optional(),
     pending_ai_questions: z.array(z.string().max(1000)).max(50).optional(),
