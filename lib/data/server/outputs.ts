@@ -907,7 +907,12 @@ export async function updateLegalOutput(
     if (row.kind !== "legal_minutes") {
       throw new ApiError(400, "invalid_output_kind", "Đầu ra này không phải bản nháp biên bản tư vấn.");
     }
-    const nextData = LegalMinutesOutputDataSchema.parse(stampDisclaimer(patch.data));
+    // Trạng thái "đã kiểm tra" do máy chủ quản: sửa nội dung là mất nhãn, chỉ mark_minutes_reviewed mới cấp lại.
+    const nextData = LegalMinutesOutputDataSchema.parse({
+      ...stampDisclaimer(patch.data),
+      reviewed_by_lawyer: false,
+      reviewed_at: undefined,
+    });
     const [updated] = await db
       .update(sessionOutputs)
       .set({ data: nextData, updatedAt: new Date() })
@@ -949,7 +954,24 @@ export async function updateLegalOutput(
     if (row.kind !== "deadline_ledger") {
       throw new ApiError(400, "invalid_output_kind", "Đầu ra này không phải sổ hạn và nghĩa vụ.");
     }
-    const nextData = DeadlineLedgerOutputDataSchema.parse(stampDisclaimer(patch.data));
+    // `confirmed` do máy chủ quản: mục bị sửa (nghĩa vụ, hạn, người chịu trách nhiệm) hoặc mục mới mất xác nhận.
+    const prevLedger = DeadlineLedgerOutputDataSchema.safeParse(row.data);
+    const prevEntries = prevLedger.success ? prevLedger.data.entries : [];
+    const incoming = DeadlineLedgerOutputDataSchema.parse(stampDisclaimer(patch.data));
+    const nextData = DeadlineLedgerOutputDataSchema.parse({
+      ...incoming,
+      entries: incoming.entries.map((e, i) => {
+        const before = prevEntries[i];
+        const unchanged =
+          before !== undefined &&
+          before.confirmed === true &&
+          before.obligation === e.obligation &&
+          before.owner === e.owner &&
+          before.deadline_iso === e.deadline_iso &&
+          before.deadline_text === e.deadline_text;
+        return unchanged ? { ...e, confirmed: true } : { ...e, confirmed: false };
+      }),
+    });
     const [updated] = await db
       .update(sessionOutputs)
       .set({ data: nextData, updatedAt: new Date() })

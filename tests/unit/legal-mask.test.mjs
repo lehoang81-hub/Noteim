@@ -7,6 +7,7 @@ import {
   maskClientLetterForMcp,
   maskLegalLedgerForMcp,
   maskLegalMinutesForMcp,
+  maskLegalText,
 } from "../../lib/outputs/legal-mask.ts";
 
 const MINUTES = {
@@ -78,5 +79,12 @@ describe("Che tên KH-01 cho MCP của Gói luật sư (bước 5)", () => {
     assert.equal(maskedLedger.entries[0].deadline_iso, "2026-12-25");
     assert.doesNotThrow(() => maskLegalMinutesForMcp(MINUTES, []));
     assert.doesNotThrow(() => maskClientLetterForMcp({ disclaimer: LAWYER_DRAFT_DISCLAIMER_VI, greeting: "anh khách thân mến", paragraphs: [], preparations: [], needs_confirmation: [] }, table));
+  });
+});
+
+describe("maskLegalText ranh giới từ", () => {
+  it("che tên ngắn không phá từ khác", () => {
+    const out = maskLegalText("An gặp Thanh và Bình An.", [{ code: "KH-01", original: "An" }]);
+    assert.equal(out, "KH-01 gặp Thanh và Bình KH-01.");
   });
 });

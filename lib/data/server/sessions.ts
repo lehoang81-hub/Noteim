@@ -873,6 +873,8 @@ export async function updateSession(
       throw new ApiError(403, "lawyer_beta_required", "Tài khoản chưa được bật Gói luật sư trong danh sách beta.");
     }
     set.isPrivileged = Boolean(patch.is_privileged);
+    // Đổi chế độ luôn tắt công tắc MCP: không để trạng thái cũ tự sống lại.
+    if (patch.mcp_allowed === undefined) set.mcpAllowed = false;
     if (patch.is_privileged && patch.audio_expires_at === undefined && !row.audioExpiresAt) {
       const userRow = (
         await db.select({ lawyerPrefs: users.lawyerPrefs }).from(users).where(eq(users.id, ctx.userId)).limit(1)

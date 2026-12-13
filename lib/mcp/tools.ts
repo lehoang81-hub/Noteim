@@ -31,6 +31,7 @@ import { recordAuditLog } from "@/lib/data/server/audit";
 import {
   buildLegalMaskTable,
   maskLegalLedgerForMcp,
+  maskLegalText,
   maskLegalMinutesForMcp,
 } from "@/lib/outputs/legal-mask";
 import type { ServerContext } from "@/lib/data/server/context";
@@ -633,7 +634,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         return mcpOk({
           session: {
             id: sessionRow.id,
-            title: sessionRow.title,
+            title: maskLegalText(sessionRow.title ?? "", maskTable),
             date_vn: formatVnDate(sessionRow.createdAt),
             duration_sec: sessionRow.durationSec,
             status: sessionRow.status,

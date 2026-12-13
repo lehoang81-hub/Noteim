@@ -18,11 +18,12 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function maskText(text: string, table: LegalMaskEntry[]): string {
+export function maskLegalText(text: string, table: LegalMaskEntry[]): string {
   let out = text;
   for (const e of table) {
     try {
-      const re = new RegExp(escapeRegex(e.original), "gi");
+      // Ranh giới chữ/số Unicode: tên ngắn ("An") không bị thay bên trong từ khác ("Thanh").
+      const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(e.original)}(?![\\p{L}\\p{N}])`, "giu");
       out = out.replace(re, e.code);
     } catch {
       // không bao giờ ném lỗi
@@ -61,8 +62,8 @@ export function maskLegalMinutesForMcp(
   const maskBullets = (list: LegalMinutesOutputData["case_info"]) =>
     list.map((b) => ({
       ...b,
-      text: b.text ? maskText(b.text, table) : b.text,
-      source_quote: b.source_quote ? maskText(b.source_quote, table) : b.source_quote,
+      text: b.text ? maskLegalText(b.text, table) : b.text,
+      source_quote: b.source_quote ? maskLegalText(b.source_quote, table) : b.source_quote,
     }));
   return {
     ...minutes,
@@ -73,17 +74,17 @@ export function maskLegalMinutesForMcp(
     documents_mentioned: maskBullets(minutes.documents_mentioned),
     parties: minutes.parties.map((p) => ({
       ...p,
-      name: maskText(p.name, table),
-      role: p.role ? maskText(p.role, table) : p.role,
+      name: maskLegalText(p.name, table),
+      role: p.role ? maskLegalText(p.role, table) : p.role,
     })),
     tasks: minutes.tasks.map((t) => ({
       ...t,
-      task: t.task ? maskText(t.task, table) : t.task,
-      owner: t.owner ? maskText(t.owner, table) : t.owner,
+      task: t.task ? maskLegalText(t.task, table) : t.task,
+      owner: t.owner ? maskLegalText(t.owner, table) : t.owner,
     })),
     risk_flags: minutes.risk_flags.map((r) => ({
       ...r,
-      quote: maskText(r.quote, table),
+      quote: maskLegalText(r.quote, table),
     })),
   };
 }
@@ -97,10 +98,10 @@ export function maskLegalLedgerForMcp(
     ...ledger,
     entries: ledger.entries.map((e) => ({
       ...e,
-      obligation: e.obligation ? maskText(e.obligation, table) : e.obligation,
-      owner: e.owner ? maskText(e.owner, table) : e.owner,
-      deadline_text: e.deadline_text ? maskText(e.deadline_text, table) : e.deadline_text,
-      start_anchor_text: e.start_anchor_text ? maskText(e.start_anchor_text, table) : e.start_anchor_text,
+      obligation: e.obligation ? maskLegalText(e.obligation, table) : e.obligation,
+      owner: e.owner ? maskLegalText(e.owner, table) : e.owner,
+      deadline_text: e.deadline_text ? maskLegalText(e.deadline_text, table) : e.deadline_text,
+      start_anchor_text: e.start_anchor_text ? maskLegalText(e.start_anchor_text, table) : e.start_anchor_text,
     })),
   };
 }
@@ -112,15 +113,15 @@ export function maskClientLetterForMcp(
 ): ClientLetterOutputData {
   return {
     ...letter,
-    greeting: letter.greeting ? maskText(letter.greeting, table) : letter.greeting,
+    greeting: letter.greeting ? maskLegalText(letter.greeting, table) : letter.greeting,
     paragraphs: letter.paragraphs.map((p) => ({
       ...p,
-      text: p.text ? maskText(p.text, table) : p.text,
+      text: p.text ? maskLegalText(p.text, table) : p.text,
     })),
     preparations: letter.preparations.map((p) => ({
       ...p,
-      text: p.text ? maskText(p.text, table) : p.text,
-      source_quote: p.source_quote ? maskText(p.source_quote, table) : p.source_quote,
+      text: p.text ? maskLegalText(p.text, table) : p.text,
+      source_quote: p.source_quote ? maskLegalText(p.source_quote, table) : p.source_quote,
     })),
   };
 }
