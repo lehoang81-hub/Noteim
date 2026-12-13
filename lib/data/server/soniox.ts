@@ -291,21 +291,77 @@ const FAKE_CLINICAL_SEGMENTS: SonioxSegment[] = [
   },
 ];
 
+/**
+ * Dữ liệu thử cho buổi tư vấn pháp lý giả lập (P1-7b, CHỈ khi SONIOX_FAKE=1):
+ * nhắc số tiền rõ (120 triệu, 500 triệu), cụm đặt cọc/phạt, hạn tương đối
+ * "trong 15 ngày" có mốc bắt đầu rõ, và một hạn mơ hồ "khi giải quyết xong"
+ * để trình diễn sổ hạn cần xác nhận.
+ */
+const FAKE_LEGAL_SEGMENTS: SonioxSegment[] = [
+  {
+    speaker: "0",
+    lang: "vi",
+    start_sec: 0,
+    end_sec: 12,
+    text: "Buổi làm việc mô phỏng: anh khách trình bày vụ tranh chấp hợp đồng thuê mặt bằng, bên thuê đã thanh toán tiền đặt cọc 120 triệu đồng từ tháng Ba. [legal-validator-test]",
+  },
+  {
+    speaker: "1",
+    lang: "vi",
+    start_sec: 13,
+    end_sec: 25,
+    text: "Vâng, em xin lỗi vì phần này em đã trễ hạn nộp hồ sơ xin gia hạn, đúng là do em gửi sai địa chỉ nhận thư.",
+  },
+  {
+    speaker: "0",
+    lang: "vi",
+    start_sec: 26,
+    end_sec: 38,
+    text: "Trong hợp đồng có ghi cam kết bồi thường và phạt vi phạm bằng 5% giá trị hợp đồng 500 triệu đồng. Anh nhớ lại hợp đồng nhận nhà ngày 1 tháng 5.",
+  },
+  {
+    speaker: "1",
+    lang: "vi",
+    start_sec: 39,
+    end_sec: 50,
+    text: "Thì em cần chuẩn bị gì ạ? Bên kia nói sẽ yêu cầu trong 15 ngày kể từ ngày nhận thông báo, nhưng chưa nói rõ mức cụ thể.",
+  },
+  {
+    speaker: "0",
+    lang: "vi",
+    start_sec: 51,
+    end_sec: 62,
+    text: "Anh chuẩn bị hợp đồng gốc, biên bản bàn giao và hóa đơn tiền cọc. Phần thời hiệu anh để luật sư xem, chưa kết luận được ngay trong buổi này.",
+  },
+];
+
 /** Sinh đoạn giả trải đều theo thời lượng buổi (dùng cho e2e, không gọi API). */
 export function fakeSonioxSegments(
   durationSec: number,
   title?: string,
-  isHealthData?: boolean,
+  kind?: boolean | "health" | "legal",
 ): SonioxSegment[] {
   if (typeof title === "string" && title.includes("[overlap-noisy]")) {
     return FAKE_OVERLAP_SEGMENTS.map((s) => ({ ...s }));
   }
-  if (isHealthData) {
+  if (kind === "health" || kind === true) {
     const marker =
       typeof title === "string" && title.includes("[clinical-validator-test]")
         ? " [clinical-validator-test]"
         : "";
     return FAKE_CLINICAL_SEGMENTS.map((s, idx) => ({
+      ...s,
+      text: idx === 0 && marker ? `${s.text}${marker}` : s.text,
+    }));
+  }
+  if (kind === "legal") {
+    // P1.7b: buổi tư vấn pháp lý giả lập — nhắc số tiền, đặt cọc, hạn mơ hồ
+    // và câu khách nhận lỗi để trình bày validator và sổ hạn trong e2e.
+    const marker =
+      typeof title === "string" && title.includes("[legal-validator-test]")
+        ? " [legal-validator-test]"
+        : "";
+    return FAKE_LEGAL_SEGMENTS.map((s, idx) => ({
       ...s,
       text: idx === 0 && marker ? `${s.text}${marker}` : s.text,
     }));

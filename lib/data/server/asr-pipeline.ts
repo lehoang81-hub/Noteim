@@ -29,7 +29,9 @@ import { getDb } from "@/lib/db";
 import { actionItems, sessionDetails, sessions, summaryVersions, transcriptSegments, users } from "@/lib/db/schema";
 import { fallbackPeaks, resampleMax, PEAK_COUNT, THUMB_COUNT } from "@/lib/data/mock/generate";
 import { normalizeDoctorPrefs } from "@/lib/doctor/types";
+import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
 import { buildSonioxMedicalContext } from "@/lib/vi/medical-terms";
+import { buildSonioxLegalContext } from "@/lib/vi/legal-terms";
 import { recordAiUsageEvent } from "./ai-usage";
 import { ApiError } from "./context";
 import { validateCleanSegment } from "./clean-validator";
@@ -180,7 +182,7 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
   // Trần phút theo buổi — vượt thì báo rõ, KHÔNG gọi nhà cung cấp
   const planRow = (
     await db
-      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs })
+      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs })
       .from(users)
       .where(eq(users.id, row.userId))
       .limit(1)
@@ -238,12 +240,15 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
   const url = await presignGetUrl(row.audioPath as string, ASR_AUDIO_URL_TTL_SEC);
   const started = Date.now();
   try {
+    // P1.7b: buổi làm việc với khách hàng dùng từ điển pháp lý + từ riêng của luật sư
     const context = row.isHealthData
       ? buildSonioxMedicalContext(normalizeDoctorPrefs(planRow?.doctorPrefs).custom_terms)
-      : undefined;
+      : row.isPrivileged
+        ? buildSonioxLegalContext(normalizeLawyerPrefs(planRow?.lawyerPrefs).custom_terms)
+        : undefined;
     const { id } = await sonioxStart(url, context ? { context } : undefined);
     await setStage(row, "transcribing", { asrTranscriptionId: id });
-    logEvent(row.id, "queued", { ms: Date.now() - started, clinical: row.isHealthData });
+    logEvent(row.id, "queued", { ms: Date.now() - started, clinical: row.isHealthData, privileged: row.isPrivileged });
   } catch (error) {
     await markFailed(row, error instanceof SonioxError ? `soniox_${error.step}` : "asr_start_failed");
   }
@@ -368,7 +373,7 @@ async function stepTranscribing(row: SessionRec, detail: DetailRec): Promise<voi
     segments = fakeSonioxSegments(
       Math.max(row.durationSec, Math.round(draft?.duration_sec ?? 0)),
       row.title,
-      Boolean(row.isHealthData),
+      row.isHealthData ? "health" : row.isPrivileged ? "legal" : false,
     );
     logEvent(row.id, "transcribing-fake", { segments: segments.length });
   } else {
