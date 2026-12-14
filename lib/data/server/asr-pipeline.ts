@@ -30,6 +30,8 @@ import { actionItems, sessionDetails, sessions, summaryVersions, transcriptSegme
 import { fallbackPeaks, resampleMax, PEAK_COUNT, THUMB_COUNT } from "@/lib/data/mock/generate";
 import { normalizeDoctorPrefs } from "@/lib/doctor/types";
 import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
+import { normalizeKtsPrefs } from "@/lib/kts/types";
+import { buildSonioxKtsContext } from "@/lib/vi/kts-terms";
 import { sensitivityOf } from "@/lib/data/sensitivity";
 import { buildSonioxMedicalContext } from "@/lib/vi/medical-terms";
 import { buildSonioxLegalContext } from "@/lib/vi/legal-terms";
@@ -183,7 +185,7 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
   // Trần phút theo buổi — vượt thì báo rõ, KHÔNG gọi nhà cung cấp
   const planRow = (
     await db
-      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs })
+      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs, ktsPrefs: users.ktsPrefs })
       .from(users)
       .where(eq(users.id, row.userId))
       .limit(1)
@@ -248,7 +250,9 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
         ? buildSonioxMedicalContext(normalizeDoctorPrefs(planRow?.doctorPrefs).custom_terms)
         : level === "privileged"
           ? buildSonioxLegalContext(normalizeLawyerPrefs(planRow?.lawyerPrefs).custom_terms)
-          : undefined;
+          : level === "client"
+            ? buildSonioxKtsContext(normalizeKtsPrefs(planRow?.ktsPrefs).custom_terms)
+            : undefined;
     const { id } = await sonioxStart(url, context ? { context } : undefined);
     await setStage(row, "transcribing", { asrTranscriptionId: id });
     logEvent(row.id, "queued", { ms: Date.now() - started, clinical: row.isHealthData, privileged: row.isPrivileged });

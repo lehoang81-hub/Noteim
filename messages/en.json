@@ -1221,7 +1221,7 @@
     "ktsConsentScript": "This working session will be recorded for everyone present, including family members. Adults consent on behalf of children present. Clients may request deletion of the recording and the needs profile at any time.",
     "ktsConsentConfirmLabel": "I have read the script above to the client and the client agrees to recording.",
     "ktsConsentClientLabel": "Studio client (consent via session owner)",
-    "legalReviewNote": "[LEGAL REVIEW REQUIRED] — the sample script has not been legally reviewed; do not claim legal compliance or absolute confidentiality."
+    "legalReviewNote": "[LEGAL REVIEW REQUIRED] - the sample script has not been legally reviewed; do not claim legal compliance or absolute confidentiality."
   },
   "processing": {
     "step1": "Recording saved",
@@ -1944,7 +1944,7 @@
     "wrongSpeaker": "Wrong speaker? Tap the three-dot button on the segment, choose Change speaker, then pick or add a new speaker.",
     "wrongWord": "Wrong words? Tap the three-dot button, choose Edit words. Then tap Summarize again to update the summary and action items.",
     "translation": "Viewing an existing translation is free. Re-translate only when the original was edited.",
-    "ktsConsult": "Architecture consultation: invite few people, pick a quiet room, say clearly who decides and who only comments — record site-legal topics (land certificate, zoning) in a separate segment for easy replay.",
+    "ktsConsult": "Architecture consultation: invite few people, pick a quiet room, say clearly who decides and who only comments - record site-legal topics (land certificate, zoning) in a separate segment for easy replay.",
     "ktsSite": "On-site survey: record short clips per item and state the location (front facade, back yard) so the transcript is easy to match."
   },
   "termsGate": {
@@ -2628,7 +2628,7 @@
   "kts": {
     "betaUnavailableTitle": "KTS package not enabled for this account",
     "betaUnavailableBody": "An administrator needs to enable \"Studio client session\" for this email in /admin.",
-    "draftBannerTitle": "Draft — sent nowhere",
+    "draftBannerTitle": "Draft - sent nowhere",
     "draftDisclaimer": "Draft prepared by AI from the recording. Cross-check with the client before using.",
     "privacySummary": "Studio client sessions: neutral titles, no public links, hidden from external AI assistants, short default audio retention.",
     "introLink": "Open the KTS package introduction",
