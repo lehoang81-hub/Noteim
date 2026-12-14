@@ -547,7 +547,8 @@
     "teamSharedBy": "{name} 녹음",
     "teamEmpty": "이 기간에 팀 데이터가 없습니다",
     "decisionsAll": "{count, plural, other {결정 #개 모두 보기}}",
-    "decisionsLess": "접기"
+    "decisionsLess": "접기",
+    "notReady": "개요는 실제 데이터용으로 준비 중입니다. 라이브러리, 녹음, 할 일은 평소처럼 사용할 수 있습니다."
   },
   "record": {
     "statusRecording": "녹음",
@@ -651,6 +652,9 @@
     "lawyerConsentScript": "시작하기 전에 허락을 부탁드립니다: 오늘 미팅은 상담 회의록 초안을 만들기 위해 Noteim으로 녹음됩니다. 녹음은 이 미팅에만 사용되며 7일 후 자동 삭제되고 공개적으로 공유되지 않습니다. 녹음에 동의하십니까?",
     "lawyerConsentConfirmLabel": "고객이 안내를 듣고 녹음에 동의했습니다",
     "lawyerConsentClientLabel": "고객",
+    "bootErrorTitle": "서버에 연결하지 못했어요",
+    "bootErrorHint": "서버가 프로필과 사용량을 제때 보내지 않았어요. 네트워크를 확인하고 다시 시도해 주세요.",
+    "bootRetry": "다시 시도",
     "ktsModeToggle": "스튜디오 고객 세션(KTS 패키지)",
     "ktsConsentScriptLabel": "고객에게 읽어줄 샘플 문구",
     "ktsConsentScript": "이 세션은 가족 구성원을 포함한 모든 참석자를 녹음합니다. 성인이 현장의 아동을 대신하여 동의합니다. 고객은 언제든지 녹음과 요구 프로필 삭제를 요청할 수 있습니다.",
@@ -1388,7 +1392,6 @@
     "start": "이 파일 요약하기",
     "imported": "파일을 받았습니다. 요약하는 중",
     "cannotReadDuration": "이 파일의 길이를 확인할 수 없습니다.",
-    "notStored": "목업은 파일 정보만 읽으며 저장하거나 업로드하지 않습니다.",
     "autoDetect": "다른 언어가 섞일 수 있어요",
     "sharedInboxTitle": "다른 앱에서 받은 파일",
     "sharedInboxHint": "파일은 기기에 임시 보관됩니다. 업로드를 누르면 요약을 시작합니다.",
@@ -1398,7 +1401,11 @@
     "sharedErrorInvalidFormat": "지원하지 않는 파일 형식입니다. 오디오 파일 또는 MP4만 받을 수 있습니다.",
     "sharedErrorTooLarge": "허용 용량을 초과하여 파일을 저장하지 않았습니다.",
     "sharedErrorStorage": "기기에 임시 저장하지 못했습니다. 파일을 직접 선택해 주세요.",
-    "iosShareGuide": "iPhone은 웹 앱 직접 공유를 아직 지원하지 않습니다. Zalo에서 파일에 저장을 선택한 뒤 여기에서 가져오세요."
+    "iosShareGuide": "iPhone은 웹 앱 직접 공유를 아직 지원하지 않습니다. Zalo에서 파일에 저장을 선택한 뒤 여기에서 가져오세요.",
+    "quotaLoading": "이번 달 사용량을 불러오는 중…",
+    "quotaError": "이번 달 사용량을 불러오지 못했습니다. 다시 시도해 주세요.",
+    "quotaRetry": "다시 시도",
+    "notReal": "파일 가져오기는 아직 실제 받아쓰기를 하지 않습니다. 앱은 이름과 길이만 읽고 파일을 업로드하지 않습니다. 실제 기록이 필요하면 녹음 버튼을 사용하세요."
   },
   "settings": {
     "title": "설정",
@@ -2624,6 +2631,13 @@
     "historyEmpty": "아직 기록된 읽기가 없습니다.",
     "maskTitle": "이름 코드표(본인만 볼 수 있음)",
     "maskEmpty": "아직 가릴 이름이 없습니다. 먼저 초안을 생성하세요."
+  },
+  "appError": {
+    "title": "이 페이지를 열지 못했습니다",
+    "body": "다시 불러오기를 눌러 주세요. 녹음은 안전합니다.",
+    "reload": "다시 불러오기",
+    "retry": "다시 시도",
+    "updating": "앱 새 버전으로 업데이트하는 중..."
   },
   "kts": {
     "betaUnavailableTitle": "이 계정에 KTS 패키지가 활성화되지 않았습니다",

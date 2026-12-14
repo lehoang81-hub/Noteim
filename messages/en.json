@@ -547,7 +547,8 @@
     "teamSharedBy": "Recorded by {name}",
     "teamEmpty": "No team data in this range",
     "decisionsAll": "{count, plural, one {See # decision} other {See all # decisions}}",
-    "decisionsLess": "Show less"
+    "decisionsLess": "Show less",
+    "notReady": "Overview is still being built for your real data. Library, recording and Tasks work as usual."
   },
   "debug": {
     "title": "Test panel",
@@ -1216,6 +1217,9 @@
     "lawyerConsentScript": "Before we start, may I ask for your permission: today's meeting is recorded with Noteim to draft consultation minutes. The recording is used only for this meeting, auto-deleted after 7 days and never shared publicly. Do you agree to the recording?",
     "lawyerConsentConfirmLabel": "The client heard and agreed to the recording",
     "lawyerConsentClientLabel": "Client",
+    "bootErrorTitle": "Could not reach the server",
+    "bootErrorHint": "The server did not return your profile and quota in time. Check your connection and try again.",
+    "bootRetry": "Retry",
     "ktsModeToggle": "Studio client session (KTS package)",
     "ktsConsentScriptLabel": "Sample script to read to the client",
     "ktsConsentScript": "This working session will be recorded for everyone present, including family members. Adults consent on behalf of children present. Clients may request deletion of the recording and the needs profile at any time.",
@@ -1388,7 +1392,6 @@
     "start": "Summarize this file",
     "imported": "File received, summarizing",
     "cannotReadDuration": "Could not read the duration of this file.",
-    "notStored": "The mockup only reads file info; nothing is stored or uploaded.",
     "autoDetect": "Other languages may be spoken",
     "sharedInboxTitle": "Files received from another app",
     "sharedInboxHint": "Files are kept locally on this device until you tap Upload to summarize.",
@@ -1398,7 +1401,11 @@
     "sharedErrorInvalidFormat": "Unsupported file format. Only audio files or MP4 are accepted.",
     "sharedErrorTooLarge": "File exceeds the allowed size limit and was not saved.",
     "sharedErrorStorage": "Could not store the shared file locally. Please pick the file directly.",
-    "iosShareGuide": "iPhone does not support direct web share target yet. In Zalo, choose Save to Files and import the file here."
+    "iosShareGuide": "iPhone does not support direct web share target yet. In Zalo, choose Save to Files and import the file here.",
+    "quotaLoading": "Loading your monthly quota…",
+    "quotaError": "Could not load the monthly quota. Please try again.",
+    "quotaRetry": "Retry",
+    "notReal": "File import does not transcribe yet: the app only reads the name and length and does not upload the file. Use the Record button for a real transcript."
   },
   "settings": {
     "title": "Settings",
@@ -2624,6 +2631,13 @@
     "historyEmpty": "No MCP read recorded yet.",
     "maskTitle": "Name-mask code table (visible only to you)",
     "maskEmpty": "No names to mask yet. Generate a draft first to build the table."
+  },
+  "appError": {
+    "title": "This page couldn't open",
+    "body": "Tap Reload to try again. Your recordings are safe.",
+    "reload": "Reload",
+    "retry": "Try again",
+    "updating": "Updating to the new version of the app..."
   },
   "kts": {
     "betaUnavailableTitle": "KTS package not enabled for this account",

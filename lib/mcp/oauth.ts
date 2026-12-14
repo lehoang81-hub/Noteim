@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import { mcpAuthCodes, mcpClients, mcpTokens, users } from "@/lib/db/schema";
 import { recordAuditLog } from "@/lib/data/server/audit";
 import { ApiError, ensureUserWorkspace, type ServerContext } from "@/lib/data/server/context";
@@ -514,25 +515,29 @@ export async function authenticateMcpBearer(request: Request): Promise<Authentic
   const now = new Date();
 
   const row = (
-    await db
-      .select({
-        tokenId: mcpTokens.id,
-        familyId: mcpTokens.familyId,
-        clientId: mcpTokens.clientId,
-        userId: mcpTokens.userId,
-        scope: mcpTokens.scope,
-        expiresAt: mcpTokens.expiresAt,
-        revokedAt: mcpTokens.revokedAt,
-        rotatedAt: mcpTokens.rotatedAt,
-        lastUsedAt: mcpTokens.lastUsedAt,
-        email: users.email,
-        displayName: users.displayName,
-        plan: users.plan,
-      })
-      .from(mcpTokens)
-      .innerJoin(users, eq(mcpTokens.userId, users.id))
-      .where(eq(mcpTokens.accessTokenHash, accessHash))
-      .limit(1)
+    await withReadRetry(
+      (d) =>
+        d
+          .select({
+            tokenId: mcpTokens.id,
+            familyId: mcpTokens.familyId,
+            clientId: mcpTokens.clientId,
+            userId: mcpTokens.userId,
+            scope: mcpTokens.scope,
+            expiresAt: mcpTokens.expiresAt,
+            revokedAt: mcpTokens.revokedAt,
+            rotatedAt: mcpTokens.rotatedAt,
+            lastUsedAt: mcpTokens.lastUsedAt,
+            email: users.email,
+            displayName: users.displayName,
+            plan: users.plan,
+          })
+          .from(mcpTokens)
+          .innerJoin(users, eq(mcpTokens.userId, users.id))
+          .where(eq(mcpTokens.accessTokenHash, accessHash))
+          .limit(1),
+      { label: "mcp.tokenLookup" },
+    )
   )[0];
 
   if (!row) return null;

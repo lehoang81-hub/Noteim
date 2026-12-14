@@ -129,7 +129,20 @@ function putWithProgress(url: string, blob: Blob, contentType: string, onPercent
 
 /** Tải băng của một buổi lên R2. An toàn gọi nhiều lần (đang tải buổi khác
  * thì buổi này vào danh sách chờ). */
+/** Buổi đang tải trong tab này — không tải trùng (lúc ghi xong mà app tự quét lại). */
+const inFlight = new Set<string>();
+
 export async function uploadSessionAudio(sessionId: string): Promise<void> {
+  if (inFlight.has(sessionId)) return;
+  inFlight.add(sessionId);
+  try {
+    await uploadSessionAudioOnce(sessionId);
+  } finally {
+    inFlight.delete(sessionId);
+  }
+}
+
+async function uploadSessionAudioOnce(sessionId: string): Promise<void> {
   const supported = await ensureSupport();
   const key = sessionKey(sessionId);
   if (!supported) {
@@ -165,8 +178,17 @@ export async function uploadSessionAudio(sessionId: string): Promise<void> {
         throw new Error("presign_retryable");
       }
       if (!presignRes.ok) {
+        if (presignRes.status === 404) {
+          // Buổi không còn trên máy chủ (đã xóa): băng giữ lại vô ích — dọn để
+          // huy hiệu "Chưa gửi" không đếm mãi một bản ghi không bao giờ gửi được.
+          await removeEntry(key).catch(() => undefined);
+          removeFromPending(sessionId);
+          clearUpload();
+          return;
+        }
         // 400 loại file, 403 không phải chủ, 413 vượt trần, 503 chưa cấu hình:
-        // thử lại vô ích — dừng, băng vẫn nằm trong IndexedDB, buổi vẫn Bản ghi thử
+        // thử lại ngay vô ích — dừng, băng vẫn nằm trong IndexedDB (lần mở app
+        // sau retryPendingUploads quét IndexedDB và thử lại), buổi vẫn Bản ghi thử
         setUpload({ sessionId, percent: 0, status: "failed" });
         removeFromPending(sessionId);
         return;
@@ -225,10 +247,20 @@ export function schedulePendingUpload(sessionId: string): void {
 /** Tải lại các buổi còn chờ (mở app lần sau / mạng quay lại). Chạy tuần tự
  * để không dồn băng lớn nhiều buổi cùng lúc. */
 export async function retryPendingUploads(): Promise<void> {
-  const ids = readPending();
-  if (!ids.length) return;
+  // Fix 14/12: huy hiệu "Chưa gửi" đếm cả băng trong IndexedDB, nhưng trước đây
+  // chỉ thử lại danh sách localStorage — băng rơi khỏi danh sách (vd. presign
+  // 4xx lúc máy chủ treo) nằm im mãi, huy hiệu không bao giờ tắt. Nay thử lại
+  // HỢP của hai nguồn, đúng như countPendingUploads đếm.
   if (!(await ensureSupport())) return;
+  const ids = new Set<string>(readPending());
+  try {
+    const prefix = sessionKey("");
+    for (const k of await listPendingKeys()) ids.add(k.startsWith(prefix) ? k.slice(prefix.length) : k);
+  } catch {
+    // IndexedDB bị chặn: chỉ còn danh sách localStorage
+  }
   for (const id of ids) {
+    if (!id) continue;
     await uploadSessionAudio(id).catch(() => undefined);
   }
 }

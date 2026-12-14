@@ -9,6 +9,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import {
   mcpAuthCodes,
   mcpClients,
@@ -24,7 +25,7 @@ import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/vers
 import type { Lang, ListeningPrefs, Profession, Quota, User } from "../types";
 
 import { recordAuditLog } from "./audit";
-import { isDoctorBetaEligible, isLawyerBetaEligible , isKtsBetaEligible} from "./beta";
+import { getCachedBetaStatus, isDoctorBetaEligible, isKtsBetaEligible, isLawyerBetaEligible } from "./beta";
 import { ApiError, type ServerContext } from "./context";
 import {
   computeMonthlyUsedSeconds,
@@ -97,9 +98,10 @@ export function toUser(row: UserRow, doctorBetaEligible = false, lawyerBetaEligi
 }
 
 export async function getMe(ctx: ServerContext): Promise<User> {
-  const db = getDb();
   const [row, doctorBeta, lawyerBeta, ktsBeta] = await Promise.all([
-    db.select().from(users).where(eq(users.id, ctx.userId)).limit(1).then((r) => r[0]),
+    withReadRetry((d) => d.select().from(users).where(eq(users.id, ctx.userId)).limit(1).then((r) => r[0]), {
+      label: "me.row",
+    }),
     isDoctorBetaEligible(ctx.email),
     isLawyerBetaEligible(ctx.email),
     isKtsBetaEligible(ctx.email),
@@ -261,21 +263,62 @@ export type TermsStatus = {
   accepted_at: string | null;
 };
 
+/**
+ * Gom một lượt dữ liệu "me" cho GET /api/data/me (fix/db-treo).
+ *
+ * Trước đây GET gọi getMe() (3 truy vấn) + getQuota() → gọi getMe() LẦI THỨ
+ * HAI (3 truy vấn) + tổng phút + getTermsStatus() — khoảng 10 truy vấn, một
+ * phần tuần tự, mỗi lượt treo là 300 s bị Vercel cắt.
+ *
+ * Giờ: cờ beta lấy từ bộ đệm allowlist (beta.ts, 45 s theo email) rồi ĐÚNG 3
+ * truy vấn chạy song song — dòng users, điều khoản, tổng phút tháng. Kết quả
+ * trả về giống hệt gọi getMe + getQuota + getTermsStatus riêng lẻ.
+ */
+export async function getMeBundle(
+  ctx: ServerContext,
+): Promise<{ user: User; quota: Quota; terms: TermsStatus }> {
+  const db = getDb();
+  const beta = await getCachedBetaStatus(ctx.email);
+  const now = new Date();
+  const win = vnMonthWindow(now);
+  const [row, terms, usedSec] = await Promise.all([
+    withReadRetry((d) => d.select().from(users).where(eq(users.id, ctx.userId)).limit(1), {
+      label: "me.row",
+    }),
+    getTermsStatus(ctx),
+    computeMonthlyUsedSeconds(db, ctx.userId, now),
+  ]);
+  if (!row[0]) throw new ApiError(404, "user_missing", "Không thấy người dùng");
+  const user = toUser(row[0], beta.doctor, beta.lawyer);
+  const limits = planLimitsFor(user.plan);
+  const quota: Quota = {
+    period_end: win.end.toISOString(),
+    minutes_used: roundMinutes(usedSec),
+    minutes_limit: limits.monthlyMinutes,
+    max_session_minutes: limits.maxSessionMinutes,
+    chat_questions_per_session: limits.chatQuestionsPerSession,
+  };
+  return { user, quota, terms };
+}
+
 /** Kiểm tra người dùng đã đồng ý đúng phiên bản điều khoản & riêng tư hiện hành chưa (P0-02). */
 export async function getTermsStatus(ctx: ServerContext): Promise<TermsStatus> {
-  const db = getDb();
   const row = (
-    await db
-      .select({ acceptedAt: termsAcceptances.acceptedAt })
-      .from(termsAcceptances)
-      .where(
-        and(
-          eq(termsAcceptances.userId, ctx.userId),
-          eq(termsAcceptances.termsVersion, CURRENT_TERMS_VERSION),
-          eq(termsAcceptances.privacyVersion, CURRENT_PRIVACY_VERSION),
-        ),
-      )
-      .limit(1)
+    await withReadRetry(
+      (d) =>
+        d
+          .select({ acceptedAt: termsAcceptances.acceptedAt })
+          .from(termsAcceptances)
+          .where(
+            and(
+              eq(termsAcceptances.userId, ctx.userId),
+              eq(termsAcceptances.termsVersion, CURRENT_TERMS_VERSION),
+              eq(termsAcceptances.privacyVersion, CURRENT_PRIVACY_VERSION),
+            ),
+          )
+          .limit(1),
+      { label: "me.terms" },
+    )
   )[0];
   return {
     accepted: Boolean(row),

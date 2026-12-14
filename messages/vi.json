@@ -547,7 +547,8 @@
     "teamSharedBy": "Ghi bởi {name}",
     "teamEmpty": "Chưa có dữ liệu nhóm trong khoảng này",
     "decisionsAll": "{count, plural, other {Xem tất cả # quyết định}}",
-    "decisionsLess": "Thu gọn"
+    "decisionsLess": "Thu gọn",
+    "notReady": "Tổng quan đang được hoàn thiện cho dữ liệu thật của bạn. Thư viện, ghi âm và Việc vẫn dùng bình thường."
   },
   "record": {
     "statusRecording": "Ghi",
@@ -651,6 +652,9 @@
     "lawyerConsentScript": "Trước khi bắt đầu, xin phép anh chị: buổi làm việc hôm nay được ghi âm bằng phần mềm Noteim để làm bản nháp biên bản tư vấn. Bản ghi âm chỉ dùng cho buổi làm việc này, tự động xóa sau 7 ngày và không chia sẻ công khai. Anh chị đồng ý cho ghi âm nhé?",
     "lawyerConsentConfirmLabel": "Khách đã nghe và đồng ý cho ghi âm",
     "lawyerConsentClientLabel": "Khách hàng",
+    "bootErrorTitle": "Chưa kết nối được máy chủ",
+    "bootErrorHint": "Máy chủ không trả hồ sơ và hạn mức sau một lúc. Kiểm tra mạng rồi thử lại.",
+    "bootRetry": "Thử lại",
     "ktsModeToggle": "Buổi khách hàng của studio (Gói KTS)",
     "ktsConsentScriptLabel": "Lời đọc mẫu cho khách",
     "ktsConsentScript": "Buổi làm việc sẽ được ghi âm tất cả người có mặt, kể cả thành viên gia đình. Người lớn đồng ý thay cho trẻ nhỏ có mặt. Khách có quyền yêu cầu xóa ghi âm và hồ sơ nhu cầu bất cứ lúc nào.",
@@ -1388,7 +1392,6 @@
     "start": "Tóm tắt file này",
     "imported": "Đã nhận file, đang tóm tắt",
     "cannotReadDuration": "Không đọc được thời lượng file này.",
-    "notStored": "Bản mockup chỉ đọc thông tin file, không lưu hay tải file lên.",
     "autoDetect": "Có thể có tiếng khác",
     "sharedInboxTitle": "File nhận từ ứng dụng khác",
     "sharedInboxHint": "File mới chỉ được lưu tạm trên máy. Bấm Tải lên để bắt đầu tóm tắt.",
@@ -1398,7 +1401,11 @@
     "sharedErrorInvalidFormat": "Định dạng file không được hỗ trợ. Chỉ nhận file âm thanh hoặc MP4.",
     "sharedErrorTooLarge": "File vượt quá dung lượng cho phép và đã không được lưu.",
     "sharedErrorStorage": "Không lưu được file tạm trên thiết bị. Hãy thử nhập file trực tiếp.",
-    "iosShareGuide": "iPhone chưa hỗ trợ chia sẻ trực tiếp vào ứng dụng web. Trong Zalo, chọn Lưu vào Tệp rồi quay lại đây để nhập file."
+    "iosShareGuide": "iPhone chưa hỗ trợ chia sẻ trực tiếp vào ứng dụng web. Trong Zalo, chọn Lưu vào Tệp rồi quay lại đây để nhập file.",
+    "quotaLoading": "Đang tải hạn mức tháng…",
+    "quotaError": "Chưa tải được hạn mức tháng. Thử lại nhé.",
+    "quotaRetry": "Thử lại",
+    "notReal": "Nhập file chưa chép lời thật: app chỉ đọc tên và thời lượng, không tải file lên. Để có bản chép thật, hãy dùng nút Ghi âm."
   },
   "settings": {
     "title": "Cài đặt",
@@ -2624,6 +2631,13 @@
     "historyEmpty": "Chưa có lần đọc nào được ghi.",
     "maskTitle": "Bảng mã che tên (chỉ bạn thấy)",
     "maskEmpty": "Chưa có tên nào cần che. Tạo bản nháp trước để có bảng mã."
+  },
+  "appError": {
+    "title": "Chưa mở được trang này",
+    "body": "Bấm Tải lại để thử lần nữa. Bản ghi âm của bạn vẫn an toàn.",
+    "reload": "Tải lại",
+    "retry": "Thử lại",
+    "updating": "Đang cập nhật bản mới của app..."
   },
   "kts": {
     "betaUnavailableTitle": "Gói KTS chưa được cấp quyền thử nghiệm",

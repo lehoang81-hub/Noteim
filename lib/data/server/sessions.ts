@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import {
   actionItems,
   chatMessages,
@@ -74,7 +75,7 @@ import { resolveTemplateForUser } from "./user-templates";
 import { ApiError, type ServerContext } from "./context";
 import { hitRateLimit } from "./rate-limit";
 import { deleteObjectSafe, isAudioObjectKey } from "./r2";
-import { retryPipeline, stateOf } from "./asr-pipeline";
+import { ASR_RELEASED_AT, retryPipeline, stateOf } from "./asr-pipeline";
 import type { AsrStage } from "./asr-pipeline";
 import { FREE_CHAT_QUESTIONS_PER_SESSION, FREE_RESUMMARIZE_PER_SESSION } from "./account";
 import { GeminiError, geminiFakeActive, speakerOrder } from "./summarize";
@@ -380,14 +381,17 @@ export async function getListeningMap(ctx: ServerContext, id: string): Promise<L
 /* ---------- Danh sách ---------- */
 
 export async function listSessions(ctx: ServerContext, filter?: SessionFilter): Promise<Session[]> {
-  const db = getDb();
   await finalizeDueAll(ctx);
   const conditions = [eq(sessions.userId, ctx.userId), isNull(sessions.deletedAt), eq(sessions.isSample, false)];
-  const rows = await db
-    .select()
-    .from(sessions)
-    .where(and(...conditions))
-    .orderBy(desc(sessions.createdAt));
+  const rows = await withReadRetry(
+    (d) =>
+      d
+        .select()
+        .from(sessions)
+        .where(and(...conditions))
+        .orderBy(desc(sessions.createdAt)),
+    { label: "sessions.list" },
+  );
   let items = rows.map(toSession);
   if (filter?.template_id) items = items.filter((d) => d.template_id === filter.template_id);
   if (filter?.has_open_tasks) items = items.filter((d) => d.open_task_count > 0);
@@ -397,7 +401,10 @@ export async function listSessions(ctx: ServerContext, filter?: SessionFilter): 
   }
   if (filter?.query) {
     const q = foldVi(filter.query);
-    const details = await db.select().from(sessionDetails).where(inArray(sessionDetails.sessionId, items.map((i) => i.id)));
+    const details = await withReadRetry(
+      (d) => d.select().from(sessionDetails).where(inArray(sessionDetails.sessionId, items.map((i) => i.id))),
+      { label: "sessions.list.search" },
+    );
     const hayById = new Map(
       details.map((d) => [
         d.sessionId,
@@ -1212,7 +1219,8 @@ export async function applySessionAction(ctx: ServerContext, id: string, action:
         .update(sessions)
         .set({
           asrStage: "summarizing",
-          asrUpdatedAt: new Date(),
+          // nhả chỗ để lời gọi /process kế giành được ngay (xem ASR_RELEASED_AT)
+          asrUpdatedAt: ASR_RELEASED_AT,
           asrError: null,
           failureReason: null,
           status: "processing",

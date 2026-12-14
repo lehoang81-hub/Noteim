@@ -89,10 +89,12 @@ const EASE = [0.2, 0.8, 0.2, 1] as const;
 const SCENE = { duration: 0.7, ease: EASE };
 const FADE = { duration: 0.22, ease: EASE };
 const MOMENT_MS = 700;
+/** fix/db-treo: hẹn giờ chờ dữ liệu boot màn ghi — quá 8s hiện lỗi + Thử lại. */
+const BOOT_DEADLINE_MS = 8_000;
 const SILENCE_SEC = 60;
 const SILENCE_LEVEL = 0.07;
 
-type Gate = "boot" | "permission" | "consent" | "quota" | "denied";
+type Gate = "boot" | "permission" | "consent" | "quota" | "denied" | "bootError";
 
 /** "14:05" theo đồng hồ máy, để đặt tên "Buổi ghi lúc 14:05". */
 function clockTime(epochMs: number): string {
@@ -170,6 +172,8 @@ export function RecordScreen() {
   // "boot" sau khi hydrate, không gây lệch khớp.
   const seed = useMicGateSeed();
   const [gate, setGate] = useState<Gate | null>(seed);
+  /** fix/db-treo: dữ liệu boot (hồ sơ/hạn mức) chưa về sau 8s — hiện lỗi thay màn trống. */
+  const [bootTimedOut, setBootTimedOut] = useState(false);
   useEffect(() => {
     if (!decided.current) setGate(seed);
   }, [seed]);
@@ -332,6 +336,17 @@ export function RecordScreen() {
     finishRef.current = finishRecording;
   });
 
+  // fix/db-treo: hẹn giờ 8s cho giai đoạn boot — hồ sơ/hạn mức chưa về (máy
+  // chủ treo) thì bật cờ để quyết định sang "bootError" thay vì màn tối trống.
+  // Dữ liệu về trễ thì mọi thứ tiếp tục bình thường.
+  useEffect(() => {
+    if (decided.current) return;
+    if (gate === "bootError") return; // đang hiện lỗi, đợi người dùng bấm Thử lại
+    if (me.data && (quota.data || quota.error)) return; // đủ dữ liệu, không cần hẹn giờ
+    const id = window.setTimeout(() => setBootTimedOut(true), BOOT_DEADLINE_MS);
+    return () => window.clearTimeout(id);
+  }, [gate, me.data, quota.data, quota.error]);
+
   // Quyết định một lần duy nhất khi mở màn hình: đang ghi dở, hết hạn mức
   // tháng, micro bị chối, cần xin quyền, cần hỏi đồng ý, hay ghi luôn
   useEffect(() => {
@@ -347,6 +362,11 @@ export function RecordScreen() {
       return () => window.clearTimeout(id);
     }
     if (seed === "permission") return; // lần đầu: bảng xin quyền đang hiện
+    if (bootTimedOut) {
+      // fix/db-treo: quá hẹn giờ mà dữ liệu boot vẫn chưa về — lỗi + Thử lại
+      const id = window.setTimeout(() => setGate("bootError"), 0);
+      return () => window.clearTimeout(id);
+    }
     if (!me.data) return; // chờ hồ sơ để biết có bật nhắc đồng ý hay không
     if (!quota.data && !quota.error) return; // chờ hạn mức (lỗi thì bỏ qua kiểm)
     decided.current = true;
@@ -364,7 +384,15 @@ export function RecordScreen() {
     }
     const id = window.setTimeout(() => beginRef.current(false), 0);
     return () => window.clearTimeout(id);
-  }, [seed, me.data, quota.data, quota.error, recording.status, flags.micDenied]);
+  }, [seed, me.data, quota.data, quota.error, recording.status, flags.micDenied, bootTimedOut]);
+
+  /** fix/db-treo: nút Thử lại của bootError — tải lại hồ sơ + hạn mức, hẹn giờ lại. */
+  function retryBoot() {
+    setBootTimedOut(false);
+    setGate(null);
+    me.reload();
+    quota.reload();
+  }
 
   // Được cấp quyền micro: ghi nhớ để lần sau bỏ qua bảng xin quyền, rồi hỏi
   // đồng ý (nếu bật) hoặc ghi luôn. Bị từ chối thật thì sang trang giải thích.
@@ -1041,6 +1069,18 @@ export function RecordScreen() {
         </p>
         <Button variant="primary" block onClick={() => router.push("/upgrade")} className="mt-3">
           {t("viewPro")}
+        </Button>
+      </Sheet>
+      {/* fix/db-treo: sau 8s máy chủ vẫn chưa trả hồ sơ/hạn mức — lỗi rõ + Thử lại */}
+      <Sheet
+        open={gate === "bootError"}
+        onOpenChange={(next) => !next && retryBoot()}
+        title={t("bootErrorTitle")}
+        size="half"
+      >
+        <p className="py-2 text-body text-ink-2">{t("bootErrorHint")}</p>
+        <Button variant="primary" block onClick={retryBoot} className="mt-3">
+          {t("bootRetry")}
         </Button>
       </Sheet>
       <TemplateSheet

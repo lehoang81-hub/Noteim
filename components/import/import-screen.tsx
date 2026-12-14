@@ -22,6 +22,13 @@ import {
 } from "@/lib/import/shared-inbox";
 import { cn } from "@/lib/cn";
 
+/**
+ * HOTFIX: nhập file chưa tải file lên và chưa chép lời thật — máy chủ sinh nội dung MẪU
+ * (đã gây nhầm cho người dùng thật 14/12). Tắt trên production cho tới khi có tính năng nhập
+ * thật (P-IMP). Bản e2e/dev bật bằng NEXT_PUBLIC_IMPORT_REAL=1 lúc build.
+ */
+const IMPORT_REAL = process.env.NEXT_PUBLIC_IMPORT_REAL === "1";
+
 /*
  * Nhập file có sẵn (docs/03-screens.md mục 10, issue M4-02 + P1 Phase 1.8 M9 Web Share Target).
  * - Chọn hoặc kéo thả file âm thanh, video. Hiện tên, thời lượng (đọc bằng thẻ
@@ -222,13 +229,16 @@ export function ImportScreen() {
   }
 
   const q = quota.data;
+  const quotaReady = q !== undefined;
   const maxSessionSec = (q?.max_session_minutes ?? 45) * 60;
   const monthLeftSec = q ? (q.minutes_limit - q.minutes_used) * 60 : 0;
   const dur = picked?.durationSec ?? null;
 
   const tooLong = dur !== null && dur > maxSessionSec;
-  const overMonth = !tooLong && dur !== null && dur > monthLeftSec;
-  const ready = picked && dur !== null && !tooLong && !overMonth && templateId;
+  // fix/db-treo: hạn mức CHƯA TẢI được không coi là 0 phút — chỉ kết luận
+  // vượt hạn mức tháng khi đã có dữ liệu hạn mức thật.
+  const overMonth = !tooLong && quotaReady && dur !== null && dur > monthLeftSec;
+  const ready = IMPORT_REAL && picked && dur !== null && quotaReady && !tooLong && !overMonth && templateId;
 
   async function start() {
     if (!picked || dur === null || !templateId) return;
@@ -329,7 +339,7 @@ export function ImportScreen() {
               <Button
                 variant="primary"
                 loading={uploadingShared}
-                disabled={!templateId || uploadingShared}
+                disabled={!IMPORT_REAL || !templateId || uploadingShared}
                 data-testid="shared-inbox-upload"
                 onClick={() => void handleUploadShared()}
               >
@@ -389,7 +399,18 @@ export function ImportScreen() {
               </Button>
             </div>
 
-            {tooLong ? (
+            {quota.error && !q ? (
+              <div>
+                <BannerError>{t("quotaError")}</BannerError>
+                <div className="mt-2">
+                  <Button onClick={quota.reload}>{t("quotaRetry")}</Button>
+                </div>
+              </div>
+            ) : !quotaReady ? (
+              <p className="text-small text-ink-3" data-testid="import-quota-loading">
+                {t("quotaLoading")}
+              </p>
+            ) : tooLong ? (
               <BannerError>{t("tooLong", { duration: durationLabel(dur ?? 0), limit: q?.max_session_minutes ?? 45 })}</BannerError>
             ) : overMonth ? (
               <BannerError>{t("overMonth", { minutes: Math.floor(monthLeftSec / 60) })}</BannerError>
@@ -429,14 +450,18 @@ export function ImportScreen() {
               <Switch checked={autoDetect} onCheckedChange={setAutoDetect} label={t("autoDetect")} />
             </div>
 
+            {!IMPORT_REAL ? (
+              <div className="mt-4" data-testid="import-not-real">
+                <BannerError>{t("notReal")}</BannerError>
+              </div>
+            ) : null}
+
             <div className="mt-6 flex flex-wrap gap-2">
               <Button variant="primary" disabled={!ready} loading={busy} onClick={() => void start()}>
                 {t("start")}
               </Button>
               {picked && dur === null && !tooLong ? <p className="mt-2 w-full text-small text-ink-3">{t("cannotReadDuration")}</p> : null}
             </div>
-
-            <p className="mt-4 text-caption text-ink-3">{t("notStored")}</p>
           </div>
         )}
 

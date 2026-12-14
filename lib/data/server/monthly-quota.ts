@@ -14,6 +14,7 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import { sessions } from "@/lib/db/schema";
 
 import { recordAuditLog } from "./audit";
@@ -162,12 +163,16 @@ export async function computeMonthlyUsedSeconds(
   if (excludeSessionId) {
     conds.push(ne(sessions.id, excludeSessionId));
   }
-  const [row] = await db
-    .select({
-      totalSec: sql<number>`coalesce(sum(case when ${sessions.status} = 'failed' or ${sessions.asrStage} = 'failed' then 0 else greatest(${sessions.durationSec}, ${sessions.quotaReservedSec}) end), 0)::int`,
-    })
-    .from(sessions)
-    .where(and(...conds));
+  const [row] = await withReadRetry(
+    (d) =>
+      d
+        .select({
+          totalSec: sql<number>`coalesce(sum(case when ${sessions.status} = 'failed' or ${sessions.asrStage} = 'failed' then 0 else greatest(${sessions.durationSec}, ${sessions.quotaReservedSec}) end), 0)::int`,
+        })
+        .from(sessions)
+        .where(and(...conds)),
+    { label: "quota.used" },
+  );
   return Number(row?.totalSec ?? 0);
 }
 
