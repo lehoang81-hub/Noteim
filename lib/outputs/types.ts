@@ -13,6 +13,7 @@ export const OUTPUT_KINDS = [
   "legal_minutes",
   "client_letter",
   "deadline_ledger",
+  "needs_profile",
 ] as const;
 export const OutputKindSchema = z.enum(OUTPUT_KINDS);
 export type OutputKind = z.infer<typeof OutputKindSchema>;
@@ -289,6 +290,121 @@ export const DeadlineLedgerOutputDataSchema = z.object({
 });
 export type DeadlineLedgerOutputData = z.infer<typeof DeadlineLedgerOutputDataSchema>;
 
+/**
+ * Bằng chứng khách nói (bản ghi xác nhận nội bộ) — khớp `evidence_index` của
+ * Hợp đồng liên app v0.1.1 mục 4: câu ≤200 ký tự + mốc giây + người nói;
+ * người nói chưa đặt tên thì `speaker: null` kèm `speaker_named: false`.
+ * CẤM dùng cụm "bằng chứng pháp lý" ở mọi nơi hiển thị — chỉ "câu khách nói".
+ */
+export const NeedsEvidenceSchema = z.object({
+  quote: z.string().max(200),
+  timestamp_sec: z.number().min(0),
+  speaker: z.string().max(120).nullable(),
+  speaker_named: z.boolean(),
+});
+export type NeedsEvidence = z.infer<typeof NeedsEvidenceSchema>;
+
+export const NEEDS_FIELD_STATUS_VALUES = ["ai_extracted", "client_confirmed", "architect_edited"] as const;
+export type NeedsFieldStatus = (typeof NEEDS_FIELD_STATUS_VALUES)[number];
+
+export const NeedsMemberRoleSchema = z.object({
+  label: z.string().max(120),
+  relation: z.string().max(120).nullable(),
+  /** "quyết" hay "góp ý" — chỉ khi khách nói rõ; không rõ thì null + cần xác nhận. */
+  decision_role: z.string().max(60).nullable(),
+});
+export type NeedsMemberRole = z.infer<typeof NeedsMemberRoleSchema>;
+
+/** Một ưu tiên giữ NGUYÊN VĂN khách nói + khóa Archi-Flow khớp được (null = ngoài bảng). */
+export const NeedsPrioritySchema = z.object({
+  label: z.string().max(200),
+  key: z.string().max(60).nullable(),
+});
+export type NeedsPriority = z.infer<typeof NeedsPrioritySchema>;
+
+export const NeedsSpaceSchema = z.object({
+  /** Khóa không gian của Archi-Flow; ngoài bảng SPACE_KEYS thì null + cần xác nhận. */
+  key: z.string().max(60).nullable(),
+  /** Nguyên văn khách gọi không gian ("phòng thờ", "bếp"...). */
+  label: z.string().max(120),
+  /** like|dislike|skip; không rõ thì null. */
+  stance: z.enum(["like", "dislike", "skip"]).nullable(),
+});
+export type NeedsSpace = z.infer<typeof NeedsSpaceSchema>;
+
+export const NeedsBudgetHintSchema = z.object({
+  /** Khóa hạng mục Archi-Flow (BUDGET_KEYS); ngoài bảng thì null + cần xác nhận. */
+  key: z.string().max(60).nullable(),
+  label: z.string().max(120),
+  amount_vnd: z.number().min(0).nullable(),
+});
+export type NeedsBudgetHint = z.infer<typeof NeedsBudgetHintSchema>;
+
+export const NeedsSiteFactSchema = z.object({
+  text: z.string().max(300),
+});
+export type NeedsSiteFact = z.infer<typeof NeedsSiteFactSchema>;
+
+export const NeedsConflictPositionSchema = z.object({
+  who: z.string().max(120).nullable(),
+  wants: z.string().max(300),
+});
+export type NeedsConflictPosition = z.infer<typeof NeedsConflictPositionSchema>;
+
+/**
+ * Hồ sơ nhu cầu nháp — khớp NeedsProfile v1 (hợp đồng mục 4) nhưng giữ thêm
+ * nhãn nguyên văn + khóa khớp được để màn xem chỉ đọc của KTS dựng "cần xác
+ * nhận". KHÔNG chia 100 điểm ngân sách; KHÔNG phán đúng sai trong mâu thuẫn;
+ * KHÔNG viết "đã kiểm tra pháp lý" ở bất kỳ trường nào.
+ */
+export const NeedsProfileOutputDataSchema = z.object({
+  disclaimer: z.string().min(1).max(300),
+  members: z.object({
+    elders: z.number().int().min(0).nullable(),
+    adults: z.number().int().min(0).nullable(),
+    kidsUnder10: z.number().int().min(0).nullable(),
+    kidsOver10: z.number().int().min(0).nullable(),
+    helper: z.number().int().min(0).nullable(),
+    workFromHome: z.number().int().min(0).nullable(),
+    pets: z.number().int().min(0).nullable(),
+  }),
+  member_roles: z.array(NeedsMemberRoleSchema).max(10),
+  daily: z.object({
+    wake: z.string().max(20).nullable(),
+    cook: z.string().max(20).nullable(),
+    dish: z.string().max(20).nullable(),
+    nightWake: z.string().max(20).nullable(),
+  }),
+  priorities: z.array(NeedsPrioritySchema).max(5),
+  spaces: z.array(NeedsSpaceSchema).max(10),
+  budget: z.object({
+    total_vnd: z.number().min(0).nullable(),
+    category_hints_vnd: z.array(NeedsBudgetHintSchema).max(8),
+    cut_first: z.string().max(40).nullable(),
+  }),
+  notes: z.object({
+    not_accept: z.string().max(600).nullable(),
+    current_home: z.string().max(600).nullable(),
+  }),
+  site: z.object({
+    stated_facts: z.array(NeedsSiteFactSchema).max(10),
+    needs_verification: z.array(z.string().max(120)).max(10),
+  }),
+  conflicts: z
+    .array(
+      z.object({
+        topic: z.string().max(120),
+        positions: z.array(NeedsConflictPositionSchema).max(4),
+      }),
+    )
+    .max(5),
+  field_status: z.record(z.string(), z.enum(NEEDS_FIELD_STATUS_VALUES)),
+  evidence_index: z.record(z.string(), NeedsEvidenceSchema),
+  speaker_reliability: z.enum(["ok", "low"]),
+  removed_fields: z.array(z.string()).max(30),
+});
+export type NeedsProfileOutputData = z.infer<typeof NeedsProfileOutputDataSchema>;
+
 export type CreateOutputOptions = {
   template?: MeetingMinutesTemplate;
   meta?: Partial<MeetingMinutesMeta>;
@@ -301,7 +417,8 @@ export type SessionOutputData =
   | PatientInstructionsOutputData
   | LegalMinutesOutputData
   | ClientLetterOutputData
-  | DeadlineLedgerOutputData;
+  | DeadlineLedgerOutputData
+  | NeedsProfileOutputData;
 
 export type SessionOutputRecord = {
   id: string;
@@ -380,6 +497,13 @@ export function isDeadlineLedgerData(
   data: SessionOutputData | null,
 ): data is DeadlineLedgerOutputData {
   return kind === "deadline_ledger" && data !== null && "entries" in data;
+}
+
+export function isNeedsProfileData(
+  kind: OutputKind,
+  data: SessionOutputData | null,
+): data is NeedsProfileOutputData {
+  return kind === "needs_profile" && data !== null && "priorities" in data && "spaces" in data;
 }
 
 /** Nhóm đầu ra do MỘT lượt AI duy nhất sinh (cặp bác sĩ / nhóm ba luật sư). */
