@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
-import { deleteAccount, getMe, getQuota, getTermsStatus, updateMe, UPDATABLE_USER_FIELDS } from "@/lib/data/server/account";
+import { deleteAccount, getMeBundle, getMe, updateMe, UPDATABLE_USER_FIELDS } from "@/lib/data/server/account";
 import { isAdminEmail } from "@/lib/data/server/beta";
 
 import { DoctorPrefsSchema } from "@/lib/doctor/types";
@@ -62,7 +62,9 @@ const FIELD_MAP: Record<string, string> = {
 
 export const GET = routeHandler(async () => {
   const ctx = await requireContext({ skipTermsCheck: true });
-  const [user, quota, terms] = await Promise.all([getMe(ctx), getQuota(ctx), getTermsStatus(ctx)]);
+  // fix/db-treo: gom user + quota + terms trong MỘT lượt (≤3 truy vấn song
+  // song, không gọi getMe hai lần). Hình dạng trả về không đổi.
+  const { user, quota, terms } = await getMeBundle(ctx);
   return Response.json({
     user,
     quota,

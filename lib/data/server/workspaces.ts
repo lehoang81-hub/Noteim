@@ -9,6 +9,7 @@
 import { and, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import { users, workspaceMembers, workspaces } from "@/lib/db/schema";
 import { DataError } from "../errors";
 import type { Member, Workspace } from "../types";
@@ -45,23 +46,31 @@ function toMember(row: MemberRow): Member {
 }
 
 export async function listWorkspaces(ctx: ServerContext): Promise<Workspace[]> {
-  const db = getDb();
-  const rows = await db.select().from(workspaces).where(eq(workspaces.ownerUserId, ctx.userId));
+  const rows = await withReadRetry(
+    (d) => d.select().from(workspaces).where(eq(workspaces.ownerUserId, ctx.userId)),
+    { label: "workspaces.list" },
+  );
   return rows.filter((r) => r.kind === "personal").map(toWorkspace);
 }
 
 export async function listMembers(ctx: ServerContext, workspaceId: string): Promise<Member[]> {
-  const db = getDb();
   // Chỉ thành viên của không gian mới được xem danh sách thành viên
   const mine = (
-    await db
-      .select()
-      .from(workspaceMembers)
-      .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, ctx.userId)))
-      .limit(1)
+    await withReadRetry(
+      (d) =>
+        d
+          .select()
+          .from(workspaceMembers)
+          .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, ctx.userId)))
+          .limit(1),
+      { label: "workspaces.members.check" },
+    )
   )[0];
   if (!mine) throw new DataError("forbidden");
-  const rows = await db.select().from(workspaceMembers).where(eq(workspaceMembers.workspaceId, workspaceId));
+  const rows = await withReadRetry(
+    (d) => d.select().from(workspaceMembers).where(eq(workspaceMembers.workspaceId, workspaceId)),
+    { label: "workspaces.members" },
+  );
   return rows.map(toMember);
 }
 

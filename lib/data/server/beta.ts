@@ -11,6 +11,7 @@
 import { desc, eq, lt, sql } from "drizzle-orm";
 
 import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import { appErrors, betaAllowlist, feedback, users } from "@/lib/db/schema";
 
 export function isBetaInviteOnly(): boolean {
@@ -47,22 +48,18 @@ export async function checkBetaAccess(email: string): Promise<BetaAccessCheck> {
   if (isAdminEmail(normalized)) return { allowed: true, reason: "admin" };
   if (!isDatabaseConfigured()) return { allowed: false, reason: "not_invited" };
 
-  const db = getDb();
-
   // 1. Miễn cho người dùng hiện có (grandfather)
-  const [existing] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(sql`lower(${users.email}) = ${normalized}`)
-    .limit(1);
+  const [existing] = await withReadRetry(
+    (d) => d.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${normalized}`).limit(1),
+    { label: "beta.grandfather" },
+  );
   if (existing) return { allowed: true, reason: "grandfathered" };
 
   // 2. Kiểm tra danh sách mời beta_allowlist
-  const [invited] = await db
-    .select({ email: betaAllowlist.email })
-    .from(betaAllowlist)
-    .where(eq(betaAllowlist.email, normalized))
-    .limit(1);
+  const [invited] = await withReadRetry(
+    (d) => d.select({ email: betaAllowlist.email }).from(betaAllowlist).where(eq(betaAllowlist.email, normalized)).limit(1),
+    { label: "beta.allowlist" },
+  );
   if (invited) return { allowed: true, reason: "allowlisted" };
 
   return { allowed: false, reason: "not_invited" };
@@ -70,46 +67,86 @@ export async function checkBetaAccess(email: string): Promise<BetaAccessCheck> {
 
 /* ---------- Quản lý beta_allowlist (admin) ---------- */
 
-export async function isDoctorBetaEligible(email?: string | null): Promise<boolean> {
-  if (!email) return false;
+/* ---------- Bộ đệm allowlist theo email (fix/db-treo) ---------- */
+
+/** Một lượt đọc 3 cờ `beta_allowlist` cho một email. */
+export type BetaStatus = { doctor: boolean; lawyer: boolean; lawyerMcp: boolean };
+
+const BETA_CACHE_TTL_MS = 45_000;
+
+const globalForBeta = globalThis as typeof globalThis & {
+  __noteimBetaCache?: Map<string, { at: number; value: BetaStatus }>;
+};
+
+const BETA_STATUS_NONE: BetaStatus = { doctor: false, lawyer: false, lawyerMcp: false };
+
+async function fetchBetaStatus(normalized: string): Promise<BetaStatus> {
+  const [row] = await withReadRetry(
+    (d) =>
+      d
+        .select({
+          doctorBetaEnabled: betaAllowlist.doctorBetaEnabled,
+          lawyerBetaEnabled: betaAllowlist.lawyerBetaEnabled,
+          lawyerMcpEnabled: betaAllowlist.lawyerMcpEnabled,
+        })
+        .from(betaAllowlist)
+        .where(eq(betaAllowlist.email, normalized))
+        .limit(1),
+    { label: "beta.status" },
+  );
+  return {
+    doctor: row?.doctorBetaEnabled === true,
+    lawyer: row?.lawyerBetaEnabled === true,
+    lawyerMcp: row?.lawyerMcpEnabled === true,
+  };
+}
+
+/**
+ * Đọc 3 cờ allowlist với bộ đệm ngắn 45 giây theo email (đặc tả fix/db-treo:
+ * cache 30–60 s cho beta_allowlist — trước đây mỗi lượt getMe gọi 2 truy vấn
+ * allowlist riêng). Bật/tắt cờ ở /admin tự xóa bộ đệm (invalidateBetaCache)
+ * nên trên một instance giá trị mới có hiệu lực ngay; giữa nhiều instance
+ * serverless có thể trễ tối đa 45 giây.
+ */
+export async function getCachedBetaStatus(email?: string | null): Promise<BetaStatus> {
+  if (!email) return BETA_STATUS_NONE;
   const normalized = email.trim().toLowerCase();
-  if (!normalized || !isDatabaseConfigured()) return false;
-  const db = getDb();
-  const [row] = await db
-    .select({ doctorBetaEnabled: betaAllowlist.doctorBetaEnabled })
-    .from(betaAllowlist)
-    .where(eq(betaAllowlist.email, normalized))
-    .limit(1);
-  return row?.doctorBetaEnabled === true;
+  if (!normalized || !isDatabaseConfigured()) return BETA_STATUS_NONE;
+  const cache = (globalForBeta.__noteimBetaCache ??= new Map());
+  const hit = cache.get(normalized);
+  if (hit && Date.now() - hit.at < BETA_CACHE_TTL_MS) return hit.value;
+  const value = await fetchBetaStatus(normalized);
+  cache.set(normalized, { at: Date.now(), value });
+  return value;
+}
+
+/** Xóa bộ đệm allowlist — gọi sau mỗi lần ghi vào `beta_allowlist`. */
+export function invalidateBetaCache(email?: string): void {
+  const cache = globalForBeta.__noteimBetaCache;
+  if (!cache) return;
+  if (email) cache.delete(email.trim().toLowerCase());
+  else cache.clear();
+}
+
+export async function isDoctorBetaEligible(email?: string | null): Promise<boolean> {
+  return (await getCachedBetaStatus(email)).doctor;
 }
 
 /** P1.7b: chỉ email được /admin bật `lawyer_beta_enabled` mới thấy và dùng Gói luật sư. */
 export async function isLawyerBetaEligible(email?: string | null): Promise<boolean> {
-  if (!email) return false;
-  const normalized = email.trim().toLowerCase();
-  if (!normalized || !isDatabaseConfigured()) return false;
-  const db = getDb();
-  const [row] = await db
-    .select({ lawyerBetaEnabled: betaAllowlist.lawyerBetaEnabled })
-    .from(betaAllowlist)
-    .where(eq(betaAllowlist.email, normalized))
-    .limit(1);
-  return row?.lawyerBetaEnabled === true;
+  return (await getCachedBetaStatus(email)).lawyer;
 }
 
 /** P1.7b bước 5: cờ /admin cho phép công tắc MCP của buổi luật sư có hiệu lực.
  * Tắt cờ này thì mọi buổi trở lại ẩn khỏi MCP dù `sessions.mcp_allowed` đang bật. */
 export async function isLawyerMcpEligible(email?: string | null): Promise<boolean> {
+  // Cổng riêng tư: KHÔNG qua bộ đệm 45 giây. Tắt cờ ở /admin phải có hiệu lực ngay trên mọi
+  // instance (nếu không, buổi luật sư còn hiện qua MCP tới 45 giây sau khi đã tắt). Đường MCP
+  // thưa nên đọc thẳng DB (vẫn có hạn chờ + thử lại).
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
   if (!normalized || !isDatabaseConfigured()) return false;
-  const db = getDb();
-  const [row] = await db
-    .select({ lawyerMcpEnabled: betaAllowlist.lawyerMcpEnabled })
-    .from(betaAllowlist)
-    .where(eq(betaAllowlist.email, normalized))
-    .limit(1);
-  return row?.lawyerMcpEnabled === true;
+  return (await fetchBetaStatus(normalized)).lawyerMcp;
 }
 
 export async function listBetaAllowlist() {
@@ -160,6 +197,7 @@ export async function addBetaAllowlistEmail(
       },
     })
     .returning();
+  invalidateBetaCache(normalized);
   return {
     email: row.email,
     note: row.note,
@@ -179,6 +217,7 @@ export async function setBetaDoctorEnabled(email: string, enabled: boolean) {
     .set({ doctorBetaEnabled: Boolean(enabled) })
     .where(eq(betaAllowlist.email, normalized))
     .returning();
+  invalidateBetaCache(normalized);
   if (!row) return null;
   return {
     email: row.email,
@@ -200,6 +239,7 @@ export async function setBetaLawyerEnabled(email: string, enabled: boolean) {
     .set({ lawyerBetaEnabled: Boolean(enabled) })
     .where(eq(betaAllowlist.email, normalized))
     .returning();
+  invalidateBetaCache(normalized);
   if (!row) return null;
   return {
     email: row.email,
@@ -221,6 +261,7 @@ export async function setBetaLawyerMcpEnabled(email: string, enabled: boolean) {
     .set({ lawyerMcpEnabled: Boolean(enabled) })
     .where(eq(betaAllowlist.email, normalized))
     .returning();
+  invalidateBetaCache(normalized);
   if (!row) return null;
   return {
     email: row.email,
@@ -240,6 +281,7 @@ export async function removeBetaAllowlistEmail(email: string): Promise<boolean> 
     .delete(betaAllowlist)
     .where(eq(betaAllowlist.email, normalized))
     .returning({ email: betaAllowlist.email });
+  invalidateBetaCache(normalized);
   return deleted.length > 0;
 }
 

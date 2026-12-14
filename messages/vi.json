@@ -650,7 +650,10 @@
     "lawyerConsentScriptLabel": "Lời đọc mẫu cho khách trước khi ghi",
     "lawyerConsentScript": "Trước khi bắt đầu, xin phép anh chị: buổi làm việc hôm nay được ghi âm bằng phần mềm Noteim để làm bản nháp biên bản tư vấn. Bản ghi âm chỉ dùng cho buổi làm việc này, tự động xóa sau 7 ngày và không chia sẻ công khai. Anh chị đồng ý cho ghi âm nhé?",
     "lawyerConsentConfirmLabel": "Khách đã nghe và đồng ý cho ghi âm",
-    "lawyerConsentClientLabel": "Khách hàng"
+    "lawyerConsentClientLabel": "Khách hàng",
+    "bootErrorTitle": "Chưa kết nối được máy chủ",
+    "bootErrorHint": "Máy chủ không trả hồ sơ và hạn mức sau một lúc. Kiểm tra mạng rồi thử lại.",
+    "bootRetry": "Thử lại"
   },
   "debug": {
     "title": "Bảng thử nghiệm",
@@ -1377,7 +1380,6 @@
     "start": "Tóm tắt file này",
     "imported": "Đã nhận file, đang tóm tắt",
     "cannotReadDuration": "Không đọc được thời lượng file này.",
-    "notStored": "Bản mockup chỉ đọc thông tin file, không lưu hay tải file lên.",
     "autoDetect": "Có thể có tiếng khác",
     "sharedInboxTitle": "File nhận từ ứng dụng khác",
     "sharedInboxHint": "File mới chỉ được lưu tạm trên máy. Bấm Tải lên để bắt đầu tóm tắt.",
@@ -1387,7 +1389,10 @@
     "sharedErrorInvalidFormat": "Định dạng file không được hỗ trợ. Chỉ nhận file âm thanh hoặc MP4.",
     "sharedErrorTooLarge": "File vượt quá dung lượng cho phép và đã không được lưu.",
     "sharedErrorStorage": "Không lưu được file tạm trên thiết bị. Hãy thử nhập file trực tiếp.",
-    "iosShareGuide": "iPhone chưa hỗ trợ chia sẻ trực tiếp vào ứng dụng web. Trong Zalo, chọn Lưu vào Tệp rồi quay lại đây để nhập file."
+    "iosShareGuide": "iPhone chưa hỗ trợ chia sẻ trực tiếp vào ứng dụng web. Trong Zalo, chọn Lưu vào Tệp rồi quay lại đây để nhập file.",
+    "quotaLoading": "Đang tải hạn mức tháng…",
+    "quotaError": "Chưa tải được hạn mức tháng. Thử lại nhé.",
+    "quotaRetry": "Thử lại"
   },
   "settings": {
     "title": "Cài đặt",

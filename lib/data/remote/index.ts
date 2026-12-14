@@ -4,7 +4,7 @@ import { apiGet, apiSend } from "./http";
 import { bumpVersion as notifyDataChanged } from "../changes";
 import type { DataSource, SearchResult, TermsStatus } from "../repository";
 import { DataError } from "../errors";
-import { getFlags, setFlags } from "@/lib/debug/flags";
+import { effectiveFlags, setFlags } from "@/lib/debug/flags";
 import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 import type {
   Contact,
@@ -79,7 +79,9 @@ export const remoteSource: DataSource = {
     },
     quota: async () => {
       const r = await apiGet<MeResponse>("/api/data/me");
-      const f = getFlags();
+      // fix/db-treo: trên bản production thật, cờ giả lập không được bẻ dữ
+      // liệu hạn mức của người dùng thật (effectiveFlags về mặc định).
+      const f = effectiveFlags();
       if (f.quotaOut) return { ...r.quota, minutes_used: r.quota.minutes_limit };
       if (f.quotaNear80) return { ...r.quota, minutes_used: Math.round(r.quota.minutes_limit * 0.85) };
       return r.quota;
@@ -92,7 +94,7 @@ export const remoteSource: DataSource = {
         privacy_version: CURRENT_PRIVACY_VERSION,
         accepted_at: null,
       };
-      if (getFlags().termsRequired) return { ...base, accepted: false };
+      if (effectiveFlags().termsRequired) return { ...base, accepted: false };
       return base;
     },
     acceptTerms: async (locale) => {
@@ -101,7 +103,7 @@ export const remoteSource: DataSource = {
         privacy_version: CURRENT_PRIVACY_VERSION,
         locale,
       });
-      if (getFlags().termsRequired) setFlags({ termsRequired: false });
+      if (effectiveFlags().termsRequired) setFlags({ termsRequired: false });
       notifyDataChanged();
       return r.terms;
     },
@@ -241,7 +243,7 @@ export const remoteSource: DataSource = {
         (r) => r.visuals,
       ),
     generateMindmap: async (id) => {
-      if (getFlags().mindmapFail) throw new DataError("server", "Chưa tạo được sơ đồ tư duy");
+      if (effectiveFlags().mindmapFail) throw new DataError("server", "Chưa tạo được sơ đồ tư duy");
       const r = await apiSend<{
         flow_mermaid: string;
         mindmap_tree: NonNullable<VisualArtifacts["mindmap_tree"]>;
@@ -625,7 +627,7 @@ export const remoteSource: DataSource = {
       }
     },
     getPublic: async (shareId, password, lang) => {
-      if (getFlags().shareExpired) return "expired";
+      if (effectiveFlags().shareExpired) return "expired";
       const res = await fetch(`/api/public/share/${encodeURIComponent(shareId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
