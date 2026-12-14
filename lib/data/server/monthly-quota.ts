@@ -142,12 +142,22 @@ type QueryableDb = Pick<ReturnType<typeof getDb>, "select">;
  * - Buổi ASR thất bại (`status = 'failed'` hoặc `asr_stage = 'failed'`) tính 0 giây
  *   (trả lại phần đã đặt chỗ).
  * - Buổi đang xử lý / đã xong tính `GREATEST(duration_sec, quota_reserved_sec)`.
+ *
+ * QUAN TRỌNG (sửa theo dõi fix/db-treo): query phải chạy trên ĐÚNG `db` nhận
+ * vào. Khi gọi trong transaction (reserveMonthlyQuota truyền `tx`) thì KHÔNG
+ * được bọc withReadRetry — với-read-retry mặc định chạy trên POOL và thử lại
+ * trên KẾT NỐI KHÁC nếu hết hạn: pool chỉ có vài kết nối đang bị transaction
+ * giữ → query chờ kết nối của chính transaction nó → kẹt chéo 10 giây →
+ * resetPool giết cả kết nối đang mở transaction (đã tái hiện được trên e2e
+ * và là một nhánh nguyên nhân "treo" sau PR #129). Đọc ngoài transaction
+ * (endpoint hạn mức) vẫn giữ hạn chờ + thử lại như #129.
  */
 export async function computeMonthlyUsedSeconds(
   db: QueryableDb,
   userId: string,
   now: Date = new Date(),
   excludeSessionId?: string,
+  opts?: { inTransaction?: boolean },
 ): Promise<number> {
   const win = vnMonthWindow(now);
   // P1.0 #1: tính theo thời điểm bắt đầu xử lý (processing_started_at),
@@ -163,16 +173,14 @@ export async function computeMonthlyUsedSeconds(
   if (excludeSessionId) {
     conds.push(ne(sessions.id, excludeSessionId));
   }
-  const [row] = await withReadRetry(
-    (d) =>
-      d
-        .select({
-          totalSec: sql<number>`coalesce(sum(case when ${sessions.status} = 'failed' or ${sessions.asrStage} = 'failed' then 0 else greatest(${sessions.durationSec}, ${sessions.quotaReservedSec}) end), 0)::int`,
-        })
-        .from(sessions)
-        .where(and(...conds)),
-    { label: "quota.used" },
-  );
+  const run = (d: QueryableDb) =>
+    d
+      .select({
+        totalSec: sql<number>`coalesce(sum(case when ${sessions.status} = 'failed' or ${sessions.asrStage} = 'failed' then 0 else greatest(${sessions.durationSec}, ${sessions.quotaReservedSec}) end), 0)::int`,
+      })
+      .from(sessions)
+      .where(and(...conds));
+  const [row] = opts?.inTransaction ? await run(db) : await withReadRetry(run, { label: "quota.used" });
   return Number(row?.totalSec ?? 0);
 }
 
@@ -216,7 +224,9 @@ export async function reserveMonthlyQuota(opts: {
     const limits = planLimitsFor(planRaw);
     const limitSec = limits.monthlyMinutes * 60;
 
-    const usedOtherSec = await computeMonthlyUsedSeconds(tx, opts.userId, at, opts.sessionId);
+    const usedOtherSec = await computeMonthlyUsedSeconds(tx, opts.userId, at, opts.sessionId, {
+      inTransaction: true,
+    });
     if (usedOtherSec + requestedSec > limitSec) {
       await tx
         .update(sessions)
