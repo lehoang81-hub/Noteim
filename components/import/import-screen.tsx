@@ -222,13 +222,16 @@ export function ImportScreen() {
   }
 
   const q = quota.data;
+  const quotaReady = q !== undefined;
   const maxSessionSec = (q?.max_session_minutes ?? 45) * 60;
   const monthLeftSec = q ? (q.minutes_limit - q.minutes_used) * 60 : 0;
   const dur = picked?.durationSec ?? null;
 
   const tooLong = dur !== null && dur > maxSessionSec;
-  const overMonth = !tooLong && dur !== null && dur > monthLeftSec;
-  const ready = picked && dur !== null && !tooLong && !overMonth && templateId;
+  // fix/db-treo: hạn mức CHƯA TẢI được không coi là 0 phút — chỉ kết luận
+  // vượt hạn mức tháng khi đã có dữ liệu hạn mức thật.
+  const overMonth = !tooLong && quotaReady && dur !== null && dur > monthLeftSec;
+  const ready = picked && dur !== null && quotaReady && !tooLong && !overMonth && templateId;
 
   async function start() {
     if (!picked || dur === null || !templateId) return;
@@ -389,7 +392,18 @@ export function ImportScreen() {
               </Button>
             </div>
 
-            {tooLong ? (
+            {quota.error && !q ? (
+              <div>
+                <BannerError>{t("quotaError")}</BannerError>
+                <div className="mt-2">
+                  <Button onClick={quota.reload}>{t("quotaRetry")}</Button>
+                </div>
+              </div>
+            ) : !quotaReady ? (
+              <p className="text-small text-ink-3" data-testid="import-quota-loading">
+                {t("quotaLoading")}
+              </p>
+            ) : tooLong ? (
               <BannerError>{t("tooLong", { duration: durationLabel(dur ?? 0), limit: q?.max_session_minutes ?? 45 })}</BannerError>
             ) : overMonth ? (
               <BannerError>{t("overMonth", { minutes: Math.floor(monthLeftSec / 60) })}</BannerError>
@@ -435,8 +449,6 @@ export function ImportScreen() {
               </Button>
               {picked && dur === null && !tooLong ? <p className="mt-2 w-full text-small text-ink-3">{t("cannotReadDuration")}</p> : null}
             </div>
-
-            <p className="mt-4 text-caption text-ink-3">{t("notStored")}</p>
           </div>
         )}
 

@@ -146,6 +146,15 @@ export function LibraryPane({ className }: { className?: string }) {
   }, [list.data, dayParam]);
   const shareDetail = useData(() => (shareTargetId ? data.sessions.get(shareTargetId) : Promise.resolve(null)), [shareTargetId]);
 
+  // fix/db-treo: khung xám không giữ mãi — sau 10 giây vẫn chưa có dữ liệu
+  // (máy chủ treo) thì hiện lỗi + Thử lại thay vì chờ vô hạn. Cờ cập nhật
+  // trong hẹn giờ (không setState đồng bộ trong effect) để tránh render dây chuyền.
+  const [listSlow, setListSlow] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setListSlow(list.initialLoading), 10_000);
+    return () => window.clearTimeout(id);
+  }, [list.initialLoading]);
+
   // Chưa làm quen (M4-04): mở / chuyển tới /welcome, làm xong hoặc bỏ qua thì không hiện lại
   const redirectChecked = useRef(false);
   useEffect(() => {
@@ -500,12 +509,18 @@ export function LibraryPane({ className }: { className?: string }) {
       </div>
 
       <div className="flex-1" aria-busy={list.loading}>
-        {list.initialLoading ? (
+        {list.initialLoading && !listSlow ? (
           <div className="px-page">
             {Array.from({ length: 5 }, (_, i) => (
               <SkeletonRow key={i} />
             ))}
           </div>
+        ) : list.initialLoading && listSlow ? (
+          <EmptyState
+            drawing={<span />}
+            message={t("loadError")}
+            action={<Button onClick={list.reload}>{t("retry")}</Button>}
+          />
         ) : list.error && !list.data ? (
           <EmptyState
             drawing={<span />}
