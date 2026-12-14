@@ -201,6 +201,9 @@ export function LibraryPane({ className }: { className?: string }) {
 
   function rowStatusText(s: Session) {
     if (s.storage_status === "essence_only" && s.status === "ready") return t("essence");
+    // P-IMP: buổi nhập file đang chờ người dùng tải file lên — nhãn riêng,
+    // không hiện "Đang xử lý" vì máy chủ chưa làm gì cho tới khi có file
+    if (s.status === "processing" && s.awaiting_audio) return t("awaitingUpload");
     if (s.status === "processing") return t("processing", { step: s.processing_step ?? 1 });
     if (s.status === "failed") return t("failed");
     if (s.status === "unsynced") return t("unsynced");

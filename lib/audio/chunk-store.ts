@@ -76,6 +76,15 @@ export async function moveLiveTo(sessionId: string): Promise<void> {
   await withStore("readwrite", (s) => s.delete(LIVE_KEY));
 }
 
+/** P-IMP: lưu NGUYÊN FILE người dùng chọn (nhập file có sẵn / chia sẻ vào
+ * app) vào khóa theo id buổi, đúng khuôn băng máy ghi — upload-manager sẽ
+ * presign → PUT → complete như băng ghi thật; xóa chỉ khi complete thành
+ * công. Mime gốc của file giữ nguyên để presign/khóa đúng đuôi. */
+export async function storeWholeFile(sessionId: string, file: Blob, mime: string): Promise<void> {
+  const entry: AudioEntry = { mime, chunks: [file], updatedAt: Date.now() };
+  await withStore("readwrite", (s) => s.put(entry, sessionKey(sessionId)));
+}
+
 export async function removeEntry(key: string): Promise<void> {
   await withStore("readwrite", (s) => s.delete(key));
 }

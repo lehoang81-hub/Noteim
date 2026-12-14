@@ -771,7 +771,8 @@
     "viewFolders": "프로필",
     "viewTabs": "세션과 프로필 전환",
     "clinicalSessionAt": "{time} 진료 기록",
-    "clientMeetingSessionAt": "고객 미팅 {time}"
+    "clientMeetingSessionAt": "고객 미팅 {time}",
+    "awaitingUpload": "업로드 대기 중"
   },
   "folders": {
     "title": "프로필",
@@ -980,7 +981,8 @@
     "privilegedModeTurnOn": "고객 미팅 세션으로 표시",
     "privilegedModeTurnOff": "고객 미팅 표시 해제",
     "privilegedModeOnToast": "표시됨: 오디오 7일 보관(조정 가능), 공개 링크 차단, MCP에서 숨김.",
-    "privilegedModeOffToast": "고객 미팅 표시를 해제했습니다."
+    "privilegedModeOffToast": "고객 미팅 표시를 해제했습니다.",
+    "asrErrorImportFile": "가져온 세션에 오디오 파일이 전달되지 않았습니다. 앱을 다시 열어 기기의 파일을 업로드하거나 파일을 다시 가져오세요."
   },
   "transcript": {
     "searchLabel": "녹취록에서 검색",
@@ -1237,7 +1239,14 @@
     "uploadRetry": "다시 업로드",
     "asrQuota": "녹음이 현재 플랜 한도보다 길어요. 더 긴 녹음을 처리하려면 플랜을 업그레이드하세요",
     "asrRetry": "다시 시도",
-    "asrMonthlyQuota": "이번 달 AI 처리 분량 한도에 도달했습니다. 녹음 파일은 안전하게 저장되었으며 초기화 후 다시 처리할 수 있습니다."
+    "asrMonthlyQuota": "이번 달 AI 처리 분량 한도에 도달했습니다. 녹음 파일은 안전하게 저장되었으며 초기화 후 다시 처리할 수 있습니다.",
+    "importStep1": "파일을 받았습니다",
+    "importStep2": "파일 업로드 완료",
+    "importStep3": "받아쓰기 중",
+    "uploadBadFormat": "서버는 m4a, mp3, wav, aac, ogg, opus, flac, webm, mp4, mov 파일만 받습니다. 현재 파일을 읽을 수 없습니다.",
+    "uploadTooLarge": "파일이 플랜 용량 한도를 초과했습니다. 더 작은 파일을 사용하거나 플랜을 올려 주세요.",
+    "uploadTooLong": "세션이 플랜의 시간 한도를 초과하여 서버가 이 파일을 받지 않았습니다.",
+    "uploadNotConfigured": "서버에 오디오 저장소가 아직 설정되지 않아 업로드할 수 없습니다. 앱 관리자에게 알려 주세요."
   },
   "share": {
     "title": "공유",
@@ -1378,7 +1387,7 @@
     "langVi": "베트남어",
     "langEn": "영어",
     "start": "이 파일 요약하기",
-    "imported": "파일을 받았습니다. 요약하는 중",
+    "imported": "파일을 받았습니다. 서버에 업로드 중입니다",
     "cannotReadDuration": "이 파일의 길이를 확인할 수 없습니다.",
     "autoDetect": "다른 언어가 섞일 수 있어요",
     "sharedInboxTitle": "다른 앱에서 받은 파일",
@@ -1392,8 +1401,7 @@
     "iosShareGuide": "iPhone은 웹 앱 직접 공유를 아직 지원하지 않습니다. Zalo에서 파일에 저장을 선택한 뒤 여기에서 가져오세요.",
     "quotaLoading": "이번 달 사용량을 불러오는 중…",
     "quotaError": "이번 달 사용량을 불러오지 못했습니다. 다시 시도해 주세요.",
-    "quotaRetry": "다시 시도",
-    "notReal": "파일 가져오기는 아직 실제 받아쓰기를 하지 않습니다. 앱은 이름과 길이만 읽고 파일을 업로드하지 않습니다. 실제 기록이 필요하면 녹음 버튼을 사용하세요."
+    "quotaRetry": "다시 시도"
   },
   "settings": {
     "title": "설정",

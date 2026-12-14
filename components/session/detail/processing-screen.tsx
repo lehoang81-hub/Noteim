@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, Circle, LoaderCircle, Plus, UploadCloud, UserRoundPlus } from "lucide-react";
 import { animate } from "motion/react";
 import { useTranslations } from "next-intl";
@@ -14,6 +14,7 @@ import { asrErrorKey } from "@/lib/data/localize";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { data, useData } from "@/lib/data";
+import { isImportFlow } from "@/lib/import/import-flow";
 import { useReducedMotionSafe } from "@/lib/use-reduced-motion";
 import { useAudioUpload } from "@/lib/audio/upload-store";
 import { retryPendingUploads } from "@/lib/audio/upload-manager";
@@ -30,6 +31,10 @@ import { retryPendingUploads } from "@/lib/audio/upload-manager";
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
 const STEP_LABELS = ["step1", "step2", "step3", "step4", "step5"] as const;
+// P-IMP: buổi nhập file có bộ nhãn riêng cho ba bước đầu (nhận file → tải lên
+// kho → chép lời); hai bước tóm tắt/việc cần làm dùng chung với ghi âm. Chọn
+// theo dấu vết localStorage do màn Nhập file ghi trước khi chuyển màn.
+const IMPORT_STEP_LABELS = ["importStep1", "importStep2", "importStep3", "step4", "step5"] as const;
 
 export function ProcessingScreen() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +57,8 @@ export function ProcessingScreen() {
   const navigateTimer = useRef(0);
   const animRef = useRef<{ stop: () => void } | null>(null);
   const navigated = useRef(false);
+  // Buổi tạo từ màn Nhập file (P-IMP): bộ nhãn bước riêng, đọc một lần lúc vẽ
+  const importFlow = useMemo(() => isImportFlow(id), [id]);
 
   /* Nghe bước xử lý; đã ready từ trước thì vào thẳng khoảnh khắc xong.
    * Luồng thật (C1-05): failed thì hiện banner lỗi + nút Thử lại, không tự
@@ -230,7 +237,7 @@ export function ProcessingScreen() {
       ) : null}
 
       <ol className="mt-6 flex flex-col gap-3">
-        {STEP_LABELS.map((label, i) => {
+        {(importFlow ? IMPORT_STEP_LABELS : STEP_LABELS).map((label, i) => {
           const n = i + 1;
           const state = done || n < step ? "done" : n === step ? "current" : "todo";
           return (
@@ -338,25 +345,39 @@ export function ProcessingScreen() {
   );
 }
 
-/* Dải trạng thái tải băng lên kho (C1-04 yêu cầu 2c): băng ghi đang PUT thẳng
- * lên R2 thì hiện "Đang tải lên NN%"; hỏng thì hiện nút thử lại — băng nằm
- * trong IndexedDB nên thử lại vẫn còn nguyên. Xong tự ẩn; buổi bên thư viện
- * gỡ nhãn "Bản ghi thử" nhờ useDataVersion nhận báo thay đổi từ upload. */
+/* Dải trạng thái tải băng lên kho (C1-04 yêu cầu 2c + P-IMP): băng ghi/file
+ * nhập đang PUT thẳng lên R2 thì hiện "Đang tải lên NN%"; hỏng vì mạng đứt
+ * thì hiện nút thử lại — băng nằm trong IndexedDB nên thử lại vẫn còn nguyên;
+ * máy chủ TỪ CHỐI (định dạng, vượt trần, chưa cấu hình kho) thì nói rõ lý do
+ * và KHÔNG hiện nút thử lại vì thử lại vô ích. Xong tự ẩn. */
 function UploadBanner({ sessionId, onRetry }: { sessionId: string; onRetry: () => void }) {
   const t = useTranslations("processing");
   const upload = useAudioUpload();
   if (!upload || upload.sessionId !== sessionId) return null;
 
   if (upload.status === "failed") {
+    const reason =
+      upload.errorCode === "unsupported_media_type"
+        ? t("uploadBadFormat")
+        : upload.errorCode === "too_large"
+          ? t("uploadTooLarge")
+          : upload.errorCode === "too_long"
+            ? t("uploadTooLong")
+            : upload.errorCode === "storage_not_configured"
+              ? t("uploadNotConfigured")
+              : t("uploadFailed");
+    const serverRefused = Boolean(upload.errorCode);
     return (
       <div className="mt-4 flex items-center justify-between gap-3 rounded-block border border-line bg-surface-2 p-4" role="status">
         <p className="flex items-center gap-2 text-small text-ink-2">
           <UploadCloud aria-hidden={true} className="size-4 shrink-0" strokeWidth={1.75} />
-          {t("uploadFailed")}
+          {reason}
         </p>
-        <Button variant="secondary" className="h-9 shrink-0" onClick={onRetry}>
-          {t("uploadRetry")}
-        </Button>
+        {!serverRefused ? (
+          <Button variant="secondary" className="h-9 shrink-0" onClick={onRetry}>
+            {t("uploadRetry")}
+          </Button>
+        ) : null}
       </div>
     );
   }

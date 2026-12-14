@@ -665,7 +665,8 @@
     "viewFolders": "Profiles",
     "viewTabs": "Switch between sessions and profiles",
     "clinicalSessionAt": "Clinic visit at {time}",
-    "clientMeetingSessionAt": "Client meeting at {time}"
+    "clientMeetingSessionAt": "Client meeting at {time}",
+    "awaitingUpload": "Waiting for upload"
   },
   "folders": {
     "title": "Profiles",
@@ -874,7 +875,8 @@
     "privilegedModeTurnOn": "Mark as client-meeting session",
     "privilegedModeTurnOff": "Unmark client-meeting session",
     "privilegedModeOnToast": "Marked: audio kept 7 days (adjustable), public links blocked, hidden from MCP.",
-    "privilegedModeOffToast": "Client-meeting mark removed."
+    "privilegedModeOffToast": "Client-meeting mark removed.",
+    "asrErrorImportFile": "No audio file was received for this imported session. Reopen the app to upload the file from this device, or import it again."
   },
   "transcript": {
     "searchLabel": "Search in transcript",
@@ -1237,7 +1239,14 @@
     "uploadRetry": "Retry upload",
     "asrQuota": "This recording is longer than your current plan allows; upgrade to process longer sessions",
     "asrRetry": "Retry",
-    "asrMonthlyQuota": "You have reached your monthly AI processing minute limit. Your recording is safely saved and can be processed after reset or upgrade."
+    "asrMonthlyQuota": "You have reached your monthly AI processing minute limit. Your recording is safely saved and can be processed after reset or upgrade.",
+    "importStep1": "File received",
+    "importStep2": "File uploaded",
+    "importStep3": "Transcribing",
+    "uploadBadFormat": "The server only accepts m4a, mp3, wav, aac, ogg, opus, flac, webm, mp4 or mov files. This file cannot be read.",
+    "uploadTooLarge": "The file exceeds the size limit of your plan. Try a smaller file or upgrade.",
+    "uploadTooLong": "The session is longer than the plan's per-session cap, so the server refused this file.",
+    "uploadNotConfigured": "The server has no audio storage configured yet, so the upload cannot proceed. Please report this."
   },
   "share": {
     "title": "Share",
@@ -1378,7 +1387,7 @@
     "langVi": "Tiếng Việt",
     "langEn": "English",
     "start": "Summarize this file",
-    "imported": "File received, summarizing",
+    "imported": "File received, uploading to the server",
     "cannotReadDuration": "Could not read the duration of this file.",
     "autoDetect": "Other languages may be spoken",
     "sharedInboxTitle": "Files received from another app",
@@ -1392,8 +1401,7 @@
     "iosShareGuide": "iPhone does not support direct web share target yet. In Zalo, choose Save to Files and import the file here.",
     "quotaLoading": "Loading your monthly quota…",
     "quotaError": "Could not load the monthly quota. Please try again.",
-    "quotaRetry": "Retry",
-    "notReal": "File import does not transcribe yet: the app only reads the name and length and does not upload the file. Use the Record button for a real transcript."
+    "quotaRetry": "Retry"
   },
   "settings": {
     "title": "Settings",

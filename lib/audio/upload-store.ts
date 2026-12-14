@@ -15,6 +15,10 @@ export type UploadSnapshot = {
   sessionId: string;
   percent: number; // 0..100
   status: UploadStatus;
+  /** Mã lỗi máy chủ trả về khi bị từ chối (P-IMP): unsupported_media_type /
+   * too_large / too_long / storage_not_configured — giao diện dịch thành chữ
+   * dễ hiểu; thử lại vô ích với lỗi định dạng/trần dung lượng. */
+  errorCode?: string;
 } | null;
 
 let state: UploadSnapshot = null;
