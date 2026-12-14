@@ -650,7 +650,13 @@
     "lawyerConsentScriptLabel": "Lời đọc mẫu cho khách trước khi ghi",
     "lawyerConsentScript": "Trước khi bắt đầu, xin phép anh chị: buổi làm việc hôm nay được ghi âm bằng phần mềm Noteim để làm bản nháp biên bản tư vấn. Bản ghi âm chỉ dùng cho buổi làm việc này, tự động xóa sau 7 ngày và không chia sẻ công khai. Anh chị đồng ý cho ghi âm nhé?",
     "lawyerConsentConfirmLabel": "Khách đã nghe và đồng ý cho ghi âm",
-    "lawyerConsentClientLabel": "Khách hàng"
+    "lawyerConsentClientLabel": "Khách hàng",
+    "ktsModeToggle": "Buổi khách hàng của studio (Gói KTS)",
+    "ktsConsentScriptLabel": "Lời đọc mẫu cho khách",
+    "ktsConsentScript": "Buổi làm việc sẽ được ghi âm tất cả người có mặt, kể cả thành viên gia đình. Người lớn đồng ý thay cho trẻ nhỏ có mặt. Khách có quyền yêu cầu xóa ghi âm và hồ sơ nhu cầu bất cứ lúc nào.",
+    "ktsConsentConfirmLabel": "Tôi đã đọc lời mẫu trên cho khách và khách đồng ý ghi âm.",
+    "ktsConsentClientLabel": "Khách của studio (đồng ý qua chủ buổi)",
+    "legalReviewNote": "[CẦN LUẬT SƯ DUYỆT] — lời đọc mẫu chưa được duyệt pháp lý; không tuyên bố tuân thủ pháp luật hay bảo mật tuyệt đối."
   },
   "debug": {
     "title": "Bảng thử nghiệm",
@@ -1937,7 +1943,9 @@
     "merge": "Buổi rất ngắn hoặc giọng giống nhau thì app có thể gộp hai người thành một.",
     "wrongSpeaker": "Nhận sai người nói: bấm nút ba chấm ở đoạn lời, chọn Đổi người nói, rồi chọn hoặc thêm người nói mới.",
     "wrongWord": "Nhận sai chữ: bấm nút ba chấm ở đoạn lời, chọn Sửa lời. Sửa xong bấm Tóm tắt lại để cập nhật tóm tắt và việc cần làm.",
-    "translation": "Bản dịch đã có thì xem lại không tốn lượt. Chỉ dịch lại khi bản gốc đã sửa."
+    "translation": "Bản dịch đã có thì xem lại không tốn lượt. Chỉ dịch lại khi bản gốc đã sửa.",
+    "ktsConsult": "Buổi tư vấn kiến trúc: mời ít người, chọn phòng yên tĩnh, nói rõ ai quyết ai góp ý — phần nói về lô đất (sổ đỏ, quy hoạch) nên ghi riêng một đoạn để dễ nghe lại.",
+    "ktsSite": "Khi đi khảo sát hiện trường: ghi âm ngắn theo từng hạng mục và nói rõ vị trí (mặt tiền, sân sau) để bản chép dễ đối chiếu."
   },
   "termsGate": {
     "title": "Điều khoản sử dụng và quyền riêng tư",
@@ -1983,7 +1991,11 @@
     "s6Title": "6. Gói luật sư (buổi làm việc với khách hàng) [CẦN LUẬT SƯ DUYỆT]",
     "s6Body": "[CẦN LUẬT SƯ DUYỆT] Gói luật sư chỉ là công cụ thư ký hỗ trợ soạn bản nháp biên bản tư vấn, thư tóm tắt gửi khách và sổ hạn từ bản ghi âm buổi làm việc. Noteim không phải luật sư, không đưa ý kiến pháp lý, không trích dẫn điều luật từ trí nhớ, không dự đoán kết quả vụ việc và không thay thế thẩm quyền nghề nghiệp của luật sư. Luật sư có trách nhiệm đọc lời đồng ý ghi âm cho khách trước khi ghi và kiểm tra, xác nhận lại toàn bộ nội dung bản nháp trước khi dùng hoặc gửi cho khách. Công tắc cho phép đọc buổi qua MCP chỉ có hiệu lực khi luật sư chủ động bật, và nội dung trả ra vẫn là bản nháp chưa phải ý kiến pháp lý.",
     "p7Title": "7. Buổi làm việc với khách hàng trong Gói luật sư [CẦN LUẬT SƯ DUYỆT]",
-    "p7Body": "[CẦN LUẬT SƯ DUYỆT] Buổi làm việc với khách hàng được đánh dấu dữ liệu privileged: tiêu đề trung tính không chứa tên khách hay số vụ việc, tệp âm thanh mặc định tự xóa sau 7 ngày (luật sư chỉnh được), không cho tạo liên kết chia sẻ công khai và mặc định ẩn khỏi MCP (Claude, ChatGPT). Khi luật sư bật công tắc cho phép đọc buổi qua MCP, nội dung trả ra bị giới hạn: biên bản đã được luật sư bấm xác nhận đã kiểm, sổ hạn đã xác nhận và tên khách được thay bằng mã; nhật ký hệ thống chỉ ghi hành động và thời điểm, không ghi nội dung buổi. Tài liệu này là bản nháp nội bộ, chưa khẳng định tuân thủ bất kỳ quy định bảo mật nghề nghiệp luật sư nào cho tới khi có rà soát pháp lý chính thức."
+    "p7Body": "[CẦN LUẬT SƯ DUYỆT] Buổi làm việc với khách hàng được đánh dấu dữ liệu privileged: tiêu đề trung tính không chứa tên khách hay số vụ việc, tệp âm thanh mặc định tự xóa sau 7 ngày (luật sư chỉnh được), không cho tạo liên kết chia sẻ công khai và mặc định ẩn khỏi MCP (Claude, ChatGPT). Khi luật sư bật công tắc cho phép đọc buổi qua MCP, nội dung trả ra bị giới hạn: biên bản đã được luật sư bấm xác nhận đã kiểm, sổ hạn đã xác nhận và tên khách được thay bằng mã; nhật ký hệ thống chỉ ghi hành động và thời điểm, không ghi nội dung buổi. Tài liệu này là bản nháp nội bộ, chưa khẳng định tuân thủ bất kỳ quy định bảo mật nghề nghiệp luật sư nào cho tới khi có rà soát pháp lý chính thức.",
+    "s7Title": "7. Dữ liệu khách của studio (Gói KTS) [CẦN LUẬT SƯ DUYỆT]",
+    "s7Body": "Chế độ \"Buổi khách hàng của studio\" ghi âm tư vấn kiến trúc, sinh hồ sơ nhu cầu nháp và (giai đoạn sau) gửi dữ liệu sang app khác. Buổi này không chia sẻ được bằng liên kết công khai; khách có quyền yêu cầu xóa ghi âm và hồ sơ. Nội dung mục này chờ luật sư duyệt trước khi dùng thật.",
+    "p8Title": "8. Dữ liệu khách của studio (Gói KTS) [CẦN LUẬT SƯ DUYỆT]",
+    "p8Body": "Buổi khách hàng của studio (ghi âm tư vấn, hồ sơ nhu cầu, gửi sang app khác sau này) được giữ riêng: tiêu đề trung tính, không chia sẻ liên kết công khai, không hiện qua trợ lý AI ngoài, âm thanh giữ ngắn mặc định. Khách có quyền yêu cầu xóa ghi âm và hồ sơ. Nội dung mục này chờ luật sư duyệt."
   },
   "feedback": {
     "title": "Gửi góp ý",
@@ -2060,7 +2072,11 @@
     "lawyerBetaUpdated": "Đã cập nhật Gói luật sư cho email này.",
     "lawyerMcpOn": "Luật sư MCP: Bật",
     "lawyerMcpOff": "Luật sư MCP: Tắt",
-    "lawyerMcpUpdated": "Đã cập nhật cờ MCP cho buổi luật sư."
+    "lawyerMcpUpdated": "Đã cập nhật cờ MCP cho buổi luật sư.",
+    "ktsBetaOn": "KTS: BẬT",
+    "ktsBetaOff": "KTS: TẮT",
+    "ktsBetaUpdated": "Đã cập nhật quyền Gói KTS.",
+    "ktsBetaEnableOnAdd": "Cấp luôn quyền Gói KTS (buổi khách hàng của studio)"
   },
   "offline": {
     "title": "Đang ngoại tuyến",
@@ -2608,5 +2624,28 @@
     "historyEmpty": "Chưa có lần đọc nào được ghi.",
     "maskTitle": "Bảng mã che tên (chỉ bạn thấy)",
     "maskEmpty": "Chưa có tên nào cần che. Tạo bản nháp trước để có bảng mã."
+  },
+  "kts": {
+    "betaUnavailableTitle": "Gói KTS chưa được cấp quyền thử nghiệm",
+    "betaUnavailableBody": "Quản trị viên cần bật \"Buổi khách hàng của studio\" cho email này trong trang /admin.",
+    "draftBannerTitle": "Bản nháp — chưa gửi đi đâu",
+    "draftDisclaimer": "Bản nháp do AI soạn từ bản ghi âm. Hãy đối chiếu với khách trước khi dùng.",
+    "privacySummary": "Buổi khách hàng của studio: tiêu đề trung tính, cấm link công khai, ẩn khỏi trợ lý AI ngoài, âm thanh giữ ngắn mặc định.",
+    "introLink": "Xem trang giới thiệu Gói KTS",
+    "savedToast": "Đã lưu cài đặt Gói KTS.",
+    "defaultModeToggle": "Mặc định ghi \"Buổi khách hàng của studio\" khi bắt đầu ghi",
+    "retentionTitle": "Hạn giữ âm thanh mặc định",
+    "retentionDays": "{days} ngày",
+    "retentionHint": "Áp cho buổi khách hàng của studio; chỉnh được từng buổi sau khi lưu.",
+    "termsTitle": "Từ riêng của studio ({count}/{max})",
+    "termPlaceholder": "Ví dụ: sàn vinyl giả gỗ, gạch bông",
+    "termAdd": "Thêm",
+    "termInvalid": "Từ không hợp lệ (chỉ chữ/số, tối đa 60 ký tự).",
+    "termLimitReached": "Tối đa {max} từ riêng.",
+    "termDuplicate": "Từ này đã có rồi.",
+    "termAddedToast": "Đã thêm từ riêng.",
+    "termRemovedToast": "Đã bỏ từ riêng.",
+    "termRemoveAria": "Bỏ từ riêng: {term}",
+    "termsHint": "Ghép vào ngữ cảnh nhận dạng giọng nói khi ghi buổi khách hàng (ưu tiên hơn từ điển chung, trần 8.000 ký tự)."
   }
 }

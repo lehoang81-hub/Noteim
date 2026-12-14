@@ -267,6 +267,7 @@ export function RecordScreen() {
     const folder = folderId ? folders.data?.find((f) => f.id === folderId) : null;
     const isHealthData = clinical?.isHealthData === true;
     const isPrivileged = clinical?.isPrivileged === true;
+    const isClientData = clinical?.isClientData === true;
     const templateId =
       folder?.template_id ?? recording.templateId ?? me.data?.default_template_id ?? templates.data?.[0]?.id ?? null;
     // Băng thu trước lúc bấm (giai đoạn xin quyền/xác nhận) không thuộc buổi
@@ -290,7 +291,7 @@ export function RecordScreen() {
               patient_consent_at: clinical?.patientConsentAt ?? new Date().toISOString(),
             }
           : {}),
-        ...(isPrivileged
+        ...(isPrivileged || isClientData
           ? {
               client_consent_confirmed: true,
               client_consent_at: clinical?.clientConsentAt ?? new Date().toISOString(),
@@ -299,6 +300,7 @@ export function RecordScreen() {
         receipts,
       },
       isHealthData,
+      isClientData,
       isPrivileged,
       speech: speech ?? {
         primary_language: me.data?.default_speech_language ?? (locale as Lang),
@@ -1017,6 +1019,8 @@ export function RecordScreen() {
         defaultClinicalMode={me.data?.doctor_prefs?.enabled === true}
         lawyerBetaEligible={me.data?.lawyer_beta_eligible === true}
         defaultLawyerMode={me.data?.lawyer_prefs?.enabled === true}
+        ktsBetaEligible={me.data?.kts_beta_eligible === true}
+        defaultKtsMode={me.data?.kts_prefs?.enabled === true}
         onConfirm={(announced, speech, folderId, receipts, clinical) =>
           beginRecording(announced, speech, folderId, receipts, clinical)
         }

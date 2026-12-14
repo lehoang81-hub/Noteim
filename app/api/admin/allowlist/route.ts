@@ -10,6 +10,7 @@ import {
   setBetaDoctorEnabled,
   setBetaLawyerEnabled,
   setBetaLawyerMcpEnabled,
+  setBetaKtsEnabled,
 } from "@/lib/data/server/beta";
 
 export const runtime = "nodejs";
@@ -22,6 +23,7 @@ const addSchema = z
     doctor_beta_enabled: z.boolean().optional(),
     lawyer_beta_enabled: z.boolean().optional(),
     lawyer_mcp_enabled: z.boolean().optional(),
+    kts_beta_enabled: z.boolean().optional(),
   })
   .strict();
 
@@ -31,6 +33,7 @@ const patchSchema = z
     doctor_beta_enabled: z.boolean().optional(),
     lawyer_beta_enabled: z.boolean().optional(),
     lawyer_mcp_enabled: z.boolean().optional(),
+    kts_beta_enabled: z.boolean().optional(),
   })
   .strict();
 
@@ -66,6 +69,7 @@ export const POST = routeHandler(async (request: Request) => {
     body.doctor_beta_enabled ?? false,
     body.lawyer_beta_enabled ?? false,
     body.lawyer_mcp_enabled ?? false,
+    body.kts_beta_enabled ?? false,
   );
   return Response.json({ item });
 });
@@ -84,6 +88,9 @@ export const PATCH = routeHandler(async (request: Request) => {
   }
   if (body.lawyer_beta_enabled !== undefined) {
     item = await setBetaLawyerEnabled(body.email, body.lawyer_beta_enabled);
+  }
+  if (body.kts_beta_enabled !== undefined) {
+    item = await setBetaKtsEnabled(body.email, body.kts_beta_enabled);
   }
   if (body.lawyer_mcp_enabled !== undefined) {
     item = await setBetaLawyerMcpEnabled(body.email, body.lawyer_mcp_enabled);
