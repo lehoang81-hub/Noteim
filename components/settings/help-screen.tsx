@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
  * dễ đọc trên điện thoại, đủ vi/en/ko qua next-intl. Mở từ Cài đặt và từ
  * dòng gợi ý sửa lời ở tab Lời của buổi thật.
  */
-const TIP_KEYS = ["place", "turn", "merge", "wrongSpeaker", "wrongWord", "translation"] as const;
+const TIP_KEYS = ["place", "turn", "merge", "wrongSpeaker", "wrongWord", "translation", "ktsConsult", "ktsSite"] as const;
 
 export function HelpScreen() {
   const t = useTranslations("help");

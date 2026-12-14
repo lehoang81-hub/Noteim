@@ -51,6 +51,8 @@ export async function exportAll(ctx: ServerContext): Promise<Record<string, unkn
         size_bytes: row.sizeBytes,
         is_sample: row.isSample,
         is_health_data: row.isHealthData,
+        is_privileged: row.isPrivileged,
+        sensitivity: row.sensitivity,
         trial_recording: row.trialRecording,
         created_at: row.createdAt.toISOString(),
         processing_started_at: row.processingStartedAt ? row.processingStartedAt.toISOString() : null,

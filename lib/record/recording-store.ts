@@ -67,6 +67,8 @@ export type RecordingSnapshot = {
   consent: RecordingConsent;
   /** P1.7a: đánh dấu buổi khám bệnh (dữ liệu sức khỏe). */
   isHealthData: boolean;
+  /** P3-01 Gói KTS: bản nháp của chế độ "Buổi khách hàng của studio" (ghi sensitivity 'client'). */
+  isClientData: boolean;
   /** P1.7b: đánh dấu buổi làm việc với khách hàng (dữ liệu privileged của Gói luật sư). */
   isPrivileged: boolean;
   /** Ngôn ngữ chính và công tắc "Có thể có tiếng khác" chọn lúc bắt đầu (M6-02) */
@@ -100,6 +102,7 @@ const INITIAL: RecordingSnapshot = {
   templateId: null,
   consent: { confirmed: false, announced: false },
   isHealthData: false,
+  isClientData: false,
   isPrivileged: false,
   speech: { primary_language: "vi", auto_detect: true },
   folderId: null,
@@ -161,6 +164,7 @@ function load(): void {
       templateId: parsed.templateId ?? null,
       consent: parsed.consent ?? INITIAL.consent,
       isHealthData: parsed.isHealthData === true,
+      isClientData: parsed.isClientData === true,
       isPrivileged: parsed.isPrivileged === true,
       speech: parsed.speech ?? { primary_language: "vi", auto_detect: true },
       folderId: typeof parsed.folderId === "string" ? parsed.folderId : null,
@@ -225,6 +229,8 @@ export function startRecording(opts: {
   isHealthData?: boolean;
   /** P1.7b: đánh dấu buổi làm việc với khách hàng (Gói luật sư). */
   isPrivileged?: boolean;
+  /** P3-01 Gói KTS: đánh dấu buổi khách hàng của studio. */
+  isClientData?: boolean;
 }) {
   load();
   const now = nowMs();
@@ -236,6 +242,7 @@ export function startRecording(opts: {
     templateId: opts.templateId,
     consent: opts.consent,
     isHealthData: opts.isHealthData === true,
+    isClientData: opts.isClientData === true,
     isPrivileged: opts.isPrivileged === true,
     speech: opts.speech,
     folderId: opts.folderId ?? null,

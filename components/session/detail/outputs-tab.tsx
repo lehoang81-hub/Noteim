@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Banner, SkeletonParagraph } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { data, DataError, useData, type SessionDetail } from "@/lib/data";
+import { sensitivityOf } from "@/lib/data/sensitivity";
 import { shortDate } from "@/lib/format";
 import {
   buildGoogleCalendarUrl,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/outputs/types";
 import { ClinicalOutputsSection } from "./clinical-outputs-section";
 import { LegalOutputsSection } from "./legal-outputs-section";
+import { KtsOutputsSection } from "./kts-outputs-section";
 import { IntentsSection } from "./intents-section";
 import { MeetingMinutesSection } from "./meeting-minutes-section";
 
@@ -68,8 +70,10 @@ export function OutputsTab({
 
   const me = useData(() => data.account.me(), []);
   const isSample = detail.is_sample === true;
-  const isClinicalSession = detail.is_health_data === true;
-  const isLegalSession = detail.is_privileged === true;
+  // P3-01: mức nhạy cảm đọc qua MỘT module (client = "Buổi khách hàng của studio")
+  const isClinicalSession = sensitivityOf(detail) === "medical";
+  const isLegalSession = sensitivityOf(detail) === "privileged";
+  const isClientSession = sensitivityOf(detail) === "client";
   const outputsBlockedBySample = isSample && !isClinicalSession && !isLegalSession;
   const list = useData(
     () =>
@@ -196,6 +200,7 @@ export function OutputsTab({
   const legalMinutesOutputs = outputs.filter((o) => o.kind === "legal_minutes");
   const legalLetterOutputs = outputs.filter((o) => o.kind === "client_letter");
   const legalLedgerOutputs = outputs.filter((o) => o.kind === "deadline_ledger");
+  const needsProfileOutputs = outputs.filter((o) => o.kind === "needs_profile");
   const limit = list.data?.limit ?? null;
   const usedCount = list.data?.used_count ?? 0;
 
@@ -225,6 +230,20 @@ export function OutputsTab({
           onChanged={list.reload}
           onDelete={handleDelete}
           deletingId={deletingId}
+        />
+      ) : null}
+
+      {isClientSession && me.data?.kts_beta_eligible ? (
+        <KtsOutputsSection
+          detail={detail}
+          needsOutputs={needsProfileOutputs}
+          canPlay={canPlay}
+          onSeek={onSeek}
+          onChanged={list.reload}
+          onDelete={handleDelete}
+          deletingId={deletingId}
+          generating={generating}
+          onGenerate={() => void handleGenerate("needs_profile")}
         />
       ) : null}
 

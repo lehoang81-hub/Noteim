@@ -176,3 +176,12 @@ test("clientOptions trên Vercel: không xếp chồng truy vấn, có hạn ch�
     if (saved.v === undefined) delete process.env.VERCEL; else process.env.VERCEL = saved.v;
   }
 });
+
+test("BetaStatus có cờ kts và mặc định tắt", async () => {
+  const src = await import("node:fs").then((m) => m.readFileSync(new URL("../../lib/data/server/beta.ts", import.meta.url), "utf8"));
+  assert.match(src, /kts: false/);
+  assert.match(src, /kts: row\?\.ktsBetaEnabled === true/);
+  // bật/tắt cờ KTS ở /admin phải xóa bộ đệm
+  const setter = src.slice(src.indexOf("export async function setBetaKtsEnabled"));
+  assert.match(setter.slice(0, setter.indexOf("return {")), /invalidateBetaCache\(normalized\)/);
+});

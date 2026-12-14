@@ -84,6 +84,10 @@ export type RecordingDraft = {
   is_health_data?: boolean;
   /** P1.7b Gói luật sư: đánh dấu buổi làm việc với khách hàng (dữ liệu privileged). */
   is_privileged?: boolean;
+  /** P3-01 Gói KTS: mức nhạy cảm chung của buổi (client = "Buổi khách hàng của studio"). */
+  sensitivity?: "normal" | "medical" | "privileged" | "client";
+  /** P3-01: cờ bản nháp ghi âm của chế độ KTS (ghi đồng bộ thành sensitivity 'client'). */
+  is_client_data?: boolean;
   /** Thư mục gắn cho buổi mới (GC-05, đặc tả v1.1 §4.7): buổi kế thừa mẫu
    * của thư mục và được ghi vào session_ids của thư mục khi lưu. */
   folder_id?: string;
@@ -126,6 +130,7 @@ export interface SessionRepository {
         | "audio_expires_at"
         | "is_health_data"
         | "is_privileged"
+        | "sensitivity"
         | "mcp_allowed"
         | "geo_lat"
         | "geo_lng"

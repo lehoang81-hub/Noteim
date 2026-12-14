@@ -37,6 +37,7 @@ export type AuditAction =
   | "mcp_revoked"
   | "doctor_mode_changed"
   | "lawyer_mode_changed"
+  | "kts_mode_changed"
   | "output_edited"
   | "patient_instructions_shared"
   | "legal_client_letter_shared"
