@@ -20,11 +20,12 @@ import {
 } from "@/lib/db/schema";
 import { normalizeDoctorPrefs } from "@/lib/doctor/types";
 import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
+import { normalizeKtsPrefs } from "@/lib/kts/types";
 import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 import type { Lang, ListeningPrefs, Profession, Quota, User } from "../types";
 
 import { recordAuditLog } from "./audit";
-import { getCachedBetaStatus, isDoctorBetaEligible, isLawyerBetaEligible } from "./beta";
+import { getCachedBetaStatus, isDoctorBetaEligible, isKtsBetaEligible, isLawyerBetaEligible } from "./beta";
 import { ApiError, type ServerContext } from "./context";
 import {
   computeMonthlyUsedSeconds,
@@ -57,7 +58,7 @@ function defaultTemplateFor(profession: Profession | null): string {
 }
 
 /** Dòng users → hình dạng User (lib/data/types.ts). */
-export function toUser(row: UserRow, doctorBetaEligible = false, lawyerBetaEligible = false): User {
+export function toUser(row: UserRow, doctorBetaEligible = false, lawyerBetaEligible = false, ktsBetaEligible = false): User {
   const profession = (row.profession as Profession | null) ?? "other";
   return {
     id: row.id,
@@ -91,19 +92,22 @@ export function toUser(row: UserRow, doctorBetaEligible = false, lawyerBetaEligi
     doctor_beta_eligible: doctorBetaEligible,
     lawyer_prefs: row.lawyerPrefs ? normalizeLawyerPrefs(row.lawyerPrefs) : null,
     lawyer_beta_eligible: lawyerBetaEligible,
+    kts_prefs: row.ktsPrefs ? normalizeKtsPrefs(row.ktsPrefs) : null,
+    kts_beta_eligible: ktsBetaEligible,
   };
 }
 
 export async function getMe(ctx: ServerContext): Promise<User> {
-  const [row, doctorBeta, lawyerBeta] = await Promise.all([
+  const [row, doctorBeta, lawyerBeta, ktsBeta] = await Promise.all([
     withReadRetry((d) => d.select().from(users).where(eq(users.id, ctx.userId)).limit(1).then((r) => r[0]), {
       label: "me.row",
     }),
     isDoctorBetaEligible(ctx.email),
     isLawyerBetaEligible(ctx.email),
+    isKtsBetaEligible(ctx.email),
   ]);
   if (!row) throw new ApiError(404, "user_missing", "Không thấy người dùng");
-  return toUser(row, doctorBeta, lawyerBeta);
+  return toUser(row, doctorBeta, lawyerBeta, ktsBeta);
 }
 
 /** Các trường cài đặt client được sửa; id/email/plan/current_workspace_id không nằm trong đó. */
@@ -125,6 +129,7 @@ export const UPDATABLE_USER_FIELDS = [
   "listeningPrefs",
   "doctorPrefs",
   "lawyerPrefs",
+  "ktsPrefs",
   "onboardedAt",
 ] as const;
 
@@ -159,6 +164,13 @@ export async function updateMe(ctx: ServerContext, patch: Partial<Record<(typeof
       throw new ApiError(403, "lawyer_beta_required", "Tài khoản chưa được bật Gói luật sư trong danh sách beta.");
     }
     set.lawyerPrefs = patch.lawyerPrefs === null ? null : normalizeLawyerPrefs(patch.lawyerPrefs);
+  }
+  if ("ktsPrefs" in patch) {
+    const eligible = await isKtsBetaEligible(ctx.email);
+    if (!eligible) {
+      throw new ApiError(403, "kts_beta_required", "Tài khoản chưa được bật Gói KTS trong danh sách beta.");
+    }
+    set.ktsPrefs = patch.ktsPrefs === null ? null : normalizeKtsPrefs(patch.ktsPrefs);
   }
   if ("onboardedAt" in patch && patch.onboardedAt) set.onboardedAt = new Date(patch.onboardedAt as string);
   set.updatedAt = new Date();
@@ -199,6 +211,22 @@ export async function updateMe(ctx: ServerContext, patch: Partial<Record<(typeof
       targetType: "user",
       targetId: ctx.userId,
       // Không ghi từ riêng hay tên luật sư/khách vào audit log
+      meta: {
+        enabled: normalized?.enabled ?? false,
+        default_retention_days: normalized?.default_retention_days ?? 7,
+        custom_terms_count: normalized?.custom_terms.length ?? 0,
+      },
+    });
+  }
+  if ("ktsPrefs" in patch) {
+    const normalized = set.ktsPrefs ? normalizeKtsPrefs(set.ktsPrefs) : null;
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "kts_mode_changed",
+      targetType: "user",
+      targetId: ctx.userId,
+      // Không ghi từ riêng hay tên khách vào audit log
       meta: {
         enabled: normalized?.enabled ?? false,
         default_retention_days: normalized?.default_retention_days ?? 7,

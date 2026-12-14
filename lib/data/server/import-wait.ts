@@ -42,11 +42,21 @@ export type ImportWaitRow = {
 
 /** Buổi nhập file đang chờ băng tải lên: đang xử lý, chưa có băng thật trên
  * kho, và không phải bản ghi thử (bản ghi thử giữ luồng mockup cũ). */
-export function isAwaitingImportAudio(row: ImportWaitRow): boolean {
+export function isAwaitingImportAudio(
+  row: ImportWaitRow,
+  opts: { hasDraft?: boolean } = {},
+): boolean {
+  // Buổi đã dùng hết bản nháp (draft null — vd bản sao mẫu "Đổi mẫu"/xử lý lại)
+  // không phải buổi nhập đang chờ file: không được treo 24h rồi báo failed.
+  if (opts.hasDraft === false) return false;
   return row.status === "processing" && !hasRealAudioKey(row.audioPath) && !row.trialRecording;
 }
 
 /** Buổi nhập file đã hết hạn chờ mà vẫn chưa có băng — nên chuyển failed. */
-export function importAudioWaitExpired(row: ImportWaitRow, nowMs: number = Date.now()): boolean {
-  return isAwaitingImportAudio(row) && nowMs - row.createdAt.getTime() > IMPORT_AUDIO_WAIT_MS;
+export function importAudioWaitExpired(
+  row: ImportWaitRow,
+  nowMs: number = Date.now(),
+  opts: { hasDraft?: boolean } = {},
+): boolean {
+  return isAwaitingImportAudio(row, opts) && nowMs - row.createdAt.getTime() > IMPORT_AUDIO_WAIT_MS;
 }

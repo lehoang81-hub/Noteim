@@ -42,7 +42,7 @@ import {
 } from "@/lib/outputs/types";
 
 import { recordAuditLog } from "./audit";
-import { isDoctorBetaEligible, isLawyerBetaEligible } from "./beta";
+import { isDoctorBetaEligible, isLawyerBetaEligible, isKtsBetaEligible } from "./beta";
 import { ApiError, type ServerContext } from "./context";
 import { planLimitsFor } from "./monthly-quota";
 import { hitRateLimit } from "./rate-limit";
@@ -53,7 +53,12 @@ import {
   type OutputTranscriptSegment,
 } from "./outputs-ai";
 import { getOwnedSessionRow } from "./sessions";
+import { sensitivityOf } from "@/lib/data/sensitivity";
+import { analyzeTranscriptStability } from "@/lib/transcript/stability";
+import { sessionDetails } from "@/lib/db/schema";
 import { outputBundleGroupFor } from "@/lib/outputs/types";
+import { generateNeedsProfile } from "@/lib/data/server/outputs-ai";
+import type { NeedsTranscriptSegment } from "@/lib/outputs/needs-prompt";
 
 export function isClinicalOutputKind(kind: OutputKind): boolean {
   return kind === "soap_note" || kind === "patient_instructions";
@@ -207,6 +212,46 @@ export async function listSessionOutputs(
   };
 }
 
+/**
+ * P3-01: bản chữ cho hồ sơ nhu cầu — kèm TÊN người nói đã đặt (C1-09) và mốc
+ * giây để validator dựng evidence "Nghe lại đoạn này". Chưa đặt tên → null.
+ */
+async function buildNeedsSegments(
+  sessionId: string,
+  base: OutputTranscriptSegment[],
+): Promise<NeedsTranscriptSegment[]> {
+  const db = getDb();
+  const segRows = await db
+    .select({
+      id: transcriptSegments.id,
+      speakerId: transcriptSegments.speakerId,
+      text: transcriptSegments.text,
+      textClean: transcriptSegments.textClean,
+      startSec: transcriptSegments.startSec,
+    })
+    .from(transcriptSegments)
+    .where(eq(transcriptSegments.sessionId, sessionId))
+    .orderBy(transcriptSegments.startSec);
+  const detailRow = (
+    await db.select({ speakers: sessionDetails.speakers }).from(sessionDetails).where(eq(sessionDetails.sessionId, sessionId)).limit(1)
+  )[0];
+  const speakerRows = (detailRow?.speakers ?? []) as Array<{ id?: unknown; display_name?: unknown }>;
+  const nameById = new Map<string, string | null>();
+  for (const sp of speakerRows) {
+    if (sp && typeof sp.id === "string") {
+      nameById.set(sp.id, typeof sp.display_name === "string" && sp.display_name.trim() ? sp.display_name : null);
+    }
+  }
+  const textById = new Map(base.map((b) => [b.id, b.text]));
+  return segRows.map((r) => ({
+    id: r.id,
+    speaker_id: r.speakerId,
+    speaker_name: nameById.get(r.speakerId) ?? null,
+    start_sec: Number.isFinite(r.startSec) ? Math.max(0, Math.round(r.startSec)) : 0,
+    text: textById.get(r.id) ?? (r.textClean || r.text || "").trim(),
+  }));
+}
+
 export async function createSessionOutput(
   ctx: ServerContext,
   sessionId: string,
@@ -241,6 +286,24 @@ export async function createSessionOutput(
       );
     }
   }
+  // P3-01 Gói KTS: hồ sơ nhu cầu chỉ dành cho Buổi khách hàng của studio (mức 'client').
+  if (kind === "needs_profile") {
+    const eligible = await isKtsBetaEligible(ctx.email);
+    if (!eligible) {
+      throw new ApiError(
+        403,
+        "kts_beta_required",
+        "Tính năng Gói KTS chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+      );
+    }
+    if (sensitivityOf(sessionRow) !== "client") {
+      throw new ApiError(
+        400,
+        "kts_mode_required",
+        "Hồ sơ nhu cầu chỉ tạo trên Buổi khách hàng của studio (Gói KTS).",
+      );
+    }
+  }
 
   // Chỉ lấy bản chữ (KHÔNG lấy vị trí, tiêu đề hay thông tin cá nhân khác)
   const segRows = await db
@@ -249,6 +312,7 @@ export async function createSessionOutput(
       speakerId: transcriptSegments.speakerId,
       text: transcriptSegments.text,
       textClean: transcriptSegments.textClean,
+      startSec: transcriptSegments.startSec,
     })
     .from(transcriptSegments)
     .where(eq(transcriptSegments.sessionId, sessionId))
@@ -570,10 +634,18 @@ export async function createSessionOutput(
   }
 
   try {
-    const generated = await spec.generate(segments, {
-      ...options,
-      referenceDateVN: sessionRow.createdAt,
-    });
+    // P3-01: needs_profile cần evidence kèm TÊN người nói + mốc giây + cờ bất ổn P1.13
+    const generated =
+      kind === "needs_profile"
+        ? await generateNeedsProfile(await buildNeedsSegments(sessionId, segments), {
+            speakerReliability: analyzeTranscriptStability(
+              segments.map((s) => ({ speaker_id: s.speaker_id, text: s.text })),
+            ).reliability,
+          })
+        : await spec.generate(segments, {
+            ...options,
+            referenceDateVN: sessionRow.createdAt,
+          });
     const validated = spec.schema.parse(generated);
     const [updated] = await db
       .update(sessionOutputs)

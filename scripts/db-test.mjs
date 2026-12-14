@@ -1834,6 +1834,113 @@ console.log("== 5t. P1.7b: Gói luật sư (beta_allowlist.lawyer_*, users.lawye
   );
 }
 
+
+/* ---------- 5u. P3-01: Gói KTS (kts_beta_enabled, users.kts_prefs, sessions.sensitivity + backfill + lọc MCP qua cột) ---------- */
+console.log("== 5u. P3-01: Gói KTS (beta_allowlist.kts_beta_enabled, users.kts_prefs, sessions.sensitivity) ==");
+{
+  await db.query(
+    `insert into "noteim"."beta_allowlist" (email, note, added_by, kts_beta_enabled)
+     values ($1, 'Studio KTS thử nghiệm', 'admin@test.local', true)
+     on conflict (email) do update set kts_beta_enabled = excluded.kts_beta_enabled`,
+    ["kts-beta@test.local"],
+  );
+  const ktsBetaRow = (
+    await db.query(
+      'select kts_beta_enabled from "noteim"."beta_allowlist" where email = $1',
+      ["kts-beta@test.local"],
+    )
+  ).rows[0];
+  await db.query('delete from "noteim"."beta_allowlist" where email = $1', ["kts-beta@test.local"]);
+
+  const ktsPrefsJson = JSON.stringify({
+    enabled: true,
+    default_retention_days: 14,
+    custom_terms: ["sàn vinyl giả gỗ", "Gỗ MDF"],
+  });
+  await db.query('update "noteim"."users" set kts_prefs = $1::jsonb where id = $2', [ktsPrefsJson, USER_A]);
+  const ktsPrefsRow = (await db.query('select kts_prefs from "noteim"."users" where id = $1', [USER_A])).rows[0];
+  await db.query('update "noteim"."users" set kts_prefs = null where id = $1', [USER_A]);
+
+  // Backfill 0019: mô phỏng dữ liệu CŨ (cột sensitivity còn 'normal' nhưng 2 cờ cũ đã bật)
+  // rồi chạy lại đúng 2 câu UPDATE của migration 0019 — medical phải thắng privileged.
+  await db.query(
+    `insert into "noteim"."sessions" (
+       id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at,
+       sensitivity, is_health_data, is_privileged
+     ) values
+       ('p301-old-medical',  $1, $1, 'Buổi khám lúc 09:00', 'meeting', 'ready', 120, now(), 'normal', true,  false),
+       ('p301-old-privileged', $1, $1, 'Buổi làm việc lúc 10:00', 'meeting', 'ready', 120, now(), 'normal', false, true),
+       ('p301-old-both',     $1, $1, 'Buổi cũ hai cờ', 'meeting', 'ready', 120, now(), 'normal', true,  true),
+       ('p301-old-normal',   $1, $1, 'Họp nhóm chiều', 'meeting', 'ready', 120, now(), 'normal', false, false)`,
+    [USER_A],
+  );
+  await db.query(`update "noteim"."sessions" set sensitivity = 'medical' where is_health_data = true`);
+  await db.query(
+    `update "noteim"."sessions" set sensitivity = 'privileged' where is_health_data <> true and is_privileged = true`,
+  );
+  const backfillRows = (
+    await db.query(
+      `select id, sensitivity from "noteim"."sessions"
+       where id in ('p301-old-medical', 'p301-old-privileged', 'p301-old-both', 'p301-old-normal') order by id`,
+    )
+  ).rows;
+  const backfillMap = Object.fromEntries(backfillRows.map((r) => [r.id, r.sensitivity]));
+
+  // Buổi client (Gói KTS) ẨN khỏi MCP qua cột sensitivity dù 2 cờ cũ đều false;
+  // privileged vẫn hiện khi bật công tắc (không nằm trong SENSITIVITY_MCP_HIDDEN_LEVELS).
+  await db.query(
+    `insert into "noteim"."sessions" (
+       id, user_id, owner_user_id, title, template_id, status, duration_sec, created_at,
+       sensitivity, is_health_data, is_privileged, mcp_allowed
+     ) values
+       ('p301-client',       $1, $1, 'Buổi làm việc lúc 14:00', 'meeting', 'ready', 120, now(), 'client',     false, false, false),
+       ('p301-medical-new',  $1, $1, 'Buổi khám lúc 15:00', 'meeting', 'ready', 120, now(), 'medical',    false, false, false),
+       ('p301-lawyer-on',    $1, $1, 'Buổi làm việc lúc 16:00', 'meeting', 'ready', 120, now(), 'privileged', false, true,  true),
+       ('p301-normal-new',   $1, $1, 'Họp nhóm tối', 'meeting', 'ready', 120, now(), 'normal',     false, false, false)`,
+    [USER_A],
+  );
+  const mcpVisible = (
+    await db.query(
+      `select id from "noteim"."sessions"
+       where user_id = $1 and deleted_at is null and is_sample = false and is_health_data = false
+         and (is_privileged = false or mcp_allowed = true)
+         and sensitivity not in ('medical', 'client')
+         and id in ('p301-client', 'p301-medical-new', 'p301-lawyer-on', 'p301-normal-new')`,
+      [USER_A],
+    )
+  ).rows.map((r) => r.id);
+  await db.query(
+    'delete from "noteim"."sessions" where id in ($1, $2, $3, $4, $5, $6, $7, $8)',
+    [
+      "p301-old-medical",
+      "p301-old-privileged",
+      "p301-old-both",
+      "p301-old-normal",
+      "p301-client",
+      "p301-medical-new",
+      "p301-lawyer-on",
+      "p301-normal-new",
+    ],
+  );
+
+  check(
+    ktsBetaRow?.kts_beta_enabled === true &&
+      ktsPrefsRow?.kts_prefs?.enabled === true &&
+      ktsPrefsRow?.kts_prefs?.default_retention_days === 14 &&
+      Array.isArray(ktsPrefsRow?.kts_prefs?.custom_terms) &&
+      ktsPrefsRow?.kts_prefs?.custom_terms.length === 2 &&
+      backfillMap["p301-old-medical"] === "medical" &&
+      backfillMap["p301-old-privileged"] === "privileged" &&
+      backfillMap["p301-old-both"] === "medical" &&
+      backfillMap["p301-old-normal"] === "normal" &&
+      mcpVisible.length === 2 &&
+      mcpVisible.includes("p301-lawyer-on") &&
+      mcpVisible.includes("p301-normal-new"),
+    "Role noteim_app CRUD đủ kts_beta_enabled/users.kts_prefs/sessions.sensitivity; backfill 0019 đúng (medical thắng privileged); buổi client ẩn khỏi MCP qua cột dù 2 cờ cũ false",
+    `Lỗi kiểm P3-01: ${JSON.stringify({ ktsBetaRow, ktsPrefsRow, backfillMap, mcpVisible })}`,
+  );
+}
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -1848,6 +1955,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 + P1.3 Phần A (dọn thùng rác 30 ngày) + P1.8 M8 (sao lưu mã hóa & khôi phục) + tách dữ liệu A/B.",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 + P1.3 Phần A (dọn thùng rác 30 ngày) + P1.8 M8 (sao lưu mã hóa & khôi phục) + tách dữ liệu A/B + P3-01 (sensitivity + Gói KTS).",
 );
 process.exit(0);

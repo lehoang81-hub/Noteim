@@ -82,7 +82,9 @@ export type ClinicalStartChoice = {
   patientConsentAt?: string;
   /** P1.7b: buổi làm việc với khách hàng (Gói luật sư). */
   isPrivileged?: boolean;
-  /** Mốc thời điểm khách đồng ý ghi âm (ISO). */
+  /** P3-01 Gói KTS: buổi khách hàng của studio (mức 'client'). */
+  isClientData?: boolean;
+  /** Mốc thời điểm khách đồng ý ghi âm (ISO) — dùng chung cho luật sư và Gói KTS. */
   clientConsentAt?: string;
 };
 
@@ -95,6 +97,8 @@ export function ConsentSheet({
   defaultClinicalMode = false,
   lawyerBetaEligible = false,
   defaultLawyerMode = false,
+  ktsBetaEligible = false,
+  defaultKtsMode = false,
   onConfirm,
   onCancel,
 }: {
@@ -113,6 +117,10 @@ export function ConsentSheet({
   lawyerBetaEligible?: boolean;
   /** P1.7b: mặc định bật theo Cài đặt > Gói luật sư */
   defaultLawyerMode?: boolean;
+  /** P3-01: chỉ tài khoản được bật beta Gói KTS mới thấy công tắc "Buổi khách hàng của studio" */
+  ktsBetaEligible?: boolean;
+  /** P3-01: mặc định bật theo Cài đặt > Gói KTS */
+  defaultKtsMode?: boolean;
   /** announced: có phát câu thông báo ghi âm hay không; folderId: thư mục
    * chọn cho buổi mới (null là không thuộc thư mục nào); receipts: biên nhận
    * khi mẫu nhạy cảm (không có khi mẫu thường); clinical: chế độ khám bệnh */
@@ -138,6 +146,8 @@ export function ConsentSheet({
   const [clinicalConsentChecked, setClinicalConsentChecked] = useState(false);
   const [lawyerMode, setLawyerMode] = useState<boolean>(lawyerBetaEligible && defaultLawyerMode);
   const [lawyerConsentChecked, setLawyerConsentChecked] = useState(false);
+  const [ktsMode, setKtsMode] = useState<boolean>(ktsBetaEligible && defaultKtsMode);
+  const [ktsConsentChecked, setKtsConsentChecked] = useState(false);
 
   // Đồng bộ công tắc mặc định khi hồ sơ vừa nạp xong và bảng mới mở
   const [prevDefaultClinical, setPrevDefaultClinical] = useState(doctorBetaEligible && defaultClinicalMode);
@@ -152,6 +162,12 @@ export function ConsentSheet({
     setPrevDefaultLawyer(nextDefaultLawyer);
     setLawyerMode(nextDefaultLawyer);
   }
+  const [prevDefaultKts, setPrevDefaultKts] = useState(ktsBetaEligible && defaultKtsMode);
+  const nextDefaultKts = ktsBetaEligible && defaultKtsMode;
+  if (nextDefaultKts !== prevDefaultKts) {
+    setPrevDefaultKts(nextDefaultKts);
+    setKtsMode(nextDefaultKts);
+  }
 
   const latest = useRef({
     announce,
@@ -163,6 +179,8 @@ export function ConsentSheet({
     clinicalConsentChecked,
     lawyerMode,
     lawyerConsentChecked,
+    ktsMode,
+    ktsConsentChecked,
   });
   useEffect(() => {
     latest.current = {
@@ -175,8 +193,10 @@ export function ConsentSheet({
       clinicalConsentChecked,
       lawyerMode,
       lawyerConsentChecked,
+      ktsMode,
+      ktsConsentChecked,
     };
-  }, [announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked, lawyerMode, lawyerConsentChecked]);
+  }, [announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked, lawyerMode, lawyerConsentChecked, ktsMode, ktsConsentChecked]);
 
   // Mẫu sẽ dùng theo thư mục chọn (kế thừa, đặc tả §4.7); mẫu nhạy cảm cần
   // biên nhận trước khi ghi (đặc tả §4.6). Khi đang bật chế độ khám bệnh (P1.7a)
@@ -185,13 +205,15 @@ export function ConsentSheet({
   const folder = folderId ? (folders.data ?? []).find((f) => f.id === folderId) : null;
   const resolvedTemplateId = folder?.template_id ?? defaultTemplateId ?? (templates.data?.[0]?.id ?? null);
   const resolvedProfession = templates.data?.find((tp) => tp.id === resolvedTemplateId)?.profession;
-  const needsReceipt = !clinicalMode && !lawyerMode && professionRequiresConsent(resolvedProfession);
-  const blocksAutoClose = needsReceipt || clinicalMode || lawyerMode;
+  const needsReceipt = !clinicalMode && !lawyerMode && !ktsMode && professionRequiresConsent(resolvedProfession);
+  const blocksAutoClose = needsReceipt || clinicalMode || lawyerMode || ktsMode;
   const receiptReady = clinicalMode
     ? clinicalConsentChecked
     : lawyerMode
       ? lawyerConsentChecked
-      : !needsReceipt || who.trim().length > 0;
+      : ktsMode
+        ? ktsConsentChecked
+        : !needsReceipt || who.trim().length > 0;
 
   // Tự đóng sau 3 giây: đóng là coi như đồng ý (docs/03-screens.md mục 2).
   // Bấm chip ngôn ngữ hay công tắc thì hẹn giờ chạy lại — người dùng đang
@@ -218,6 +240,24 @@ export function ConsentSheet({
   /** Biên nhận khi mẫu nhạy cảm, chế độ khám bệnh hoặc buổi làm việc với khách hàng. */
   function buildConfirmPayload(): { receipts?: ConsentReceipt[]; clinical: ClinicalStartChoice } {
     const nowIso = new Date().toISOString();
+    if (latest.current.ktsMode) {
+      return {
+        receipts: [
+          {
+            id: `cr-${Date.now().toString(36)}`,
+            who: [t("ktsConsentClientLabel")],
+            at: nowIso,
+            method: "button",
+            announcement_text: t("ktsConsentScript"),
+          },
+        ],
+        clinical: {
+          isHealthData: false,
+          isClientData: true,
+          clientConsentAt: nowIso,
+        },
+      };
+    }
     if (latest.current.lawyerMode) {
       return {
         receipts: [
@@ -289,6 +329,47 @@ export function ConsentSheet({
       size="half"
     >
       <div className="flex flex-col gap-3 py-1">
+        {ktsBetaEligible ? (
+          <div className="rounded-block border border-line bg-surface-2 p-3" data-testid="kts-mode-box">
+            <Switch
+              checked={ktsMode}
+              onCheckedChange={(v) => {
+                setKtsMode(v);
+                setKtsConsentChecked(false);
+                if (v) {
+                  setClinicalMode(false);
+                  setClinicalConsentChecked(false);
+                  setLawyerMode(false);
+                  setLawyerConsentChecked(false);
+                }
+                setInteractedAt((n) => n + 1);
+              }}
+              label={t("ktsModeToggle")}
+            />
+            {ktsMode ? (
+              <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+                <p className="text-caption font-medium text-ink">{t("ktsConsentScriptLabel")}</p>
+                <p
+                  data-testid="kts-consent-script"
+                  className="rounded-control border border-line bg-surface p-2.5 text-small italic text-ink-2"
+                >
+                  {t("ktsConsentScript")}
+                </p>
+                <label className="flex min-h-11 cursor-pointer items-start gap-2.5 pt-1 text-small font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    data-testid="kts-consent-checkbox"
+                    checked={ktsConsentChecked}
+                    onChange={(e) => setKtsConsentChecked(e.target.checked)}
+                    className="mt-0.5 size-5 shrink-0 accent-[var(--sen)]"
+                  />
+                  <span>{t("ktsConsentConfirmLabel")}</span>
+                </label>
+                <p className="text-caption text-ink-3">{t("legalReviewNote")}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {lawyerBetaEligible ? (
           <div className="rounded-block border border-line bg-surface-2 p-3" data-testid="lawyer-mode-box">
             <Switch
@@ -299,6 +380,8 @@ export function ConsentSheet({
                 if (v) {
                   setClinicalMode(false);
                   setClinicalConsentChecked(false);
+                  setKtsMode(false);
+                  setKtsConsentChecked(false);
                 }
                 setInteractedAt((n) => n + 1);
               }}
@@ -337,6 +420,8 @@ export function ConsentSheet({
                 if (v) {
                   setLawyerMode(false);
                   setLawyerConsentChecked(false);
+                  setKtsMode(false);
+                  setKtsConsentChecked(false);
                 }
                 setInteractedAt((n) => n + 1);
               }}

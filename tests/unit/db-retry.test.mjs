@@ -144,3 +144,44 @@ test("withReadRetry: truy vấn treo ở lần đầu thì thử lại trên k�
   assert.equal(result, "sau-treo");
   assert.equal(runCalls, 2);
 });
+
+test("isRetryableDbError: nhận mã hết giờ của postgres.js v4 và lỗi Drizzle bọc ngoài", async () => {
+  const { isRetryableDbError: r } = await import("../../lib/db/with-retry.ts");
+  for (const code of ["QUERY_TIMEOUT", "CANCEL_UNANSWERED", "QUEUE_TIMEOUT", "CONNECTION_DESTROYED"]) {
+    assert.equal(r(Object.assign(new Error("x"), { code })), true, code);
+  }
+  const wrapped = new Error('Failed query: select "id" from "noteim"."users"');
+  wrapped.cause = Object.assign(new Error("QUERY_TIMEOUT: did not finish"), { code: "QUERY_TIMEOUT" });
+  assert.equal(r(wrapped), true);
+  // Câu SQL có chữ "connection" nhưng lỗi gốc là vi phạm ràng buộc → KHÔNG thử lại
+  const notRetry = new Error('Failed query: select "connection_id" from t');
+  notRetry.cause = Object.assign(new Error("duplicate key value"), { code: "23505" });
+  assert.equal(r(notRetry), false);
+});
+
+test("clientOptions trên Vercel: không xếp chồng truy vấn, có hạn chót driver", async () => {
+  const saved = { url: process.env.DATABASE_URL, v: process.env.VERCEL };
+  process.env.DATABASE_URL = "postgres://u:p@pooler.example:6543/postgres";
+  process.env.VERCEL = "1";
+  try {
+    const { clientOptions } = await import("../../lib/db/index.ts");
+    const o = clientOptions();
+    assert.equal(o.max_pipeline, 1);
+    assert.equal(o.prepare, false);
+    assert.equal(o.max, 4);
+    assert.equal(o.query_timeout, 15);
+    assert.equal(o.cancel_timeout, 5);
+  } finally {
+    if (saved.url === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = saved.url;
+    if (saved.v === undefined) delete process.env.VERCEL; else process.env.VERCEL = saved.v;
+  }
+});
+
+test("BetaStatus có cờ kts và mặc định tắt", async () => {
+  const src = await import("node:fs").then((m) => m.readFileSync(new URL("../../lib/data/server/beta.ts", import.meta.url), "utf8"));
+  assert.match(src, /kts: false/);
+  assert.match(src, /kts: row\?\.ktsBetaEnabled === true/);
+  // bật/tắt cờ KTS ở /admin phải xóa bộ đệm
+  const setter = src.slice(src.indexOf("export async function setBetaKtsEnabled"));
+  assert.match(setter.slice(0, setter.indexOf("return {")), /invalidateBetaCache\(normalized\)/);
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, MessageCircle, Pencil, Scale, Share2, ShieldCheck, Stethoscope, Trash2, UserRoundPen, X } from "lucide-react";
+import { AlertTriangle, Archive, ArrowLeft, Check, Ellipsis, ExternalLink, FolderOpen, MapPin, MessageCircle, Pencil, PencilRuler, Scale, Share2, ShieldCheck, Stethoscope, Trash2, UserRoundPen, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -16,6 +16,7 @@ import { Banner, EmptyState, SkeletonParagraph } from "@/components/ui/feedback"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/form";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { sensitivityOf } from "@/lib/data/sensitivity";
 import { data, dataNow, DataError, useData, useIsRemoteSession, type ListeningPrefs, type ActionItem, type Lang, type SessionDetail, type SummaryVersion } from "@/lib/data";
 import { durationParts, intlLocale, shortDate } from "@/lib/format";
 import { externalMapUrl, formatGeoCoords } from "@/lib/geo/capture";
@@ -602,7 +603,7 @@ function Loaded({
         ) : null}
         {/* Huy hiệu "Mẫu" và dòng thiếu âm thanh (sau PR #87, hết nhầm buổi mẫu/
             buổi thử với buổi thật): đặt ngay dưới dòng meta của buổi. */}
-        {detail.is_sample || detail.is_health_data || detail.is_privileged || me.data?.doctor_beta_eligible || me.data?.lawyer_beta_eligible ? (
+        {detail.is_sample || detail.is_health_data || detail.is_privileged || detail.sensitivity === "client" || me.data?.doctor_beta_eligible || me.data?.lawyer_beta_eligible || me.data?.kts_beta_eligible ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detail.is_sample ? (
               <span className="inline-flex items-center rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-medium text-ink-2">
@@ -665,6 +666,36 @@ function Loaded({
                 className="inline-flex min-h-8 items-center gap-1 rounded-control px-2 text-caption text-ink-3 underline-offset-2 hover:bg-surface-2 hover:text-ink hover:underline"
               >
                 {detail.is_health_data ? t("clinicalModeTurnOff") : t("clinicalModeTurnOn")}
+              </button>
+            ) : null}
+            {sensitivityOf(detail) === "client" ? (
+              <span
+                data-testid="client-data-badge"
+                className="inline-flex items-center gap-1 rounded-pill border border-sen/40 bg-sen/10 px-2.5 py-0.5 text-caption font-medium text-ink"
+              >
+                <PencilRuler aria-hidden={true} className="size-3.5 text-sen" strokeWidth={1.75} />
+                {t("clientDataBadge")}
+              </span>
+            ) : null}
+            {me.data?.kts_beta_eligible && !detail.is_sample ? (
+              <button
+                type="button"
+                data-testid="session-client-toggle"
+                onClick={async () => {
+                  try {
+                    const isClient = sensitivityOf(detail) === "client";
+                    await data.sessions.update(detail.id, { sensitivity: isClient ? "normal" : "client" });
+                    toast.show({
+                      tone: "success",
+                      message: !isClient ? t("clientModeOnToast") : t("clientModeOffToast"),
+                    });
+                  } catch {
+                    toast.show({ tone: "error", message: t("saveError") });
+                  }
+                }}
+                className="inline-flex min-h-8 items-center gap-1 rounded-control px-2 text-caption text-ink-3 underline-offset-2 hover:bg-surface-2 hover:text-ink hover:underline"
+              >
+                {sensitivityOf(detail) === "client" ? t("clientModeTurnOff") : t("clientModeTurnOn")}
               </button>
             ) : null}
           </div>

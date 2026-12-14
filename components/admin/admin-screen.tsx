@@ -25,6 +25,7 @@ type AllowlistItem = {
   doctor_beta_enabled?: boolean;
   lawyer_beta_enabled?: boolean;
   lawyer_mcp_enabled?: boolean;
+  kts_beta_enabled?: boolean;
   created_at: string;
 };
 
@@ -100,6 +101,7 @@ export function AdminScreen() {
   const [note, setNote] = useState("");
   const [addDoctorBeta, setAddDoctorBeta] = useState(false);
   const [addLawyerBeta, setAddLawyerBeta] = useState(false);
+  const [addKtsBeta, setAddKtsBeta] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
@@ -166,6 +168,7 @@ export function AdminScreen() {
           note: note.trim() || null,
           doctor_beta_enabled: addDoctorBeta,
           lawyer_beta_enabled: addLawyerBeta,
+          kts_beta_enabled: addKtsBeta,
         }),
       });
       if (!res.ok) throw new Error("add_failed");
@@ -173,6 +176,7 @@ export function AdminScreen() {
       setNote("");
       setAddDoctorBeta(false);
       setAddLawyerBeta(false);
+      setAddKtsBeta(false);
       toast.show({ tone: "success", message: t("added") });
       await loadAll();
     } catch {
@@ -228,6 +232,24 @@ export function AdminScreen() {
       });
       if (!res.ok) throw new Error("patch_failed");
       toast.show({ tone: "success", message: t("lawyerMcpUpdated") });
+      await loadAll();
+    } catch {
+      toast.show({ tone: "error", message: t("actionError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleKtsBeta(target: string, next: boolean) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/allowlist", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target, kts_beta_enabled: next }),
+      });
+      if (!res.ok) throw new Error("patch_failed");
+      toast.show({ tone: "success", message: t("ktsBetaUpdated") });
       await loadAll();
     } catch {
       toast.show({ tone: "error", message: t("actionError") });
@@ -476,6 +498,16 @@ export function AdminScreen() {
               />
               <span>{t("lawyerBetaEnableOnAdd")}</span>
             </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-small text-ink-2">
+              <input
+                type="checkbox"
+                data-testid="admin-add-kts-beta"
+                checked={addKtsBeta}
+                onChange={(e) => setAddKtsBeta(e.target.checked)}
+                className="size-4 accent-[var(--sen)]"
+              />
+              <span>{t("ktsBetaEnableOnAdd")}</span>
+            </label>
           </form>
 
           {items.length === 0 ? (
@@ -521,6 +553,15 @@ export function AdminScreen() {
                         {item.lawyer_mcp_enabled ? t("lawyerMcpOn") : t("lawyerMcpOff")}
                       </Button>
                     ) : null}
+                    <Button
+                      variant={item.kts_beta_enabled ? "primary" : "secondary"}
+                      disabled={busy}
+                      data-testid="admin-kts-beta-toggle"
+                      data-email={item.email}
+                      onClick={() => void toggleKtsBeta(item.email, !item.kts_beta_enabled)}
+                    >
+                      {item.kts_beta_enabled ? t("ktsBetaOn") : t("ktsBetaOff")}
+                    </Button>
                     <Button
                       variant="ghost"
                       icon={Trash2}

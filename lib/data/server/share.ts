@@ -17,6 +17,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
+import { shareBlockedErrorCode } from "@/lib/data/sensitivity";
 import {
   sessionDetails,
   sessions,
@@ -105,22 +106,28 @@ export async function createShareLink(
   },
 ): Promise<ShareLink> {
   const session = await getOwnedSessionRow(ctx, sessionId);
-  // P1.7a: buổi khám (dữ liệu sức khỏe) không được tạo liên kết công khai.
-  // Bản dặn dò gửi bệnh nhân đi qua nút riêng (văn bản thuần, có dòng "bản nháp").
-  if (session.isHealthData) {
+  // P3-01: MỘT module quyết mã cấm chia sẻ theo mức nhạy cảm (medical/privileged/client).
+  // Bản nháp gửi bệnh nhân/khách đi qua nút riêng (văn bản thuần, có dòng "bản nháp").
+  const shareBlock = shareBlockedErrorCode(session);
+  if (shareBlock === "health_data_not_shareable") {
     throw new ApiError(
       403,
-      "health_data_not_shareable",
+      shareBlock,
       "Buổi khám không thể chia sẻ bằng liên kết công khai. Hãy dùng nút gửi bản dặn dò cho bệnh nhân.",
     );
   }
-  // P1.7b: buổi làm việc với khách hàng (Gói luật sư) cũng cấm liên kết công khai.
-  // Biên bản và thư gửi khách đi qua nút riêng (văn bản thuần, có dòng "bản nháp").
-  if (session.isPrivileged) {
+  if (shareBlock === "legal_data_not_shareable") {
     throw new ApiError(
       403,
-      "legal_data_not_shareable",
+      shareBlock,
       "Buổi làm việc với khách hàng không thể chia sẻ bằng liên kết công khai. Hãy dùng nút gửi thư tóm tắt cho khách.",
+    );
+  }
+  if (shareBlock === "client_data_not_shareable") {
+    throw new ApiError(
+      403,
+      shareBlock,
+      "Buổi khách hàng của studio không thể chia sẻ bằng liên kết công khai.",
     );
   }
   const db = getDb();

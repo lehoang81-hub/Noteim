@@ -303,11 +303,16 @@ export function DashboardScreen() {
             ))}
           </div>
         ) : dash.error && !dash.data ? (
-          <EmptyState
-            drawing={<span />}
-            message={t("loadError")}
-            action={<Button onClick={dash.reload}>{t("retry")}</Button>}
-          />
+          dash.error.code === "not_implemented" ? (
+            // Tính năng chưa làm với dữ liệu thật: nói thật, không có nút Thử lại vô ích
+            <EmptyState drawing={<span />} message={t("notReady")} />
+          ) : (
+            <EmptyState
+              drawing={<span />}
+              message={t("loadError")}
+              action={<Button onClick={dash.reload}>{t("retry")}</Button>}
+            />
+          )
         ) : isNew ? (
           /* Người mới: hướng dẫn ghi buổi đầu tiên thay vì dãy số 0 */
           <div className="mt-6">

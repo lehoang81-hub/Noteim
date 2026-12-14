@@ -58,6 +58,8 @@ const draftSchema = z
     consent: consentSchema.optional(),
     is_health_data: z.boolean().optional(),
     is_privileged: z.boolean().optional(),
+    sensitivity: z.enum(["normal", "medical", "privileged", "client"]).optional(),
+    is_client_data: z.boolean().optional(),
     folder_id: z.string().optional(),
     gap_check: gapCheckSchema.nullable().optional(),
     pending_ai_questions: z.array(z.string().max(1000)).max(50).optional(),

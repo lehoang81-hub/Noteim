@@ -27,6 +27,8 @@ import {
 import { MindmapTreeSchema } from "@/lib/mindmap/tree";
 import { normalizeDoctorPrefs } from "@/lib/doctor/types";
 import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
+import { normalizeKtsPrefs } from "@/lib/kts/types";
+import { audioRetentionDays, legacyFlagsFor, type Sensitivity } from "@/lib/data/sensitivity";
 import { mergeTranscriptSegments, type MergedSegment } from "@/lib/transcript/merge";
 import {
   analyzeTranscriptStability,
@@ -35,7 +37,7 @@ import {
   type TranscriptStabilityReport,
 } from "@/lib/transcript/stability";
 import { DataError } from "../errors";
-import { isDoctorBetaEligible, isLawyerBetaEligible, isLawyerMcpEligible } from "./beta";
+import { isDoctorBetaEligible, isKtsBetaEligible, isLawyerBetaEligible, isLawyerMcpEligible } from "./beta";
 import { recordAuditLog } from "./audit";
 import { computeMindmapContentHash } from "./mindmap";
 import { planLimitsFor } from "./monthly-quota";
@@ -78,7 +80,7 @@ import {
   importAudioWaitExpired,
   isAwaitingImportAudio,
 } from "./import-wait";
-import { retryPipeline, stateOf } from "./asr-pipeline";
+import { ASR_RELEASED_AT, retryPipeline, stateOf } from "./asr-pipeline";
 import type { AsrStage } from "./asr-pipeline";
 import { FREE_CHAT_QUESTIONS_PER_SESSION, FREE_RESUMMARIZE_PER_SESSION } from "./account";
 import { GeminiError, geminiFakeActive, speakerOrder } from "./summarize";
@@ -132,6 +134,7 @@ export function toSession(row: SessionRow): Session {
     is_health_data: row.isHealthData || undefined,
     is_privileged: row.isPrivileged || undefined,
     mcp_allowed: row.mcpAllowed || undefined,
+    sensitivity: row.sensitivity !== "normal" ? (row.sensitivity as Session["sensitivity"]) : undefined,
     trial_recording: row.trialRecording || undefined,
     created_at: row.createdAt.toISOString(),
     audio_expires_at: iso(row.audioExpiresAt),
@@ -481,13 +484,23 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
   if (wantsPrivileged && !(await isLawyerBetaEligible(ctx.email))) {
     throw new ApiError(403, "lawyer_beta_required", "Tài khoản chưa được bật Gói luật sư trong danh sách beta.");
   }
+  // P3-01 Gói KTS: chế độ "Buổi khách hàng của studio" — mức 'client', cần beta KTS.
+  const wantsClient = source.kind === "recording" && (source.draft.sensitivity === "client" || source.draft.is_client_data === true);
+  if (wantsClient && !(await isKtsBetaEligible(ctx.email))) {
+    throw new ApiError(403, "kts_beta_required", "Tài khoản chưa được bật Gói KTS trong danh sách beta.");
+  }
+  // MỘT mức duy nhất quyết mọi luật ẩn (safety: cờ cũ medical/privileged thắng để không hạ cấp buổi khám/buổi luật sư)
+  const level: Sensitivity = wantsHealth ? "medical" : wantsPrivileged ? "privileged" : wantsClient ? "client" : "normal";
   const doctorPrefs = normalizeDoctorPrefs(user?.doctorPrefs);
   const lawyerPrefs = normalizeLawyerPrefs(user?.lawyerPrefs);
+  const ktsPrefs = normalizeKtsPrefs(user?.ktsPrefs);
   const initialAudioExpiresAt = wantsHealth
     ? new Date(now.getTime() + doctorPrefs.default_retention_days * 86_400_000)
     : wantsPrivileged
       ? new Date(now.getTime() + lawyerPrefs.default_retention_days * 86_400_000)
-      : null;
+      : level === "client"
+        ? new Date(now.getTime() + ktsPrefs.default_retention_days * 86_400_000)
+        : null;
 
   const detail: SessionDetail = {
     id,
@@ -510,6 +523,7 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
     audio_expires_at: initialAudioExpiresAt ? initialAudioExpiresAt.toISOString() : null,
     is_health_data: wantsHealth || undefined,
     is_privileged: wantsPrivileged || undefined,
+    sensitivity: level !== "normal" ? level : undefined,
     // Buổi tạo từ màn ghi âm chưa thu tiếng thật (PR 04 mới lưu R2): bản ghi thử
     trial_recording: source.kind === "recording" ? true : undefined,
     consent: draft.consent
@@ -573,6 +587,7 @@ export async function createSession(ctx: ServerContext, source: CreateInput): Pr
     trialRecording: source.kind === "recording",
     isHealthData: wantsHealth,
     isPrivileged: wantsPrivileged,
+    sensitivity: level,
     audioExpiresAt: initialAudioExpiresAt,
     consent: detail.consent,
     peaksThumb: detail.peaks_thumb,
@@ -656,13 +671,16 @@ async function finalizeProcessing(row: SessionRow): Promise<void> {
       .where(eq(sessionDetails.sessionId, row.id));
     const clinicalDays = normalizeDoctorPrefs(planRow?.doctorPrefs).default_retention_days;
     const legalDays = normalizeLawyerPrefs(planRow?.lawyerPrefs).default_retention_days;
-    const nextAudioExpiresAt = row.isHealthData
-      ? new Date(row.createdAt.getTime() + clinicalDays * 86400_000)
-      : row.isPrivileged
-        ? new Date(row.createdAt.getTime() + legalDays * 86400_000)
-        : (planRow?.plan ?? "free") === "free"
-          ? new Date(row.createdAt.getTime() + 7 * 86400_000)
-          : null;
+    const ktsDays = normalizeKtsPrefs(planRow?.ktsPrefs).default_retention_days;
+    // P3-01: hạn âm thanh theo MỘT mức nhạy cảm (client theo kts_prefs — chỉnh được)
+    const retentionDays = audioRetentionDays(row, {
+      clinicalDays,
+      legalDays,
+      ktsDays,
+      normalFreeDays: (planRow?.plan ?? "free") === "free" ? 7 : null,
+    });
+    const nextAudioExpiresAt =
+      retentionDays === null ? null : new Date(row.createdAt.getTime() + retentionDays * 86400_000);
     await db
       .update(sessions)
       .set({
@@ -709,7 +727,7 @@ export async function getProcessingState(ctx: ServerContext, id: string): Promis
   // bước 1 (màn processing hiện băng "Đang tải lên" từ tiến độ thật của
   // upload-manager); quá hạn chờ 24h mà vẫn không có băng thì chuyển failed
   // với mã import_audio_missing (giao diện dịch thành chữ dễ hiểu).
-  if (isAwaitingImportAudio(row)) {
+  if (isAwaitingImportAudio(row) && (await rowHasDraft(row.id))) {
     if (importAudioWaitExpired(row)) {
       await markImportAudioMissing(row);
       return { status: "failed", step: PROCESS_STEPS + 1, asr_stage: null, asr_error: null };
@@ -735,12 +753,24 @@ async function finalizeIfDue(_ctx: ServerContext, row: SessionRow): Promise<void
   // P-IMP: buổi nhập file chờ băng — tuyệt đối không dựng nội dung mẫu;
   // quá hạn chờ thì báo failed rõ ràng (import_audio_missing), băng nếu vẫn
   // còn trên máy người dùng sẽ tự tải lên khi mở app và buổi tự hồi phục.
-  if (isAwaitingImportAudio(row)) {
+  if (isAwaitingImportAudio(row) && (await rowHasDraft(row.id))) {
     if (importAudioWaitExpired(row)) await markImportAudioMissing(row);
     return;
   }
   if (Date.now() - row.createdAt.getTime() < PROCESS_STEPS * PROCESS_STEP_MS) return;
   await finalizeProcessing(row);
+}
+
+/** P-IMP: buổi còn bản nháp (draft) mới có thể là buổi nhập đang chờ file. */
+async function rowHasDraft(sessionId: string): Promise<boolean> {
+  const r = (
+    await getDb()
+      .select({ draft: sessionDetails.draft })
+      .from(sessionDetails)
+      .where(eq(sessionDetails.sessionId, sessionId))
+      .limit(1)
+  )[0];
+  return r?.draft != null;
 }
 
 /** P-IMP: buổi nhập file hết hạn chờ băng — chuyển failed với mã dễ dịch,
@@ -775,7 +805,7 @@ async function finalizeDueAll(ctx: ServerContext): Promise<void> {
     if (isRealAudioSession(row)) continue; // luồng ASR tự hoàn tất qua process/cron
     // P-IMP: buổi nhập file chờ băng — không dựng nội dung mẫu; hết hạn chờ
     // thì báo failed (import_audio_missing) để thư viện không kẹt "Đang xử lý"
-    if (isAwaitingImportAudio(row)) {
+    if (isAwaitingImportAudio(row) && (await rowHasDraft(row.id))) {
       if (importAudioWaitExpired(row)) await markImportAudioMissing(row);
       continue;
     }
@@ -892,6 +922,7 @@ export async function updateSession(
       | "audio_expires_at"
       | "is_health_data"
       | "is_privileged"
+      | "sensitivity"
       | "mcp_allowed"
       | "geo_lat"
       | "geo_lng"
@@ -959,6 +990,48 @@ export async function updateSession(
       // Không ghi nội dung buổi, tên khách hay số vụ việc vào audit log
       meta: { enabled: Boolean(patch.mcp_allowed) },
     });
+  }
+  // P3-01 Chỉnh sửa A: MỘT đường ghi — mọi đổi cờ cũ cũng ghi đồng bộ cột sensitivity.
+  if (patch.sensitivity === undefined && (set.isHealthData !== undefined || set.isPrivileged !== undefined)) {
+    set.sensitivity = set.isHealthData === true ? "medical" : set.isPrivileged === true ? "privileged" : "normal";
+  }
+  // P3-01: đổi mức nhạy cảm chung — kiểm beta theo mức, ghi đồng bộ 2 cờ cũ qua legacyFlagsFor.
+  if (patch.sensitivity !== undefined) {
+    const next = patch.sensitivity;
+    if (next === "medical" && !(await isDoctorBetaEligible(ctx.email))) {
+      throw new ApiError(403, "doctor_beta_required", "Tài khoản chưa được bật Gói bác sĩ trong danh sách beta.");
+    }
+    if (next === "privileged" && !(await isLawyerBetaEligible(ctx.email))) {
+      throw new ApiError(403, "lawyer_beta_required", "Tài khoản chưa được bật Gói luật sư trong danh sách beta.");
+    }
+    if (next === "client" && !(await isKtsBetaEligible(ctx.email))) {
+      throw new ApiError(403, "kts_beta_required", "Tài khoản chưa được bật Gói KTS trong danh sách beta.");
+    }
+    set.sensitivity = next;
+    const legacy = legacyFlagsFor(next);
+    set.isHealthData = legacy.isHealthData;
+    set.isPrivileged = legacy.isPrivileged;
+    // Rời chế độ luật sư thì công tắc MCP tắt luôn (giữ luật cũ — không để trạng thái tự sống lại).
+    if (next !== "privileged") set.mcpAllowed = false;
+    if (next !== "normal" && patch.audio_expires_at === undefined && !row.audioExpiresAt) {
+      const userRow = (
+        await db
+          .select({ doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs, ktsPrefs: users.ktsPrefs })
+          .from(users)
+          .where(eq(users.id, ctx.userId))
+          .limit(1)
+      )[0];
+      const days = audioRetentionDays(
+        { sensitivity: next },
+        {
+          clinicalDays: normalizeDoctorPrefs(userRow?.doctorPrefs).default_retention_days,
+          legalDays: normalizeLawyerPrefs(userRow?.lawyerPrefs).default_retention_days,
+          ktsDays: normalizeKtsPrefs(userRow?.ktsPrefs).default_retention_days,
+          normalFreeDays: null,
+        },
+      );
+      set.audioExpiresAt = new Date(Date.now() + (days ?? 7) * 86_400_000);
+    }
   }
   if (patch.geo_lat !== undefined) set.geoLat = patch.geo_lat ?? null;
   if (patch.geo_lng !== undefined) set.geoLng = patch.geo_lng ?? null;
@@ -1205,7 +1278,8 @@ export async function applySessionAction(ctx: ServerContext, id: string, action:
         .update(sessions)
         .set({
           asrStage: "summarizing",
-          asrUpdatedAt: new Date(),
+          // nhả chỗ để lời gọi /process kế giành được ngay (xem ASR_RELEASED_AT)
+          asrUpdatedAt: ASR_RELEASED_AT,
           asrError: null,
           failureReason: null,
           status: "processing",
@@ -2005,6 +2079,114 @@ export async function importLawyerDemo(
     trialRecording: false,
     isSample: true,
     isPrivileged: true,
+    sensitivity: "privileged",
+    consent: { confirmed: true, announced: true },
+    participantContactIds: [],
+    peaksThumb: d.peaks_thumb,
+    speakerColorsThumb: d.speaker_colors_thumb,
+    headlineTag: null,
+    openTaskCount: 0,
+    createdAt: now,
+  });
+
+  await db.insert(sessionDetails).values({
+    sessionId: id,
+    executiveSummary: d.executive_summary,
+    speakers: d.speakers,
+    topics: d.topics,
+    notes: [],
+    bookmarks: [],
+    photos: [],
+    peaks: d.peaks,
+    speakerSpans: d.speaker_spans,
+    sendHistory: [],
+    listeningMap: null,
+    flowMermaid: null,
+    gapCheck: null,
+    gapCheckDone: [],
+    pendingAiQuestions: [],
+  });
+
+  if (fixture.transcript.length) {
+    await db.insert(transcriptSegments).values(
+      fixture.transcript.map((s) => ({
+        sessionId: id,
+        id: s.id,
+        speakerId: s.speaker_id,
+        startSec: s.start_sec,
+        endSec: s.end_sec,
+        text: s.text,
+        textClean: s.text_clean ?? s.text,
+        edited: false,
+        lang: s.lang,
+        translations: {},
+        words: null,
+      })),
+    );
+  }
+
+  return { id };
+}
+
+export type KtsDemoScenario = "townhouse" | "kitchen" | "change";
+
+const KTS_DEMO_FIXTURE_IDS: Record<KtsDemoScenario, string> = {
+  townhouse: "s-sample-kts-townhouse",
+  kitchen: "s-sample-kts-kitchen",
+  change: "s-sample-kts-change",
+};
+
+/**
+ * P3-01 bước 5 — Nhập một trong 3 buổi khách hàng mô phỏng của Gói KTS (KHÔNG chứa
+ * dữ liệu khách thật, tên nhân vật bịa rõ ràng): nhà phố đa thế hệ, bất đồng bếp,
+ * đổi ý giữa thi công (mẫu cho P3-04, chưa có đầu ra sổ đổi ý trong đợt này).
+ * Luôn gắn `sensitivity = 'client'` + `is_sample = true`, mẫu tpl-realestate.
+ */
+export async function importKtsDemo(
+  ctx: ServerContext,
+  scenario: KtsDemoScenario,
+): Promise<{ id: string }> {
+  const { isKtsBetaEligible } = await import("./beta");
+  if (!(await isKtsBetaEligible(ctx.email))) {
+    throw new ApiError(
+      403,
+      "kts_beta_required",
+      "Tính năng Gói KTS chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+    );
+  }
+  const fixtureId = KTS_DEMO_FIXTURE_IDS[scenario];
+  const fixture = await loadSampleFixture(fixtureId);
+  if (!fixture) throw new DataError("not_found");
+  const db = getDb();
+  const id = `s-sample-kts-${scenario}-${ctx.userId.slice(0, 8)}`;
+  const existing = (await db.select().from(sessions).where(eq(sessions.id, id)).limit(1))[0];
+  if (existing) return { id: existing.id };
+
+  const d = fixture.detail;
+  const now = new Date();
+  await db.insert(sessions).values({
+    id,
+    userId: ctx.userId,
+    workspaceId: null,
+    visibility: "private",
+    ownerUserId: ctx.userId,
+    title: d.title,
+    templateId: "tpl-realestate",
+    intakeTemplateId: "tpl-realestate",
+    primaryLanguage: d.primary_language,
+    detectedLanguages: d.detected_languages ?? ["vi"],
+    reportLanguages: d.report_languages ?? ["vi"],
+    originalReportLanguage: d.original_report_language,
+    status: "ready",
+    storageStatus: "essence_only",
+    durationSec: Math.round(d.duration_sec),
+    sizeBytes: 0,
+    audioPath: null,
+    trialRecording: false,
+    isSample: true,
+    isHealthData: false,
+    isPrivileged: false,
+    sensitivity: "client",
     consent: { confirmed: true, announced: true },
     participantContactIds: [],
     peaksThumb: d.peaks_thumb,

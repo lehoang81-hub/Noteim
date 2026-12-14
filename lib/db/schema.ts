@@ -91,6 +91,8 @@ export const users = noteimSchema.table(
     doctorPrefs: jsonb("doctor_prefs"),
     /** P1.7b Gói luật sư: cấu hình chế độ buổi làm việc với khách hàng (từ riêng, tên luật sư, hạn âm thanh mặc định). */
     lawyerPrefs: jsonb("lawyer_prefs"),
+    /** P3-01 Gói KTS: cấu hình chế độ "Buổi khách hàng của studio" (enabled, default_retention_days 1–365, custom_terms ≤200 từ). */
+    ktsPrefs: jsonb("kts_prefs"),
     anonymousUsedSessions: integer("anonymous_used_sessions")
       .notNull()
       .default(0),
@@ -395,6 +397,10 @@ export const sessions = noteimSchema.table(
     /** P1.7b bước 5: công tắc "Cho phép Claude đọc buổi này" — chỉ buổi luật sư, mặc định TẮT.
      * Buổi khám bệnh (is_health_data) vẫn ẩn hoàn toàn khỏi MCP bất kể cột này. */
     mcpAllowed: boolean("mcp_allowed").notNull().default(false),
+    /** P3-01 Gói KTS: mức nhạy cảm chung của buổi — normal | medical | privileged | client.
+     * MỘT cột thay điều kiện rải rác; luật ẩn tập trung ở lib/data/sensitivity.ts.
+     * Hai cờ cũ còn được ghi đồng bộ tới khi gỡ bằng PR riêng sau khi luật sư duyệt. */
+    sensitivity: text("sensitivity").notNull().default("normal"),
     /** P1-01 Geo-Voice Note: tọa độ lấy 1 lần lúc bắt đầu ghi âm (nullable, chỉ chủ buổi thấy). */
     geoLat: doublePrecision("geo_lat"),
     geoLng: doublePrecision("geo_lng"),
@@ -873,6 +879,8 @@ export const betaAllowlist = noteimSchema.table("beta_allowlist", {
   /** P1.7b bước 5: cờ /admin cho phép dùng công tắc MCP của buổi luật sư.
    * Tắt cờ này thì mọi buổi trở lại ẩn khỏi MCP dù công tắc trên buổi đang bật. */
   lawyerMcpEnabled: boolean("lawyer_mcp_enabled").notNull().default(false),
+  /** P3-01 Gói KTS: chỉ email được /admin bật cờ này mới thấy và dùng chế độ "Buổi khách hàng của studio". */
+  ktsBetaEnabled: boolean("kts_beta_enabled").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

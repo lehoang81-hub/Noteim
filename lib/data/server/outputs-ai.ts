@@ -15,6 +15,8 @@ import {
   ActionItemsOutputDataSchema,
   ClientLetterOutputDataSchema,
   DeadlineLedgerOutputDataSchema,
+  NeedsProfileOutputDataSchema,
+  type NeedsProfileOutputData,
   LegalMinutesOutputDataSchema,
   MeetingMinutesMetaSchema,
   MeetingMinutesOutputDataSchema,
@@ -53,6 +55,18 @@ import {
   LEGAL_BUNDLE_VERSION,
   type LegalTranscriptSegment,
 } from "@/lib/outputs/legal-prompt";
+import {
+  NEEDS_PROFILE_RESPONSE_SCHEMA,
+  NEEDS_PROFILE_SYSTEM_PROMPT,
+  NEEDS_PROFILE_VERSION,
+  buildNeedsUserPrompt,
+  chunkSegmentsBySize,
+  type NeedsTranscriptSegment,
+} from "@/lib/outputs/needs-prompt";
+import {
+  validateNeedsProfile,
+} from "@/lib/outputs/needs-validator";
+import { extractMentionedAmountsVnd } from "@/lib/vi/money";
 import {
   validateLegalBundle,
   type RawLegalBundle,
@@ -1017,6 +1031,171 @@ async function generateDeadlineLedgerOnly(
   return bundle.deadline_ledger;
 }
 
+/* ---------- P3-01: hồ sơ nhu cầu needs_profile (Gói KTS) ---------- */
+
+/** Gọi MỘT lượt AI trả về `needs_profile`; thử tối đa 2 lần (lỗi mạng/JSON hỏng). */
+async function callNeedsOnce(userPrompt: string): Promise<unknown> {
+  let lastErrorCode = "ai_failed";
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const rawText = await geminiJsonCall({
+        system: NEEDS_PROFILE_SYSTEM_PROMPT,
+        user: userPrompt,
+        responseSchema: NEEDS_PROFILE_RESPONSE_SCHEMA,
+        maxOutputTokens: 4096,
+        logTag: "output:needs_profile",
+      });
+      return JSON.parse(rawText);
+    } catch (error) {
+      lastErrorCode = error instanceof Error && error.message === "ai_json_invalid" ? "ai_json_invalid" : "ai_failed";
+    }
+  }
+  throw new Error(lastErrorCode);
+}
+
+/** MỘT lượt gộp cuối sau khi trích thô từng đoạn (buổi dài, đặc tả P3 mục 2.4). */
+async function mergeNeedsPartials(partials: unknown[]): Promise<unknown> {
+  const mergePrompt = [
+    "Dưới đây là các bản trích THÔ từ từng đoạn của cùng một buổi làm việc với khách (định dạng JSON cùng schema needs_profile).",
+    "GỘP thành MỘT hồ sơ duy nhất: trường trùng nhau lấy theo bản có đủ mã đoạn; priorities GIỮ ĐÚNG THỨ TỰ khách nêu trong buổi (không sort lại);",
+    "conflicts gộp theo topic; members lấy giá trị hợp lệ đầu tiên; mọi `source_segment_ids` giữ nguyên không bịa thêm.",
+    "Trả về duy nhất một đối tượng JSON theo schema needs_profile.",
+    "",
+    "<partial_results>",
+    JSON.stringify(partials).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"),
+    "</partial_results>",
+  ].join("\n");
+  return callNeedsOnce(mergePrompt);
+}
+
+/**
+ * Bản giả needs_profile cho GEMINI_FAKE (khuôn buildFakeLegalBundle): ưu tiên từ
+ * đoạn chứa "muốn/cần", tổng tiền qua money.ts, mâu thuẫn bếp mở/kín, quyết/góp ý,
+ * lô đất cần kiểm. ĐẦU RA THÔ — vẫn chạy qua validateNeedsProfile.
+ */
+function buildFakeNeedsProfile(segments: NeedsTranscriptSegment[]): Record<string, unknown> {
+  const safe = Array.isArray(segments) ? segments.filter((s) => s && typeof s.text === "string") : [];
+  const idsOf = (seg: { id: string } | undefined) => (seg ? [seg.id] : []);
+  const combined = safe.map((s) => s.text).join(" ");
+  const amounts = [...extractMentionedAmountsVnd(combined)].sort((a, b) => b - a);
+  const total = amounts.find((a) => a >= 1_000_000) ?? null;
+
+  const wantSeg = safe.find((s) => /muốn|cần|ưu tiên/i.test(s.text));
+  const openSeg = safe.find((s) => /bếp mở/i.test(s.text));
+  const closedSeg = safe.find((s) => /bếp kín/i.test(s.text));
+  const decideSeg = safe.find((s) => /quyết/i.test(s.text));
+  const adviceSeg = safe.find((s) => /góp ý/i.test(s.text));
+  const siteSeg = safe.find((s) => /lô đất|sổ đỏ|quy hoạch/i.test(s.text));
+  const wakeSeg = safe.find((s) => /dậy|thức dậy/i.test(s.text));
+  const notAcceptSeg = safe.find((s) => /không.*(chấp nhận|thích)/i.test(s.text));
+
+  const dailyWake = (() => {
+    const t = wakeSeg?.text ?? "";
+    if (/6\s*giờ\s*rưỡi/.test(t)) return "h630";
+    if (/5\s*giờ\s*30|5\s*gi\u1edd\s*ba\u0300/.test(t)) return "h530";
+    if (/5\s*giờ/.test(t)) return "h5";
+    if (/sau\s*7\s*giờ/.test(t)) return "after7";
+    return null;
+  })();
+
+  return {
+    needs_profile: {
+      members: {
+        elders: null,
+        adults: wantSeg ? 2 : null,
+        kidsUnder10: null,
+        kidsOver10: null,
+        helper: null,
+        workFromHome: null,
+        pets: null,
+        source_segment_ids: idsOf(wantSeg),
+      },
+      member_roles: [
+        ...(decideSeg
+          ? [{ label: "người quyết", relation: null, decision_role: "quyết", source_segment_ids: idsOf(decideSeg) }]
+          : []),
+        ...(adviceSeg
+          ? [{ label: "người góp ý", relation: null, decision_role: "góp ý", source_segment_ids: idsOf(adviceSeg) }]
+          : []),
+      ],
+      daily: { wake: dailyWake, cook: null, dish: null, nightWake: null, source_segment_ids: idsOf(wakeSeg) },
+      priorities: wantSeg
+        ? [{ label: wantSeg.text.trim().slice(0, 200), source_segment_ids: idsOf(wantSeg) }]
+        : [],
+      spaces: openSeg ? [{ label: "bếp", stance: "like", source_segment_ids: idsOf(openSeg) }] : [],
+      budget: {
+        total_vnd: total,
+        category_hints_vnd: [],
+        cut_first: null,
+        source_segment_ids: idsOf(amounts.length > 0 ? (wantSeg ?? safe[0]) : undefined),
+      },
+      notes: {
+        not_accept: notAcceptSeg
+          ? { label: notAcceptSeg.text.trim().slice(0, 600), source_segment_ids: idsOf(notAcceptSeg) }
+          : { label: null, source_segment_ids: [] },
+        current_home: { label: null, source_segment_ids: [] },
+      },
+      site: siteSeg
+        ? {
+            stated_facts: [{ text: siteSeg.text.trim().slice(0, 300), source_segment_ids: idsOf(siteSeg) }],
+            needs_verification: ["sổ đỏ", "quy hoạch 1/500"],
+          }
+        : { stated_facts: [], needs_verification: [] },
+      conflicts:
+        openSeg && closedSeg
+          ? [
+              {
+                topic: "bếp",
+                positions: [
+                  { who: openSeg.speaker_name ?? null, wants: "bếp mở", source_segment_ids: idsOf(openSeg) },
+                  { who: closedSeg.speaker_name ?? null, wants: "bếp kín", source_segment_ids: idsOf(closedSeg) },
+                ],
+              },
+            ]
+          : [],
+    },
+  };
+}
+
+/**
+ * P3-01: sinh hồ sơ nhu cầu `needs_profile` — buổi ngắn MỘT lượt AI; buổi dài
+ * map-reduce (trích thô từng đoạn ~12k ký tự rồi MỘT lượt gộp cuối). Đầu ra AI
+ * LUÔN chạy qua validator xác định trước khi trả về.
+ */
+export async function generateNeedsProfile(
+  segments: NeedsTranscriptSegment[],
+  options?: { speakerReliability?: "ok" | "low" },
+): Promise<NeedsProfileOutputData> {
+  const needsSegments: NeedsTranscriptSegment[] = (Array.isArray(segments) ? segments : []).map((s) => ({
+    id: String(s?.id ?? ""),
+    speaker_id: String(s?.speaker_id ?? "SPK"),
+    speaker_name: typeof s?.speaker_name === "string" && s.speaker_name.trim() ? s.speaker_name : null,
+    start_sec: Number.isFinite(Number(s?.start_sec)) ? Math.max(0, Math.round(Number(s.start_sec))) : 0,
+    text: String(s?.text ?? ""),
+  }));
+  const reliability = options?.speakerReliability === "low" ? "low" : "ok";
+
+  if (geminiFakeActive()) {
+    const rawFake = buildFakeNeedsProfile(needsSegments);
+    return NeedsProfileOutputDataSchema.parse(validateNeedsProfile(rawFake, needsSegments, { speakerReliability: reliability }));
+  }
+
+  const chunks = chunkSegmentsBySize(needsSegments, 12_000);
+  let raw: unknown;
+  if (chunks.length <= 1) {
+    raw = await callNeedsOnce(buildNeedsUserPrompt(needsSegments));
+  } else {
+    const partials: unknown[] = [];
+    for (const chunk of chunks) {
+      partials.push(await callNeedsOnce(buildNeedsUserPrompt(chunk)));
+    }
+    raw = await mergeNeedsPartials(partials);
+  }
+  return NeedsProfileOutputDataSchema.parse(
+    validateNeedsProfile(raw, needsSegments, { speakerReliability: reliability }),
+  );
+}
+
 export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
   action_items: {
     kind: "action_items",
@@ -1065,6 +1244,23 @@ export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
     systemPrompt: LEGAL_BUNDLE_SYSTEM_PROMPT,
     responseSchema: LEGAL_BUNDLE_RESPONSE_SCHEMA,
     generate: generateClientLetterOnly,
+  },
+  needs_profile: {
+    kind: "needs_profile",
+    version: NEEDS_PROFILE_VERSION,
+    schema: NeedsProfileOutputDataSchema,
+    systemPrompt: NEEDS_PROFILE_SYSTEM_PROMPT,
+    responseSchema: NEEDS_PROFILE_RESPONSE_SCHEMA,
+    generate: (segments) =>
+      generateNeedsProfile(
+        segments.map((s) => ({
+          id: s.id,
+          speaker_id: s.speaker_id,
+          speaker_name: null,
+          start_sec: 0,
+          text: s.text,
+        })),
+      ),
   },
   deadline_ledger: {
     kind: "deadline_ledger",

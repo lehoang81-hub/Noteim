@@ -11,6 +11,7 @@
  * buổi vẫn là "Bản ghi thử: chưa lưu âm thanh".
  */
 import { eq } from "drizzle-orm";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { getDb } from "@/lib/db";
@@ -27,6 +28,8 @@ import { getOwnedSessionRow } from "@/lib/data/server/sessions";
 import { driveProcess, initPipeline } from "@/lib/data/server/asr-pipeline";
 import { normalizeDoctorPrefs } from "@/lib/doctor/types";
 import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
+import { normalizeKtsPrefs } from "@/lib/kts/types";
+import { audioRetentionDays } from "@/lib/data/sensitivity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -86,16 +89,19 @@ export const POST = routeHandler(async (request: Request) => {
 
   const planRow = (
     await db
-      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs })
+      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs, ktsPrefs: users.ktsPrefs })
       .from(users)
       .where(eq(users.id, ctx.userId))
       .limit(1)
   )[0];
-  const retentionDays = session.isHealthData
-    ? normalizeDoctorPrefs(planRow?.doctorPrefs).default_retention_days
-    : session.isPrivileged
-      ? normalizeLawyerPrefs(planRow?.lawyerPrefs).default_retention_days
-      : audioExpiryDaysForPlan(planRow?.plan ?? "free");
+  // P3-01: hạn âm thanh theo MỘT mức nhạy cảm (client theo kts_prefs; normal giữ luật gói)
+  const retentionDays =
+    audioRetentionDays(session, {
+      clinicalDays: normalizeDoctorPrefs(planRow?.doctorPrefs).default_retention_days,
+      legalDays: normalizeLawyerPrefs(planRow?.lawyerPrefs).default_retention_days,
+      ktsDays: normalizeKtsPrefs(planRow?.ktsPrefs).default_retention_days,
+      normalFreeDays: audioExpiryDaysForPlan(planRow?.plan ?? "free"),
+    }) ?? audioExpiryDaysForPlan(planRow?.plan ?? "free");
   const expiry = new Date(Date.now() + retentionDays * 86_400_000);
 
   await db
@@ -114,7 +120,9 @@ export const POST = routeHandler(async (request: Request) => {
   // đẩy tiếp các bước còn lại.
   try {
     await initPipeline(body.session_id);
-    void driveProcess(body.session_id).catch(() => {});
+    // after(): Vercel giữ hàm sống tới khi đẩy xong (trước đây `void` — hàm bị
+    // đóng băng sau khi trả lời, lời gọi Soniox treo rồi lỗi sau ~70 giây).
+    after(() => driveProcess(body.session_id).then(() => undefined, () => undefined));
   } catch {
     // không chặn phản hồi complete nếu khởi tạo luồng lỗi — cron sẽ bắt
   }

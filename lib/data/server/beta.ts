@@ -70,7 +70,7 @@ export async function checkBetaAccess(email: string): Promise<BetaAccessCheck> {
 /* ---------- Bộ đệm allowlist theo email (fix/db-treo) ---------- */
 
 /** Một lượt đọc 3 cờ `beta_allowlist` cho một email. */
-export type BetaStatus = { doctor: boolean; lawyer: boolean; lawyerMcp: boolean };
+export type BetaStatus = { doctor: boolean; lawyer: boolean; lawyerMcp: boolean; kts: boolean };
 
 const BETA_CACHE_TTL_MS = 45_000;
 
@@ -78,7 +78,7 @@ const globalForBeta = globalThis as typeof globalThis & {
   __noteimBetaCache?: Map<string, { at: number; value: BetaStatus }>;
 };
 
-const BETA_STATUS_NONE: BetaStatus = { doctor: false, lawyer: false, lawyerMcp: false };
+const BETA_STATUS_NONE: BetaStatus = { doctor: false, lawyer: false, lawyerMcp: false, kts: false };
 
 async function fetchBetaStatus(normalized: string): Promise<BetaStatus> {
   const [row] = await withReadRetry(
@@ -88,6 +88,7 @@ async function fetchBetaStatus(normalized: string): Promise<BetaStatus> {
           doctorBetaEnabled: betaAllowlist.doctorBetaEnabled,
           lawyerBetaEnabled: betaAllowlist.lawyerBetaEnabled,
           lawyerMcpEnabled: betaAllowlist.lawyerMcpEnabled,
+          ktsBetaEnabled: betaAllowlist.ktsBetaEnabled,
         })
         .from(betaAllowlist)
         .where(eq(betaAllowlist.email, normalized))
@@ -98,6 +99,7 @@ async function fetchBetaStatus(normalized: string): Promise<BetaStatus> {
     doctor: row?.doctorBetaEnabled === true,
     lawyer: row?.lawyerBetaEnabled === true,
     lawyerMcp: row?.lawyerMcpEnabled === true,
+    kts: row?.ktsBetaEnabled === true,
   };
 }
 
@@ -149,6 +151,14 @@ export async function isLawyerMcpEligible(email?: string | null): Promise<boolea
   return (await fetchBetaStatus(normalized)).lawyerMcp;
 }
 
+/** P3-01 Gói KTS: chỉ email được /admin bật `kts_beta_enabled` mới thấy và dùng chế độ "Buổi khách hàng của studio". */
+export async function isKtsBetaEligible(email?: string | null): Promise<boolean> {
+  // Qua bộ đệm 45 giây + hạn chờ/thử lại như cờ bác sĩ/luật sư (fix/db-treo). Cờ này chỉ
+  // quyết định có được BẬT chế độ khách hàng hay không, không phải cổng lộ dữ liệu ra ngoài
+  // (cổng lộ dữ liệu là `sensitivityOf` / bộ lọc MCP, đọc thẳng cột của buổi).
+  return (await getCachedBetaStatus(email)).kts;
+}
+
 export async function listBetaAllowlist() {
   const db = getDb();
   const rows = await db
@@ -162,6 +172,7 @@ export async function listBetaAllowlist() {
     doctor_beta_enabled: r.doctorBetaEnabled,
     lawyer_beta_enabled: r.lawyerBetaEnabled,
     lawyer_mcp_enabled: r.lawyerMcpEnabled,
+    kts_beta_enabled: r.ktsBetaEnabled,
     created_at: r.createdAt.toISOString(),
   }));
 }
@@ -173,6 +184,7 @@ export async function addBetaAllowlistEmail(
   doctorBetaEnabled = false,
   lawyerBetaEnabled = false,
   lawyerMcpEnabled = false,
+  ktsBetaEnabled = false,
 ) {
   const normalized = email.trim().toLowerCase();
   const db = getDb();
@@ -185,6 +197,7 @@ export async function addBetaAllowlistEmail(
       doctorBetaEnabled: Boolean(doctorBetaEnabled),
       lawyerBetaEnabled: Boolean(lawyerBetaEnabled),
       lawyerMcpEnabled: Boolean(lawyerMcpEnabled),
+      ktsBetaEnabled: Boolean(ktsBetaEnabled),
     })
     .onConflictDoUpdate({
       target: betaAllowlist.email,
@@ -194,6 +207,7 @@ export async function addBetaAllowlistEmail(
         doctorBetaEnabled: Boolean(doctorBetaEnabled),
         lawyerBetaEnabled: Boolean(lawyerBetaEnabled),
         lawyerMcpEnabled: Boolean(lawyerMcpEnabled),
+        ktsBetaEnabled: Boolean(ktsBetaEnabled),
       },
     })
     .returning();
@@ -205,6 +219,7 @@ export async function addBetaAllowlistEmail(
     doctor_beta_enabled: row.doctorBetaEnabled,
     lawyer_beta_enabled: row.lawyerBetaEnabled,
     lawyer_mcp_enabled: row.lawyerMcpEnabled,
+    kts_beta_enabled: row.ktsBetaEnabled,
     created_at: row.createdAt.toISOString(),
   };
 }
@@ -270,6 +285,29 @@ export async function setBetaLawyerMcpEnabled(email: string, enabled: boolean) {
     doctor_beta_enabled: row.doctorBetaEnabled,
     lawyer_beta_enabled: row.lawyerBetaEnabled,
     lawyer_mcp_enabled: row.lawyerMcpEnabled,
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+/** P3-01 Gói KTS: bật/tắt chế độ "Buổi khách hàng của studio" cho một email trong /admin. */
+export async function setBetaKtsEnabled(email: string, enabled: boolean) {
+  const normalized = email.trim().toLowerCase();
+  const db = getDb();
+  const [row] = await db
+    .update(betaAllowlist)
+    .set({ ktsBetaEnabled: Boolean(enabled) })
+    .where(eq(betaAllowlist.email, normalized))
+    .returning();
+  invalidateBetaCache(normalized);
+  if (!row) return null;
+  return {
+    email: row.email,
+    note: row.note,
+    added_by: row.addedBy,
+    doctor_beta_enabled: row.doctorBetaEnabled,
+    lawyer_beta_enabled: row.lawyerBetaEnabled,
+    lawyer_mcp_enabled: row.lawyerMcpEnabled,
+    kts_beta_enabled: row.ktsBetaEnabled,
     created_at: row.createdAt.toISOString(),
   };
 }
