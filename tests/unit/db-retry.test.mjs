@@ -75,6 +75,30 @@ test("withReadRetry: lần đầu đứt kết nối, thử lại ĐÚNG 1 LẦN
   assert.deepEqual(openedDb, ["pool-cu", "ket-noi-moi"]);
 });
 
+test("withReadRetry: lỗi đọc → bỏ pool nghi chết đúng một lần với đúng db đã dùng; thành công thì không bỏ", async () => {
+  const firstDb = { name: "pool-cu" };
+  const resets = [];
+  await withReadRetry(
+    (db) => (db.name === "pool-cu" ? Promise.reject(new Error("Connection terminated unexpectedly")) : Promise.resolve("ok")),
+    {
+      label: "test.reset",
+      open: () => firstDb,
+      openFresh: () => fakeDb({ name: "moi" }),
+      resetPool: (d) => resets.push(d.name),
+    },
+  );
+  assert.deepEqual(resets, ["pool-cu"]);
+
+  const resets2 = [];
+  await withReadRetry(() => Promise.resolve("ok"), {
+    label: "test.khong-reset",
+    open: () => firstDb,
+    openFresh: () => fakeDb({}),
+    resetPool: (d) => resets2.push(d.name),
+  });
+  assert.deepEqual(resets2, []);
+});
+
 test("withReadRetry: cả hai lần nổ thì nổ ra ngoài sau đúng 2 lần thử", async () => {
   let runCalls = 0;
   await assert.rejects(

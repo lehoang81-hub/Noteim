@@ -140,7 +140,13 @@ export async function isLawyerBetaEligible(email?: string | null): Promise<boole
 /** P1.7b bước 5: cờ /admin cho phép công tắc MCP của buổi luật sư có hiệu lực.
  * Tắt cờ này thì mọi buổi trở lại ẩn khỏi MCP dù `sessions.mcp_allowed` đang bật. */
 export async function isLawyerMcpEligible(email?: string | null): Promise<boolean> {
-  return (await getCachedBetaStatus(email)).lawyerMcp;
+  // Cổng riêng tư: KHÔNG qua bộ đệm 45 giây. Tắt cờ ở /admin phải có hiệu lực ngay trên mọi
+  // instance (nếu không, buổi luật sư còn hiện qua MCP tới 45 giây sau khi đã tắt). Đường MCP
+  // thưa nên đọc thẳng DB (vẫn có hạn chờ + thử lại).
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || !isDatabaseConfigured()) return false;
+  return (await fetchBetaStatus(normalized)).lawyerMcp;
 }
 
 export async function listBetaAllowlist() {

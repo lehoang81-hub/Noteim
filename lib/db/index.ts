@@ -80,6 +80,20 @@ export function getDb(): Database {
 }
 
 /**
+ * Bỏ pool singleton đang nghi chết (truy vấn hết giờ/đứt kết nối) để yêu cầu
+ * sau mở pool mới ngay, thay vì chờ `max_lifetime` mới thay kết nối. Đóng êm
+ * pool cũ (chờ tối đa 5 giây cho truy vấn đang chạy). Truyền `db` đã dùng để
+ * không bỏ nhầm pool mới do yêu cầu khác vừa tạo.
+ */
+export function resetPool(db?: Database): void {
+  const current = globalForDb.__noteimDb;
+  if (!current) return;
+  if (db && current.db !== db) return;
+  globalForDb.__noteimDb = undefined;
+  void current.client.end({ timeout: 5 }).catch(() => undefined);
+}
+
+/**
  * Kết nối Postgres một-lần (không qua pool singleton) cho thử lại truy vấn
  * đọc trên "kết nối mới" — lib/db/with-retry.ts tự đóng sau khi dùng xong.
  */

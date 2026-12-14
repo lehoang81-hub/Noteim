@@ -21,7 +21,7 @@
  */
 import type postgres from "postgres";
 
-import { getDb, openFreshClient, type Database } from "./index.ts";
+import { getDb, openFreshClient, resetPool, type Database } from "./index.ts";
 
 /** Hạn chờ mặc định cho một truy vấn đọc (≈10 giây theo đặc tả fix/db-treo). */
 export const QUERY_TIMEOUT_MS = 10_000;
@@ -101,6 +101,8 @@ export type ReadRetryOptions = {
   open?: () => Database;
   /** Mở kết nối mới cho lần thử lại (mặc định openFreshClient — chỗ chèn cho unit test). */
   openFresh?: () => { client: postgres.Sql; db: Database };
+  /** Bỏ pool nghi chết trước lần thử lại (mặc định resetPool khi dùng pool singleton). */
+  resetPool?: (db: Database) => void;
 };
 
 /**
@@ -133,11 +135,15 @@ export async function withReadRetry<T>(
     }
   };
 
+  const firstDb = open();
   try {
-    return await attempt(open(), 1);
+    return await attempt(firstDb, 1);
   } catch (error) {
     if (!isRetryableDbError(error)) throw error;
     logDb("db_read_retry", { label }, "warn");
+    // Pool singleton vừa gây hết giờ có thể chứa kết nối chết: bỏ nó để các yêu cầu
+    // sau không tiếp tục xếp hàng 10 giây trên cùng kết nối hỏng.
+    (opts.resetPool ?? (opts.open ? () => undefined : (d: Database) => resetPool(d)))(firstDb);
     const fresh = openFresh();
     try {
       return await attempt(fresh.db, 2);
