@@ -128,7 +128,7 @@ Bảng `session_outputs` lưu `kind` là **cột text** với cache theo `(sessi
 ### 9.4. Mô hình nhạy cảm chung (ghi chú thiết kế, KHÔNG làm ở P2)
 
 - Hiện trạng: bác sĩ có `is_health_data`, luật sư có `is_privileged`; sắp tới Gói KTS có dữ liệu khách. Mỗi gói thêm một cờ boolean là nhân bản cờ — ba cờ rời rạc dễ quên đồng bộ.
-- Đề xuất cho các PR sau: **một mô hình mức nhạy cảm chung** — một cột (tên gợi ý `sensitivity`) với các mức kiểu `none / health / privileged / client`, có **đường chuyển đổi an toàn** từ hai cờ hiện tại (điền giá trị dữ liệu cũ trong migration, một hàm chung quyết định ẩn MCP / cấm chia sẻ / thời hạn âm thanh, ghi đồng bộ hai cờ cũ cho tới khi gỡ).
+- Đề xuất cho các PR sau: **một mô hình mức nhạy cảm chung** — một cột (tên gợi ý `sensitivity`) với các mức `normal / medical / privileged / client` (bộ giá trị đã chốt ở đặc tả Gói KTS, PR #127; buổi học sinh viên là `normal`), có **đường chuyển đổi an toàn** từ hai cờ hiện tại (điền giá trị dữ liệu cũ trong migration, một hàm chung quyết định ẩn MCP / cấm chia sẻ / thời hạn âm thanh, ghi đồng bộ hai cờ cũ cho tới khi gỡ).
 - Tên và danh sách giá trị cuối cùng chốt thống nhất với đặc tả Gói KTS (`docs/P3-dac-ta-goi-kts.md` — bản nháp hai bên đang dùng bộ tên khác nhau: `normal|medical|privileged|client` và `none|health|privileged|client`) khi làm PR thực tế đầu tiên; chủ dự án quyết sau.
 - Rủi ro: migration sai làm lộ dữ liệu nhạy cảm — bắt buộc backfill đúng, test quyền theo từng mức trước và sau migration.
 - **KHÔNG đổi gì code hay DB ở bước này.**
@@ -168,4 +168,4 @@ Gói sinh viên **không phụ thuộc** Archi-Flow hay Xaydung360. Việc nối
 2. Ảnh có vào link chia sẻ nhóm học không (đề xuất không)?
 3. Có cho người dùng tự tạo môn tùy ý (từ điển tự viết từ đầu) không?
 4. Cột dữ liệu riêng cho việc tự khai onboarding hay dùng cấu hình hiện có (quyết khi làm P2-01)?
-5. Tên và bộ giá trị của cột `sensitivity` chung — chốt thống nhất với đặc tả Gói KTS khi làm PR thực tế đầu tiên.
+5. Cột `sensitivity`: đã chốt tên `sessions.sensitivity` với bộ giá trị `normal / medical / privileged / client` theo đặc tả Gói KTS; migration nằm ở P3-01, gói sinh viên dùng lại, không tạo cột riêng.
