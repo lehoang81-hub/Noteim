@@ -547,7 +547,8 @@
     "teamSharedBy": "Ghi bởi {name}",
     "teamEmpty": "Chưa có dữ liệu nhóm trong khoảng này",
     "decisionsAll": "{count, plural, other {Xem tất cả # quyết định}}",
-    "decisionsLess": "Thu gọn"
+    "decisionsLess": "Thu gọn",
+    "notReady": "Tổng quan đang được hoàn thiện cho dữ liệu thật của bạn. Thư viện, ghi âm và Việc vẫn dùng bình thường."
   },
   "record": {
     "statusRecording": "Ghi",

@@ -547,7 +547,8 @@
     "teamSharedBy": "Recorded by {name}",
     "teamEmpty": "No team data in this range",
     "decisionsAll": "{count, plural, one {See # decision} other {See all # decisions}}",
-    "decisionsLess": "Show less"
+    "decisionsLess": "Show less",
+    "notReady": "Overview is still being built for your real data. Library, recording and Tasks work as usual."
   },
   "debug": {
     "title": "Test panel",
