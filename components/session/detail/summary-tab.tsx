@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ClipboardCopy, Download, Ellipsis, Languages, Link2, Pencil, Quote, Scissors, ListPlus, Loader2, X } from "lucide-react";
+import { Check, ClipboardCopy, Download, Ellipsis, Languages, Link2, Pencil, Quote, Scissors, ListPlus, Loader2, Volume2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { SummaryBullet, UserNote } from "@/components/session/summary-bullet";
@@ -356,7 +356,18 @@ export function SummaryTab({
       </div>
       {/* Nội dung bản tóm tắt theo ngôn ngữ của bản đang xem: lang để chữ Hàn
           không ngắt giữa từ và trình đọc màn hình đọc đúng giọng (Mục 2 review #52) */}
-      <p lang={verLang} className="mt-1 text-body text-ink">{version.executive_summary}</p>
+      {/* Việc 6 (14/12): lời chép quá ít, máy chủ bỏ qua tóm tắt (không gọi AI,
+          không bịa nội dung) thì tóm tắt rỗng, topics rỗng. Hiện thông báo quá
+          ít lời, KHÔNG có nút thử lại vô ích; vẫn nghe lại và sửa lời tay,
+          sửa đủ dài rồi tóm tắt lại vẫn chạy bình thường. */}
+      {version.executive_summary.trim() ? (
+        <p lang={verLang} className="mt-1 text-body text-ink">{version.executive_summary}</p>
+      ) : (
+        <div role="status" className="mt-2 flex items-start gap-2 rounded-control border border-line bg-surface-2 px-3 py-2.5">
+          <Volume2 aria-hidden={true} className="mt-0.5 size-4 shrink-0 text-ink-3" strokeWidth={1.75} />
+          <p className="text-small text-ink-2">{ts("tooShortBanner")}</p>
+        </div>
+      )}
 
       {ordered.map((section) => (
         <section key={section.id} className="mt-8">
