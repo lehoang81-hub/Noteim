@@ -11,6 +11,7 @@
  * buổi vẫn là "Bản ghi thử: chưa lưu âm thanh".
  */
 import { eq } from "drizzle-orm";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { getDb } from "@/lib/db";
@@ -114,7 +115,9 @@ export const POST = routeHandler(async (request: Request) => {
   // đẩy tiếp các bước còn lại.
   try {
     await initPipeline(body.session_id);
-    void driveProcess(body.session_id).catch(() => {});
+    // after(): Vercel giữ hàm sống tới khi đẩy xong (trước đây `void` — hàm bị
+    // đóng băng sau khi trả lời, lời gọi Soniox treo rồi lỗi sau ~70 giây).
+    after(() => driveProcess(body.session_id).then(() => undefined, () => undefined));
   } catch {
     // không chặn phản hồi complete nếu khởi tạo luồng lỗi — cron sẽ bắt
   }

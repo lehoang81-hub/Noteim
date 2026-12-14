@@ -2609,5 +2609,12 @@
     "historyEmpty": "No MCP read recorded yet.",
     "maskTitle": "Name-mask code table (visible only to you)",
     "maskEmpty": "No names to mask yet. Generate a draft first to build the table."
+  },
+  "appError": {
+    "title": "This page couldn't open",
+    "body": "Tap Reload to try again. Your recordings are safe.",
+    "reload": "Reload",
+    "retry": "Try again",
+    "updating": "Updating to the new version of the app..."
   }
 }

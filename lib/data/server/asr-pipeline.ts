@@ -74,6 +74,25 @@ export const STUCK_AFTER_MS = 10 * 60_000;
 /** Trần số lần đẩy cho một buổi — hết trần coi như hỏng, không đẩy nữa. */
 export const MAX_ATTEMPTS = 20;
 
+/**
+ * Giữ chỗ (lease) cho MỘT lời gọi đang đẩy một bước — fix 14/12: hai lời gọi
+ * (đẩy ngầm sau /api/audio/complete và màn processing gọi /process) cùng giành
+ * được buổi, cùng gửi Soniox; lời gọi chậm lỗi sau 70 giây ghi đè "đã xong"
+ * thành "lỗi" (buổi 19:37 phải xử lý lại, tốn phí hai lần).
+ *
+ * Quy ước `asr_updated_at`:
+ * - Lời gọi giành buổi đặt = now() → lời gọi khác KHÔNG giành được trong
+ *   ASR_LEASE_SEC giây (lớn hơn maxDuration 60 giây của /process).
+ * - Xong bước (chuyển bước, báo lỗi, hỏi Soniox chưa xong) đặt = now() −
+ *   ASR_LEASE_SEC − 1 giây ("nhả chỗ"): lời gọi kế giành được ngay.
+ * Mọi lệnh ghi trạng thái của một lời gọi đều kèm điều kiện asr_attempts = số
+ * lượt nó đã giành — lời gọi cũ, chậm không ghi đè được kết quả của lời gọi mới.
+ * Cron kẹt (STUCK_AFTER_MS 10 phút) vẫn đúng: lệch thêm 76 giây không đáng kể.
+ */
+export const ASR_LEASE_SEC = 75;
+/** Giá trị asr_updated_at "nhả chỗ" — tính bằng đồng hồ của Postgres. */
+export const ASR_RELEASED_AT = sql.raw(`now() - interval '${ASR_LEASE_SEC + 1} seconds'`);
+
 const ASR_STEPS: Record<AsrStage, number> = {
   queued: 2,
   transcribing: 3,
@@ -86,9 +105,6 @@ function logEvent(sessionId: string, event: string, extra: Record<string, unknow
   console.log(`[asr] ${JSON.stringify({ sessionId, event, ...extra, ts: new Date().toISOString() })}`);
 }
 
-function now(): Date {
-  return new Date();
-}
 
 /** Trạng thái xử lý dùng chung cho route process / processing / cron. */
 export type ProcessState = {
@@ -109,6 +125,14 @@ export function stateOf(row: SessionRec): ProcessState {
   };
 }
 
+/**
+ * Điều kiện ghi của MỘT lời gọi đẩy: đúng buổi và chưa có lời gọi nào giành
+ * buổi sau mình (asr_attempts không đổi kể từ lúc mình giành).
+ */
+function ownWrite(row: SessionRec) {
+  return and(eq(sessions.id, row.id), eq(sessions.asrAttempts, row.asrAttempts));
+}
+
 async function markFailed(row: SessionRec, code: string): Promise<void> {
   const db = getDb();
   // Tóm tắt lại sau khi sửa lời mà lỗi: KHÔNG chuyển buổi sang "failed" — nút
@@ -122,29 +146,35 @@ async function markFailed(row: SessionRec, code: string): Promise<void> {
       .set({
         asrStage: "done",
         asrError: code.slice(0, 200),
-        asrUpdatedAt: now(),
+        asrUpdatedAt: ASR_RELEASED_AT,
         status: "ready",
         failureReason: null,
         processingStep: null,
         resummarizePending: false,
       })
-      .where(eq(sessions.id, row.id));
+      .where(ownWrite(row));
     logEvent(row.id, "resummarize-failed", { code, attempts: row.asrAttempts });
     return;
   }
-  await db
+  const written = await db
     .update(sessions)
     .set({
       asrStage: "failed",
       asrError: code.slice(0, 200),
-      asrUpdatedAt: now(),
+      asrUpdatedAt: ASR_RELEASED_AT,
       status: "failed",
       failureReason: code.slice(0, 200),
       processingStep: null,
       // Trả lại phần đặt chỗ hạn mức tháng khi ASR thất bại (P0-01)
       quotaReservedSec: 0,
     })
-    .where(eq(sessions.id, row.id));
+    .where(ownWrite(row))
+    .returning({ id: sessions.id });
+  if (!written.length) {
+    // Lời gọi khác đã giành buổi sau mình (và có thể đã xong): bỏ kết quả lỗi cũ
+    logEvent(row.id, "stale-failure-dropped", { code, attempts: row.asrAttempts });
+    return;
+  }
   logEvent(row.id, "failed", { code, attempts: row.asrAttempts });
   try {
     await notifySessionPush(row.userId, row.id, "failed");
@@ -159,13 +189,13 @@ async function setStage(row: SessionRec, stage: AsrStage, extra: Partial<typeof 
     .update(sessions)
     .set({
       asrStage: stage,
-      asrUpdatedAt: now(),
+      asrUpdatedAt: ASR_RELEASED_AT,
       status: "processing",
       failureReason: null,
       asrError: null,
       ...extra,
     })
-    .where(eq(sessions.id, row.id));
+    .where(ownWrite(row));
 }
 
 function speakerNum(raw: string | null, order: string[]): number {
@@ -380,7 +410,8 @@ async function stepTranscribing(row: SessionRec, detail: DetailRec): Promise<voi
     const status = await sonioxStatus(jobId);
     if (status.status !== "completed") {
       // chưa xong — chỉ gia hạn thời điểm cập nhật; màn processing/cron hỏi lại
-      await db.update(sessions).set({ asrUpdatedAt: now() }).where(eq(sessions.id, row.id));
+      // (nhả chỗ để lần hỏi kế giành được ngay; cron kẹt tính từ mốc này)
+      await db.update(sessions).set({ asrUpdatedAt: ASR_RELEASED_AT }).where(ownWrite(row));
       logEvent(row.id, "poll", { status: status.status });
       return;
     }
@@ -594,12 +625,12 @@ async function stepSummarizing(row: SessionRec): Promise<void> {
       openTaskCount,
       asrStage: "done",
       asrError: null,
-      asrUpdatedAt: now(),
+      asrUpdatedAt: ASR_RELEASED_AT,
       resummarizeCount: resummarized ? row.resummarizeCount + 1 : row.resummarizeCount,
       resummarizePending: false,
       transcriptStale: false,
     })
-    .where(eq(sessions.id, row.id));
+    .where(ownWrite(row));
   if (resummarized) {
     await db.update(summaryVersions).set({ stale: true }).where(eq(summaryVersions.sessionId, row.id));
     console.log(`[asr] ${JSON.stringify({ sessionId: row.id, event: "resummarized", count: row.resummarizeCount + 1, topics: topics.length, tasks: openTaskCount, ts: new Date().toISOString() })}`);
@@ -622,7 +653,7 @@ export async function initPipeline(sessionId: string): Promise<void> {
   const db = getDb();
   await db
     .update(sessions)
-    .set({ asrStage: "queued", asrUpdatedAt: now(), asrError: null })
+    .set({ asrStage: "queued", asrUpdatedAt: ASR_RELEASED_AT, asrError: null })
     .where(and(eq(sessions.id, sessionId), isNull(sessions.asrStage)));
 }
 
@@ -658,15 +689,27 @@ export async function driveProcess(
 
   // Nhường quyền đẩy: chỉ MỘT lời gọi cùng lúc được xử lý một stage — lời gọi
   // khác về sau đọc lại trạng thái mới, không gọi hai lần Soniox/Gemini.
+  // Giành độc quyền (fix 14/12): so cả số lượt đã đọc (lời gọi khác giành trước
+  // thì lượt đã tăng → trượt) và mốc giữ chỗ (lời gọi khác đang chạy bước này
+  // trong ASR_LEASE_SEC giây → trượt).
   const claimed = await db
     .update(sessions)
-    .set({ asrAttempts: sql`${sessions.asrAttempts} + 1`, asrUpdatedAt: now() })
-    .where(and(eq(sessions.id, sessionId), eq(sessions.asrStage, stage)))
-    .returning({ id: sessions.id });
+    .set({ asrAttempts: sql`${sessions.asrAttempts} + 1`, asrUpdatedAt: sql`now()` })
+    .where(
+      and(
+        eq(sessions.id, sessionId),
+        eq(sessions.asrStage, stage),
+        eq(sessions.asrAttempts, row.asrAttempts),
+        sql`(${sessions.asrUpdatedAt} IS NULL OR ${sessions.asrUpdatedAt} <= now() - interval '${sql.raw(String(ASR_LEASE_SEC))} seconds')`,
+      ),
+    )
+    .returning({ id: sessions.id, asrAttempts: sessions.asrAttempts });
   if (!claimed.length) {
     const fresh = (await db.select().from(sessions).where(eq(sessions.id, sessionId)).limit(1))[0];
     return fresh ? stateOf(fresh) : null;
   }
+  // Từ đây mọi lệnh ghi của lời gọi này kèm điều kiện lượt = lượt vừa giành
+  row = { ...row, asrAttempts: claimed[0]!.asrAttempts };
 
   const detail = await ensureDetail(sessionId);
 
@@ -674,8 +717,8 @@ export async function driveProcess(
     // Thử lại: quay về queued rồi đẩy tiếp bước queued trong cùng lần gọi
     await db
       .update(sessions)
-      .set({ asrStage: "queued", asrError: null, status: "processing", failureReason: null, asrUpdatedAt: now() })
-      .where(eq(sessions.id, sessionId));
+      .set({ asrStage: "queued", asrError: null, status: "processing", failureReason: null })
+      .where(ownWrite(row));
     await stepQueued(row, detail, opts?.rethrowQuota);
   } else if (stage === "queued") {
     await stepQueued(row, detail, opts?.rethrowQuota);
@@ -695,6 +738,6 @@ export async function retryPipeline(sessionId: string): Promise<void> {
   const db = getDb();
   await db
     .update(sessions)
-    .set({ asrStage: "queued", asrError: null, status: "processing", failureReason: null, processingStep: 1, asrUpdatedAt: now() })
+    .set({ asrStage: "queued", asrError: null, status: "processing", failureReason: null, processingStep: 1, asrUpdatedAt: ASR_RELEASED_AT })
     .where(and(eq(sessions.id, sessionId), eq(sessions.asrStage, "failed")));
 }
