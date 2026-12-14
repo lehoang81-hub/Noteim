@@ -73,7 +73,7 @@ import { resolveTemplateForUser } from "./user-templates";
 import { ApiError, type ServerContext } from "./context";
 import { hitRateLimit } from "./rate-limit";
 import { deleteObjectSafe, isAudioObjectKey } from "./r2";
-import { retryPipeline, stateOf } from "./asr-pipeline";
+import { ASR_RELEASED_AT, retryPipeline, stateOf } from "./asr-pipeline";
 import type { AsrStage } from "./asr-pipeline";
 import { FREE_CHAT_QUESTIONS_PER_SESSION, FREE_RESUMMARIZE_PER_SESSION } from "./account";
 import { GeminiError, geminiFakeActive, speakerOrder } from "./summarize";
@@ -1158,7 +1158,8 @@ export async function applySessionAction(ctx: ServerContext, id: string, action:
         .update(sessions)
         .set({
           asrStage: "summarizing",
-          asrUpdatedAt: new Date(),
+          // nhả chỗ để lời gọi /process kế giành được ngay (xem ASR_RELEASED_AT)
+          asrUpdatedAt: ASR_RELEASED_AT,
           asrError: null,
           failureReason: null,
           status: "processing",

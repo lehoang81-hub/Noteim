@@ -2609,5 +2609,12 @@
     "historyEmpty": "Chưa có lần đọc nào được ghi.",
     "maskTitle": "Bảng mã che tên (chỉ bạn thấy)",
     "maskEmpty": "Chưa có tên nào cần che. Tạo bản nháp trước để có bảng mã."
+  },
+  "appError": {
+    "title": "Chưa mở được trang này",
+    "body": "Bấm Tải lại để thử lần nữa. Bản ghi âm của bạn vẫn an toàn.",
+    "reload": "Tải lại",
+    "retry": "Thử lại",
+    "updating": "Đang cập nhật bản mới của app..."
   }
 }
