@@ -142,6 +142,28 @@ export function subscribeFlags(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+/**
+ * fix/db-treo: cờ giả lập chỉ được bẻ dữ liệu thật khi bản build cho phép.
+ * Bản production thật (Vercel, người dùng có dữ liệu thật) phải bỏ qua cờ —
+ * ngoại trừ khi đặt rõ ràng `NEXT_PUBLIC_ALLOW_DEBUG_FLAGS=1` lúc build
+ * (bản e2e). Bản dev (`next dev`) luôn cho phép để duyệt trạng thái.
+ */
+export function debugFlagsAllowed(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" ||
+    process.env.NEXT_PUBLIC_ALLOW_DEBUG_FLAGS === "1"
+  );
+}
+
+/**
+ * Cờ có hiệu lực tại thời điểm gọi. Lớp dữ liệu remote dùng hàm này thay
+ * getFlags() ở mọi điểm bẻ dữ liệu, để bảng ?debug=1 không đè hạn mức,
+ * điều khoản hay kết quả của người dùng thật trên production.
+ */
+export function effectiveFlags(): DebugFlags {
+  return debugFlagsAllowed() ? getFlags() : DEFAULTS;
+}
+
 /** Đọc cờ trong component. Máy chủ luôn thấy giá trị mặc định. */
 export function useDebugFlags(): DebugFlags {
   return useSyncExternalStore(subscribeFlags, getFlags, () => DEFAULTS);
