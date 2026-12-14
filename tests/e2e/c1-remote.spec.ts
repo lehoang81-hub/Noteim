@@ -255,24 +255,26 @@ test.describe("chế độ remote — quyền dữ liệu giữa hai người (A
     await dangXuat(page);
   });
 
-  test("buổi tạo mới tự hoàn tất xử lý và sinh nội dung (hoàn tất lười phía máy chủ)", async ({ page }) => {
+  test("buổi NHẬP FILE không sinh nội dung mẫu — giữ trạng thái chờ âm thanh (P-IMP)", async ({ page }) => {
     test.setTimeout(120_000);
     await dangNhapDemo(page);
     const sessionId = await taoBuoiQuaApi(page, "Buổi xử lý thử");
-    // Chờ đủ 5 bước × 1,6 giây thì lần hỏi gần nhất hoàn tất và sinh nội dung
+    // Quá đủ 5 bước × 1,6 giây của luồng mockup cũ: buổi nhập PHẢI vẫn chờ
+    // âm thanh, tuyệt đối không sinh tóm tắt/chủ đề mẫu (lỗi thật ngày 14/12)
     await page.waitForTimeout(9_500);
     const proc = (await (await page.request.get(`/api/data/sessions/${sessionId}/processing`)).json()) as {
       status: string;
       step: number;
     };
-    expect(proc.status).toBe("ready");
-    expect(proc.step).toBe(6);
+    expect(proc.status).toBe("processing");
+    expect(proc.step).toBe(1);
     const detail = (await (await page.request.get(`/api/data/sessions/${sessionId}`)).json()) as {
-      detail: { status: string; executive_summary: string; topics: unknown[] };
+      detail: { status: string; awaiting_audio: boolean; executive_summary: string; topics: unknown[] };
     };
-    expect(detail.detail.status).toBe("ready");
-    expect(detail.detail.executive_summary.length).toBeGreaterThan(0);
-    expect(detail.detail.topics.length).toBeGreaterThan(0);
+    expect(detail.detail.status).toBe("processing");
+    expect(detail.detail.awaiting_audio).toBe(true);
+    expect(detail.detail.executive_summary).toBe("");
+    expect(detail.detail.topics.length).toBe(0);
     await dangXuat(page);
   });
 
