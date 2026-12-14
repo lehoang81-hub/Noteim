@@ -977,7 +977,12 @@
     "privilegedModeTurnOn": "고객 미팅 세션으로 표시",
     "privilegedModeTurnOff": "고객 미팅 표시 해제",
     "privilegedModeOnToast": "표시됨: 오디오 7일 보관(조정 가능), 공개 링크 차단, MCP에서 숨김.",
-    "privilegedModeOffToast": "고객 미팅 표시를 해제했습니다."
+    "privilegedModeOffToast": "고객 미팅 표시를 해제했습니다.",
+    "clientDataBadge": "스튜디오 고객 세션",
+    "clientModeTurnOn": "스튜디오 고객 세션(KTS 패키지)으로 전환",
+    "clientModeTurnOff": "스튜디오 고객 세션 모드 끄기",
+    "clientModeOnToast": "스튜디오 고객 세션으로 전환했습니다.",
+    "clientModeOffToast": "스튜디오 고객 세션 모드를 껐습니다."
   },
   "transcript": {
     "searchLabel": "녹취록에서 검색",

@@ -2,6 +2,8 @@
 
 import { Check, Eye, History, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
+
+import { sensitivityOf } from "@/lib/data/sensitivity";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -26,7 +28,8 @@ export function LegalMcpPanel({ detail }: { detail: SessionDetail }) {
   const [historyTick, setHistoryTick] = useState(0);
 
   const allowed = detail.mcp_allowed === true;
-  const visible = detail.is_privileged === true && detail.is_sample !== true && me.data?.lawyer_beta_eligible === true;
+  // P3-01: luật qua MỘT module — chỉ buổi privileged có công tắc MCP; client (KTS) chưa có
+  const visible = sensitivityOf(detail) === "privileged" && detail.is_sample !== true && me.data?.lawyer_beta_eligible === true;
 
   const history = useData(() => (allowed ? data.sessions.getMcpAccessLog(detail.id) : Promise.resolve({ entries: [] })), [
     detail.id,

@@ -534,7 +534,9 @@ export function RecordScreen() {
       ? tLib("clinicalSessionAt", { time: clock })
       : snapshot.isPrivileged
         ? tLib("clientMeetingSessionAt", { time: clock })
-        : tLib("sessionAt", { time: clock });
+        : snapshot.isClientData
+          ? tLib("clientMeetingSessionAt", { time: clock })
+          : tLib("sessionAt", { time: clock });
     const geo = geoRef.current;
     setFolding(true); // khoảnh khắc "Kết thúc ghi": dải giọng gấp thành thẻ
     try {
@@ -554,6 +556,8 @@ export function RecordScreen() {
           consent: snapshot.consent,
           is_health_data: snapshot.isHealthData || undefined,
           is_privileged: snapshot.isPrivileged || undefined,
+          sensitivity: snapshot.isClientData ? "client" : undefined,
+          is_client_data: snapshot.isClientData || undefined,
           // Kết quả rà thiếu gần nhất và câu hỏi chờ Hỏi AI đi kèm buổi (GC-04,
           // đặc tả v1.1 §4.5): chưa rà/bấm Hỏi AI lần nào thì không có
           gap_check: snapshot.gapCheck

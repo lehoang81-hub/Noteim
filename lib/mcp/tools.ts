@@ -10,7 +10,9 @@
  * - Mô tả công cụ bằng tiếng Anh (có cảnh báo dữ liệu ghi âm không đáng tin), nội dung trả về giữ nguyên tiếng Việt.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or, notInArray } from "drizzle-orm";
+
+import { SENSITIVITY_MCP_HIDDEN_LEVELS } from "@/lib/data/sensitivity";
 import { z } from "zod";
 
 import { getDb } from "@/lib/db";
@@ -235,6 +237,8 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
               isNull(sessions.deletedAt),
               eq(sessions.isSample, false),
               eq(sessions.isHealthData, false),
+              // P3-01: mức 'client' (Gói KTS) ẩn hoàn toàn khỏi MCP — KTS chưa có công tắc
+              notInArray(sessions.sensitivity, [...SENSITIVITY_MCP_HIDDEN_LEVELS]),
               // P1.7b bước 5: buổi luật sư chỉ lọt khi chủ đã bật công tắc MCP và /admin bật cờ
               callerLawyerMcp
                 ? or(eq(sessions.isPrivileged, false), eq(sessions.mcpAllowed, true))
@@ -284,6 +288,8 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
         isNull(sessions.deletedAt),
         eq(sessions.isSample, false),
         eq(sessions.isHealthData, false),
+        // P3-01: mức 'client' (Gói KTS) ẩn hoàn toàn khỏi MCP — KTS chưa có công tắc
+        notInArray(sessions.sensitivity, [...SENSITIVITY_MCP_HIDDEN_LEVELS]),
         // P1.7b bước 5: buổi luật sư chỉ lọt khi chủ đã bật công tắc MCP và /admin bật cờ
         callerLawyerMcp
           ? or(eq(sessions.isPrivileged, false), eq(sessions.mcpAllowed, true))
@@ -391,6 +397,8 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
           eq(sessions.isSample, false),
           eq(sessions.isHealthData, false),
           eq(sessions.isPrivileged, false),
+          // P3-01: mức 'client' (Gói KTS) ẩn hoàn toàn khỏi MCP — KTS chưa có công tắc
+          notInArray(sessions.sensitivity, [...SENSITIVITY_MCP_HIDDEN_LEVELS]),
         ];
         if (args.since) conds.push(gte(sessions.createdAt, parseVnDayStart(args.since)));
         if (args.until) conds.push(lte(sessions.createdAt, parseVnDayEnd(args.until)));
@@ -437,6 +445,8 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
               eq(sessions.isSample, false),
               eq(sessions.isHealthData, false),
               eq(sessions.isPrivileged, false),
+              // P3-01: mức 'client' (Gói KTS) ẩn hoàn toàn khỏi MCP — KTS chưa có công tắc
+              notInArray(sessions.sensitivity, [...SENSITIVITY_MCP_HIDDEN_LEVELS]),
               inArray(sessions.id, Array.from(allIds)),
             ),
           );
@@ -570,6 +580,7 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
               isNull(sessions.deletedAt),
               eq(sessions.isSample, false),
               eq(sessions.isHealthData, false),
+              notInArray(sessions.sensitivity, [...SENSITIVITY_MCP_HIDDEN_LEVELS]),
               callerLawyerMcp
                 ? or(eq(sessions.isPrivileged, false), eq(sessions.mcpAllowed, true))
                 : eq(sessions.isPrivileged, false),
@@ -805,6 +816,8 @@ export function createNoteimMcpServer(caller: AuthenticatedMcpCaller, serverOrig
               eq(sessions.isSample, false),
               eq(sessions.isHealthData, false),
               eq(sessions.isPrivileged, false),
+              // P3-01: mức 'client' (Gói KTS) ẩn hoàn toàn khỏi MCP — KTS chưa có công tắc
+              notInArray(sessions.sensitivity, [...SENSITIVITY_MCP_HIDDEN_LEVELS]),
             ),
           )
           .limit(1)

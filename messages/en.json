@@ -874,7 +874,12 @@
     "privilegedModeTurnOn": "Mark as client-meeting session",
     "privilegedModeTurnOff": "Unmark client-meeting session",
     "privilegedModeOnToast": "Marked: audio kept 7 days (adjustable), public links blocked, hidden from MCP.",
-    "privilegedModeOffToast": "Client-meeting mark removed."
+    "privilegedModeOffToast": "Client-meeting mark removed.",
+    "clientDataBadge": "Studio client session",
+    "clientModeTurnOn": "Switch to studio client session (KTS package)",
+    "clientModeTurnOff": "Turn off studio client session mode",
+    "clientModeOnToast": "Switched to studio client session.",
+    "clientModeOffToast": "Studio client session mode turned off."
   },
   "transcript": {
     "searchLabel": "Search in transcript",

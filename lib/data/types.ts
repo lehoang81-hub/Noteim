@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DoctorPrefsSchema } from "@/lib/doctor/types";
 import { LawyerPrefsSchema } from "@/lib/lawyer/types";
+import { KtsPrefsSchema } from "@/lib/kts/types";
 
 /*
  * Kiểu dữ liệu của Noteim. Nguồn sự thật: docs/04-data-contract.md.
@@ -98,8 +99,12 @@ export const User = z.object({
   doctor_beta_eligible: z.boolean().optional().catch(false),
   /** P1.7b Gói luật sư: cấu hình chế độ buổi làm việc với khách hàng. */
   lawyer_prefs: LawyerPrefsSchema.nullable().optional().catch(null),
+  /** P3-01 Gói KTS: cấu hình chế độ "Buổi khách hàng của studio" của studio. */
+  kts_prefs: KtsPrefsSchema.nullable().optional().catch(null),
   /** P1.7b: chỉ true khi email có trong beta_allowlist và /admin bật Gói luật sư. */
   lawyer_beta_eligible: z.boolean().optional().catch(false),
+  /** P3-01 Gói KTS: chỉ true khi email có trong beta_allowlist và /admin bật Gói KTS. */
+  kts_beta_eligible: z.boolean().optional().catch(false),
 });
 export type User = z.infer<typeof User>;
 export type ListeningPrefs = NonNullable<User["listening_prefs"]>;
@@ -213,6 +218,8 @@ export const Session = z.object({
   is_privileged: z.boolean().optional().catch(false),
   /** P1.7b bước 5: công tắc "Cho phép Claude đọc buổi này" — chỉ buổi luật sư, mặc định TẮT. */
   mcp_allowed: z.boolean().optional().catch(false),
+  /** P3-01 Gói KTS: mức nhạy cảm chung — normal | medical | privileged | client (một cột thay điều kiện rải rác). */
+  sensitivity: z.enum(["normal", "medical", "privileged", "client"]).optional().catch(undefined),
   /** Buổi tạo từ màn ghi âm hiện tại: chưa thu tiếng thật, không lưu âm thanh (chờ PR 04) */
   trial_recording: z.boolean().optional().catch(undefined),
   created_at: z.string(),

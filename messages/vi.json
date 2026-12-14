@@ -977,7 +977,12 @@
     "privilegedModeTurnOn": "Đánh dấu buổi làm việc với khách hàng",
     "privilegedModeTurnOff": "Bỏ đánh dấu buổi làm việc",
     "privilegedModeOnToast": "Đã đánh dấu: âm thanh giữ 7 ngày (chỉnh được), cấm link công khai, ẩn khỏi MCP.",
-    "privilegedModeOffToast": "Đã bỏ đánh dấu buổi làm việc với khách hàng."
+    "privilegedModeOffToast": "Đã bỏ đánh dấu buổi làm việc với khách hàng.",
+    "clientDataBadge": "Buổi khách hàng của studio",
+    "clientModeTurnOn": "Chuyển thành Buổi khách hàng của studio (Gói KTS)",
+    "clientModeTurnOff": "Tắt chế độ Buổi khách hàng của studio",
+    "clientModeOnToast": "Đã chuyển thành Buổi khách hàng của studio.",
+    "clientModeOffToast": "Đã tắt chế độ Buổi khách hàng của studio."
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",

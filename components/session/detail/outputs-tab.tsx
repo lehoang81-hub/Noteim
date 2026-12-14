@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Banner, SkeletonParagraph } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { data, DataError, useData, type SessionDetail } from "@/lib/data";
+import { sensitivityOf } from "@/lib/data/sensitivity";
 import { shortDate } from "@/lib/format";
 import {
   buildGoogleCalendarUrl,
@@ -68,8 +69,11 @@ export function OutputsTab({
 
   const me = useData(() => data.account.me(), []);
   const isSample = detail.is_sample === true;
-  const isClinicalSession = detail.is_health_data === true;
-  const isLegalSession = detail.is_privileged === true;
+  // P3-01: mức nhạy cảm đọc qua MỘT module (client = "Buổi khách hàng của studio")
+  const isClinicalSession = sensitivityOf(detail) === "medical";
+  const isLegalSession = sensitivityOf(detail) === "privileged";
+  const isClientSession = sensitivityOf(detail) === "client";
+  void isClientSession; // bước 4 (needs_profile) dùng để render KtsOutputsSection
   const outputsBlockedBySample = isSample && !isClinicalSession && !isLegalSession;
   const list = useData(
     () =>
