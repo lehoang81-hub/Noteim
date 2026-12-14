@@ -53,7 +53,12 @@ function clientOptions() {
     // Pooler của Supabase chạy chế độ transaction: phải tắt prepare
     // (chuẩn nối serverless theo §1.3).
     prepare: false,
-    max: isPglite ? 1 : isVercel ? 2 : 5,
+    // Mỗi kết nối chỉ chạy MỘT truy vấn tại một thời điểm (max_pipeline 1): mặc định của
+    // postgres.js là xếp tới 100 truy vấn chồng lên một kết nối, mà pooler Supavisor chế độ
+    // transaction xử lý kém → kết nối kẹt ở ClientRead tới statement_timeout (đã đo 14/12).
+    // Bù lại cho phép nhiều kết nối hơn trên Vercel.
+    max: isPglite ? 1 : isVercel ? 4 : 5,
+    max_pipeline: 1,
     idle_timeout: isPglite ? 20 : 5,
     connect_timeout: 10,
     ...(isPglite ? {} : { max_lifetime: 90 }),
