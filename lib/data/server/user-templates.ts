@@ -11,6 +11,7 @@ import { desc, eq } from "drizzle-orm";
 
 import type { Template } from "@/lib/data/types";
 import { getDb } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import { userTemplates, type UserTemplateRow } from "@/lib/db/schema";
 import {
   CreateUserTemplateSchema,
@@ -41,12 +42,15 @@ function toRecord(row: UserTemplateRow): UserTemplateRecord {
 }
 
 export async function listUserTemplates(ctx: ServerContext): Promise<UserTemplateRecord[]> {
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(userTemplates)
-    .where(eq(userTemplates.userId, ctx.userId))
-    .orderBy(desc(userTemplates.createdAt));
+  const rows = await withReadRetry(
+    (d) =>
+      d
+        .select()
+        .from(userTemplates)
+        .where(eq(userTemplates.userId, ctx.userId))
+        .orderBy(desc(userTemplates.createdAt)),
+    { label: "templates.list" },
+  );
   return rows.map(toRecord);
 }
 
@@ -54,9 +58,10 @@ async function getOwnedRow(ctx: ServerContext, id: string): Promise<UserTemplate
   if (!UUID_RE.test(id)) {
     throw new ApiError(404, "not_found", "Không tìm thấy mẫu tùy chỉnh.");
   }
-  const db = getDb();
   const row = (
-    await db.select().from(userTemplates).where(eq(userTemplates.id, id)).limit(1)
+    await withReadRetry((d) => d.select().from(userTemplates).where(eq(userTemplates.id, id)).limit(1), {
+      label: "templates.get",
+    })
   )[0];
   if (!row) {
     throw new ApiError(404, "not_found", "Không tìm thấy mẫu tùy chỉnh.");

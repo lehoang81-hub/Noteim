@@ -11,6 +11,7 @@
 import { desc, eq, lt, sql } from "drizzle-orm";
 
 import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import { appErrors, betaAllowlist, feedback, users } from "@/lib/db/schema";
 
 export function isBetaInviteOnly(): boolean {
@@ -47,22 +48,18 @@ export async function checkBetaAccess(email: string): Promise<BetaAccessCheck> {
   if (isAdminEmail(normalized)) return { allowed: true, reason: "admin" };
   if (!isDatabaseConfigured()) return { allowed: false, reason: "not_invited" };
 
-  const db = getDb();
-
   // 1. Miễn cho người dùng hiện có (grandfather)
-  const [existing] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(sql`lower(${users.email}) = ${normalized}`)
-    .limit(1);
+  const [existing] = await withReadRetry(
+    (d) => d.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${normalized}`).limit(1),
+    { label: "beta.grandfather" },
+  );
   if (existing) return { allowed: true, reason: "grandfathered" };
 
   // 2. Kiểm tra danh sách mời beta_allowlist
-  const [invited] = await db
-    .select({ email: betaAllowlist.email })
-    .from(betaAllowlist)
-    .where(eq(betaAllowlist.email, normalized))
-    .limit(1);
+  const [invited] = await withReadRetry(
+    (d) => d.select({ email: betaAllowlist.email }).from(betaAllowlist).where(eq(betaAllowlist.email, normalized)).limit(1),
+    { label: "beta.allowlist" },
+  );
   if (invited) return { allowed: true, reason: "allowlisted" };
 
   return { allowed: false, reason: "not_invited" };
@@ -74,12 +71,15 @@ export async function isDoctorBetaEligible(email?: string | null): Promise<boole
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
   if (!normalized || !isDatabaseConfigured()) return false;
-  const db = getDb();
-  const [row] = await db
-    .select({ doctorBetaEnabled: betaAllowlist.doctorBetaEnabled })
-    .from(betaAllowlist)
-    .where(eq(betaAllowlist.email, normalized))
-    .limit(1);
+  const [row] = await withReadRetry(
+    (d) =>
+      d
+        .select({ doctorBetaEnabled: betaAllowlist.doctorBetaEnabled })
+        .from(betaAllowlist)
+        .where(eq(betaAllowlist.email, normalized))
+        .limit(1),
+    { label: "beta.doctor" },
+  );
   return row?.doctorBetaEnabled === true;
 }
 
@@ -88,12 +88,15 @@ export async function isLawyerBetaEligible(email?: string | null): Promise<boole
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
   if (!normalized || !isDatabaseConfigured()) return false;
-  const db = getDb();
-  const [row] = await db
-    .select({ lawyerBetaEnabled: betaAllowlist.lawyerBetaEnabled })
-    .from(betaAllowlist)
-    .where(eq(betaAllowlist.email, normalized))
-    .limit(1);
+  const [row] = await withReadRetry(
+    (d) =>
+      d
+        .select({ lawyerBetaEnabled: betaAllowlist.lawyerBetaEnabled })
+        .from(betaAllowlist)
+        .where(eq(betaAllowlist.email, normalized))
+        .limit(1),
+    { label: "beta.lawyer" },
+  );
   return row?.lawyerBetaEnabled === true;
 }
 
@@ -103,12 +106,15 @@ export async function isLawyerMcpEligible(email?: string | null): Promise<boolea
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
   if (!normalized || !isDatabaseConfigured()) return false;
-  const db = getDb();
-  const [row] = await db
-    .select({ lawyerMcpEnabled: betaAllowlist.lawyerMcpEnabled })
-    .from(betaAllowlist)
-    .where(eq(betaAllowlist.email, normalized))
-    .limit(1);
+  const [row] = await withReadRetry(
+    (d) =>
+      d
+        .select({ lawyerMcpEnabled: betaAllowlist.lawyerMcpEnabled })
+        .from(betaAllowlist)
+        .where(eq(betaAllowlist.email, normalized))
+        .limit(1),
+    { label: "beta.lawyerMcp" },
+  );
   return row?.lawyerMcpEnabled === true;
 }
 

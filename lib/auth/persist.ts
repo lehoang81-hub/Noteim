@@ -14,6 +14,7 @@
 import { eq, sql } from "drizzle-orm";
 
 import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import { accounts, users } from "@/lib/db/schema";
 
 /** Người dùng demo của chế độ AUTH_FAKE (chỉ dùng cho e2e). */
@@ -102,8 +103,9 @@ export async function ensureUserAndAccount(
 /** Đọc người dùng theo id — dùng cho hook phiên phía máy chủ. */
 export async function getUserById(id: string) {
   if (!isDatabaseConfigured()) return null;
-  const db = getDb();
-  const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  const [row] = await withReadRetry((d) => d.select().from(users).where(eq(users.id, id)).limit(1), {
+    label: "auth.userById",
+  });
   return row ?? null;
 }
 

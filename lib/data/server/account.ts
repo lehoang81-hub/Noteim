@@ -9,6 +9,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import {
   mcpAuthCodes,
   mcpClients,
@@ -94,9 +95,10 @@ export function toUser(row: UserRow, doctorBetaEligible = false, lawyerBetaEligi
 }
 
 export async function getMe(ctx: ServerContext): Promise<User> {
-  const db = getDb();
   const [row, doctorBeta, lawyerBeta] = await Promise.all([
-    db.select().from(users).where(eq(users.id, ctx.userId)).limit(1).then((r) => r[0]),
+    withReadRetry((d) => d.select().from(users).where(eq(users.id, ctx.userId)).limit(1).then((r) => r[0]), {
+      label: "me.row",
+    }),
     isDoctorBetaEligible(ctx.email),
     isLawyerBetaEligible(ctx.email),
   ]);
@@ -235,19 +237,22 @@ export type TermsStatus = {
 
 /** Kiểm tra người dùng đã đồng ý đúng phiên bản điều khoản & riêng tư hiện hành chưa (P0-02). */
 export async function getTermsStatus(ctx: ServerContext): Promise<TermsStatus> {
-  const db = getDb();
   const row = (
-    await db
-      .select({ acceptedAt: termsAcceptances.acceptedAt })
-      .from(termsAcceptances)
-      .where(
-        and(
-          eq(termsAcceptances.userId, ctx.userId),
-          eq(termsAcceptances.termsVersion, CURRENT_TERMS_VERSION),
-          eq(termsAcceptances.privacyVersion, CURRENT_PRIVACY_VERSION),
-        ),
-      )
-      .limit(1)
+    await withReadRetry(
+      (d) =>
+        d
+          .select({ acceptedAt: termsAcceptances.acceptedAt })
+          .from(termsAcceptances)
+          .where(
+            and(
+              eq(termsAcceptances.userId, ctx.userId),
+              eq(termsAcceptances.termsVersion, CURRENT_TERMS_VERSION),
+              eq(termsAcceptances.privacyVersion, CURRENT_PRIVACY_VERSION),
+            ),
+          )
+          .limit(1),
+      { label: "me.terms" },
+    )
   )[0];
   return {
     accepted: Boolean(row),

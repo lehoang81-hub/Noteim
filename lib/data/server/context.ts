@@ -14,6 +14,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/nextauth-options";
 import { FAKE_USER_B_ID, FAKE_USER_ID } from "@/lib/auth/persist";
 import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { withReadRetry } from "@/lib/db/with-retry";
 import { termsAcceptances, users, workspaceMembers, workspaces } from "@/lib/db/schema";
 import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 
@@ -74,19 +75,22 @@ export async function requireContext(opts?: { skipTermsCheck?: boolean }): Promi
   }
   const ctx = await ensureUserWorkspace(userId, sessionUser?.email ?? "");
   if (!opts?.skipTermsCheck) {
-    const db = getDb();
     const accepted = (
-      await db
-        .select({ id: termsAcceptances.id })
-        .from(termsAcceptances)
-        .where(
-          and(
-            eq(termsAcceptances.userId, ctx.userId),
-            eq(termsAcceptances.termsVersion, CURRENT_TERMS_VERSION),
-            eq(termsAcceptances.privacyVersion, CURRENT_PRIVACY_VERSION),
-          ),
-        )
-        .limit(1)
+      await withReadRetry(
+        (d) =>
+          d
+            .select({ id: termsAcceptances.id })
+            .from(termsAcceptances)
+            .where(
+              and(
+                eq(termsAcceptances.userId, ctx.userId),
+                eq(termsAcceptances.termsVersion, CURRENT_TERMS_VERSION),
+                eq(termsAcceptances.privacyVersion, CURRENT_PRIVACY_VERSION),
+              ),
+            )
+            .limit(1),
+        { label: "ctx.terms" },
+      )
     )[0];
     if (!accepted) {
       throw new ApiError(
@@ -116,7 +120,11 @@ export async function requireContext(opts?: { skipTermsCheck?: boolean }): Promi
 export async function ensureUserWorkspace(userId: string, email: string): Promise<ServerContext> {
   const db = getDb();
 
-  let user = (await db.select().from(users).where(eq(users.id, userId)).limit(1))[0];
+  let user = (
+    await withReadRetry((d) => d.select().from(users).where(eq(users.id, userId)).limit(1), {
+      label: "ctx.ensureUser",
+    })
+  )[0];
   if (!user) {
     const cleanEmail = (email || `user-${userId.slice(0, 8)}@noteim.local`).toLowerCase();
     await db
@@ -132,7 +140,11 @@ export async function ensureUserWorkspace(userId: string, email: string): Promis
         theme: "system",
       })
       .onConflictDoNothing({ target: users.email });
-    user = (await db.select().from(users).where(eq(users.id, userId)).limit(1))[0];
+    user = (
+      await withReadRetry((d) => d.select().from(users).where(eq(users.id, userId)).limit(1), {
+        label: "ctx.ensureUser.reread",
+      })
+    )[0];
     if (!user) {
       // Email trùng với người dùng khác: không tự ghép tài khoản — từ chối rõ ràng
       throw new ApiError(403, "email_taken", "Email này đã dùng cho tài khoản khác");
@@ -140,11 +152,15 @@ export async function ensureUserWorkspace(userId: string, email: string): Promis
   }
 
   let ws = (
-    await db
-      .select()
-      .from(workspaces)
-      .where(and(eq(workspaces.ownerUserId, userId), eq(workspaces.kind, "personal")))
-      .limit(1)
+    await withReadRetry(
+      (d) =>
+        d
+          .select()
+          .from(workspaces)
+          .where(and(eq(workspaces.ownerUserId, userId), eq(workspaces.kind, "personal")))
+          .limit(1),
+      { label: "ctx.ensureWs" },
+    )
   )[0];
   if (!ws) {
     const id = `w-${userId.slice(0, 8)}`;
@@ -152,15 +168,23 @@ export async function ensureUserWorkspace(userId: string, email: string): Promis
       .insert(workspaces)
       .values({ id, kind: "personal", name: "", ownerUserId: userId, plan: user.plan })
       .onConflictDoNothing({ target: workspaces.id });
-    ws = (await db.select().from(workspaces).where(eq(workspaces.id, id)).limit(1))[0];
+    ws = (
+      await withReadRetry((d) => d.select().from(workspaces).where(eq(workspaces.id, id)).limit(1), {
+        label: "ctx.ensureWs.reread",
+      })
+    )[0];
     if (!ws) {
       // Trượt id (hiếm): tìm lại theo chủ
       ws = (
-        await db
-          .select()
-          .from(workspaces)
-          .where(and(eq(workspaces.ownerUserId, userId), eq(workspaces.kind, "personal")))
-          .limit(1)
+        await withReadRetry(
+          (d) =>
+            d
+              .select()
+              .from(workspaces)
+              .where(and(eq(workspaces.ownerUserId, userId), eq(workspaces.kind, "personal")))
+              .limit(1),
+          { label: "ctx.ensureWs.refind" },
+        )
       )[0];
     }
     if (!ws) throw new ApiError(500, "workspace_create_failed", "Chưa tạo được không gian Cá nhân");
