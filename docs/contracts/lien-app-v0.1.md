@@ -1,6 +1,11 @@
-# HỢP ĐỒNG LIÊN APP v0.1 — Noteim · Archi-Flow · Xaydung360
+# HỢP ĐỒNG LIÊN APP v0.1.1 — Noteim · Archi-Flow · Xaydung360
 
-Trạng thái: BẢN NHÁP do Claude soạn, chờ chủ dự án duyệt. Căn cứ: code thật của Archi-Flow (repo tuvanthietkenhanh, `src/lib/brief-rules.ts`, `supabase/migrations`) và tài liệu thiết kế Xaydung360 (`docs/04-DATABASE-SCHEMA.sql`, bảng `change_orders`), cùng Noteim main sau #125.
+Trạng thái: BẢN NHÁP do Claude soạn. **v0.1.1 (2026-12-13)**: chủ dự án đã quyết 2 điểm — chốt thư mục tài liệu/JSON Schema là `docs/contracts/` của repo Noteim; `evidence_index.speaker` cho phép `null` kèm `speaker_named` (người nói chưa được đặt tên). Xem mục "Sổ đổi của bản" dưới đây. Căn cứ: code thật của Archi-Flow (repo tuvanthietkenhanh, `src/lib/brief-rules.ts`, `supabase/migrations`) và tài liệu thiết kế Xaydung360 (`docs/04-DATABASE-SCHEMA.sql`, bảng `change_orders`), cùng Noteim main sau #125.
+
+## Sổ đổi của bản
+
+- **v0.1.1 (2026-12-13)**: (a) chốt vị trí tài liệu và JSON Schema: `docs/contracts/` trong repo Noteim, app khác sao chép khi dùng; (b) `evidence_index.speaker` cho phép `null` kèm trường `speaker_named` — người dùng chưa đặt tên người nói thì evidence vẫn hợp lệ. Không đổi gì khác; các mục giữ nguyên v0.1.
+- **v0.1**: bản đầu tiên.
 
 ## 1. Nguyên tắc
 1. Mỗi dữ liệu có MỘT app là chủ (nguồn đúng). App khác chỉ nhận bản sao có version.
@@ -59,7 +64,8 @@ Khớp từng trường với `SurveyAnswers` thật của Archi-Flow. Noteim ch
   ],
   "field_status": { "budget.total_vnd": "ai_extracted|client_confirmed|architect_edited" },
   "evidence_index": {
-    "budget.total_vnd": { "quote": "≤200 ký tự", "timestamp_sec": 1234, "speaker": "…" }
+    "budget.total_vnd": { "quote": "≤200 ký tự", "timestamp_sec": 1234, "speaker": "Chị Lan", "speaker_named": true },
+    "members.adults": { "quote": "≤200 ký tự", "timestamp_sec": 5678, "speaker": null, "speaker_named": false }
   }
 }
 ```
@@ -69,6 +75,7 @@ Quy tắc:
 - Ngân sách: Archi-Flow dùng 100 điểm chia 8 hạng mục (bội số 5). Noteim KHÔNG tự chia điểm. Noteim gửi tổng tiền và gợi ý tiền theo hạng mục nếu khách nói. Việc đổi sang điểm do bước xác nhận của khách bên Archi-Flow.
 - Số tiền chỉ có giá trị khi tìm thấy trong bản chép (khuôn `lib/vi/money.ts`); không có thì `null` kèm "cần xác nhận".
 - Mỗi trường có giá trị phải có mục trong `evidence_index` (câu nói + mốc giây), trừ khi do KTS nhập tay.
+- Người nói: nếu người dùng đã đặt tên người nói thì `speaker` là tên đó và `speaker_named: true`; chưa đặt tên thì `speaker: null` và `speaker_named: false` — evidence vẫn hợp lệ (khuôn "không rõ ai nói" của Noteim P1.13).
 - "Mâu thuẫn" chỉ ghi các lập trường khác nhau, không phán ai đúng.
 
 ## 5. Nhập hồ sơ ở Archi-Flow (việc cần làm bên đó)
@@ -102,7 +109,7 @@ Khớp `change_orders` của Xaydung360 (`proposed_diff {before, after}`, `cost_
 ## 7. Kỹ thuật chung
 - Idempotency: khóa `(source.app, source.session_id, version, content_hash)`; gửi lại cùng nội dung không tạo bản mới.
 - Thời gian UTC ISO-8601, ngôn ngữ mặc định vi; chuỗi tự do ghi kèm `locale`.
-- Tệp lược đồ máy đọc được (JSON Schema) đặt trong `contracts/` và có test hợp đồng ở cả hai phía.
+- Tệp lược đồ máy đọc được (JSON Schema) đặt trong `docs/contracts/` của repo Noteim và có test hợp đồng ở cả hai phía.
 - Lỗi: bên nhận trả mã `{code, params}` (khuôn "AI/thuật toán trả mã, UI dịch" của Archi-Flow).
 - Xóa dữ liệu: khi khách yêu cầu, phải xóa ở cả bên gửi và bên nhận (ghi rõ trong điều khoản).
 
@@ -114,5 +121,5 @@ Khớp `change_orders` của Xaydung360 (`proposed_diff {before, after}`, `cost_
 
 ## 9. Quyết định cần chủ dự án
 - Xác nhận khách do Archi-Flow đảm nhiệm cho studio dùng Archi-Flow (khuyến nghị) hay Noteim đảm nhiệm riêng?
-- Nơi đặt thư mục `contracts/` và JSON Schema: đề nghị trong repo Noteim, sao chép sang repo kia khi dùng.
-- Khóa API riêng cho từng studio: đồng ý?
+- ~~Nơi đặt thư mục `contracts/` và JSON Schema~~ — **ĐÃ CHỐT (v0.1.1)**: đặt trong `docs/contracts/` của repo Noteim; app khác sao chép khi dùng.
+- Khóa API riêng cho từng studio: đồng ý? (còn mở)
