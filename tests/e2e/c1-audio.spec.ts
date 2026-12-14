@@ -140,7 +140,8 @@ test.describe("kho giả R2 — quyền và luồng API", () => {
     const sessionId = await taoBuoi(page.request, "Buổi chặn loại file");
 
     const wrongType = await page.request.post("/api/audio/presign", {
-      data: { session_id: sessionId, content_type: "video/mp4", size: 1000 },
+      // P-IMP mở video/mp4 cho file nhập — loại bị chặn dùng 3gp (video/3gpp)
+      data: { session_id: sessionId, content_type: "video/3gpp", size: 1000 },
     });
     expect(wrongType.status()).toBe(400);
 

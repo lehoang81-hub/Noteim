@@ -12,6 +12,7 @@ import { data, useData, type Lang } from "@/lib/data";
 import { templateName } from "@/lib/data/localize";
 import { durationParts } from "@/lib/format";
 import { takeImportFile } from "@/lib/import-file";
+import { importMimeFor, markImportFlow } from "@/lib/import/import-flow";
 import {
   clearSharedInbox,
   isIosDevice,
@@ -20,21 +21,22 @@ import {
   type ShareInboxErrorCode,
   type SharedFileEntry,
 } from "@/lib/import/shared-inbox";
+import { storeWholeFile } from "@/lib/audio/chunk-store";
+import { schedulePendingUpload } from "@/lib/audio/upload-manager";
 import { cn } from "@/lib/cn";
 
-/**
- * HOTFIX: nhập file chưa tải file lên và chưa chép lời thật — máy chủ sinh nội dung MẪU
- * (đã gây nhầm cho người dùng thật 14/12). Tắt trên production cho tới khi có tính năng nhập
- * thật (P-IMP). Bản e2e/dev bật bằng NEXT_PUBLIC_IMPORT_REAL=1 lúc build.
- */
-const IMPORT_REAL = process.env.NEXT_PUBLIC_IMPORT_REAL === "1";
-
 /*
- * Nhập file có sẵn (docs/03-screens.md mục 10, issue M4-02 + P1 Phase 1.8 M9 Web Share Target).
+ * Nhập file có sẵn (docs/03-screens.md mục 10, issue M4-02 + P1 Phase 1.8 M9 Web Share Target;
+ * P-IMP nhập file THẬT thay cho hotfix tắt nhập giả).
  * - Chọn hoặc kéo thả file âm thanh, video. Hiện tên, thời lượng (đọc bằng thẻ
  *   audio/video), dung lượng.
  * - Nhận tối đa 3 file chia sẻ từ Zalo/app khác (Android Web Share Target -> SW lưu IndexedDB -> /import?shared=1).
- * - Người dùng bấm "Tải lên" mới đi qua luồng nhập file hiện có; xóa IndexedDB khi tải xong, bấm Bỏ, hoặc đăng xuất.
+ * - Bấm "Bắt đầu": tạo buổi CHỜ ÂM THANH (không sinh nội dung mẫu), lưu NGUYÊN
+ *   FILE vào IndexedDB đúng khuôn băng ghi âm (chunk-store, khóa sessionKey)
+ *   rồi upload-manager presign → PUT thẳng lên R2 → complete — xong complete
+ *   máy chủ mới chạy chép lời Soniox + tóm tắt như buổi ghi thật.
+ * - Định dạng chặn sớm tại đây theo đúng bảng của máy chủ (import-flow);
+ *   giới hạn dung lượng/thời lượng vẫn do /api/audio/presign chốt.
  * - Trên iOS (không hỗ trợ Web Share Target): hiện hướng dẫn "Lưu vào Tệp" rồi nhập file.
  */
 
@@ -45,7 +47,7 @@ type Picked = {
   sizeBytes: number;
 };
 
-const OK_EXT = /\.(mp3|m4a|wav|aac|ogg|oga|opus|flac|webm|mp4|mov|m4v|3gp)$/i;
+const OK_EXT = /\.(mp3|m4a|wav|aac|ogg|oga|opus|flac|webm|mp4|mov|m4v)$/i;
 const EMPTY_SUB = () => () => {};
 
 function readDuration(file: File, kind: "audio" | "video"): Promise<number> {
@@ -164,6 +166,14 @@ export function ImportScreen() {
       setError(t("badFormat", { name: file.name }));
       return;
     }
+    // P-IMP: chặn sớm theo ĐÚNG bảng của máy chủ (gồm bí danh x-m4a/x-wav…)
+    // — file không nằm trong danh sách sẽ bị presign từ chối 400 như nhau,
+    // báo lỗi ngay để người dùng không chờ tải lên vô ích (định dạng 3gp…)
+    if (!importMimeFor(file)) {
+      setPicked(null);
+      setError(t("badFormat", { name: file.name }));
+      return;
+    }
     const item: Picked = { file, kind, durationSec: null, sizeBytes: file.size };
     setPicked(item);
     try {
@@ -201,9 +211,17 @@ export function ImportScreen() {
       let firstSessionId: string | null = null;
       for (const entry of sharedFiles) {
         let sec = 60;
+        const asFile = new File([entry.blob], entry.name, { type: entry.type || "" });
+        const mime = importMimeFor(asFile);
+        // P-IMP: file hộp chia sẻ lệch bảng của máy chủ thì báo rõ, giữ lại
+        // hộp thư để người dùng bỏ từng file — KHÔNG tạo buổi rồi kẹt chờ
+        if (!mime) {
+          toast.show({ tone: "error", message: t("badFormat", { name: entry.name }) });
+          setUploadingShared(false);
+          return;
+        }
         try {
-          const asFile = new File([entry.blob], entry.name, { type: entry.type || "audio/mp4" });
-          const kind = entry.type.startsWith("video/") ? "video" : "audio";
+          const kind = mime.startsWith("video/") ? "video" : "audio";
           const measured = await readDuration(asFile, kind);
           if (Number.isFinite(measured) && measured > 0) sec = Math.round(measured);
         } catch {
@@ -216,6 +234,11 @@ export function ImportScreen() {
           language,
           auto_detect_languages: autoDetect,
         });
+        // Lưu nguyên file đúng khuôn băng ghi âm rồi đưa vào hàng tải lên:
+        // presign → PUT thẳng → complete → máy chủ chạy ASR + AI như buổi thật
+        await storeWholeFile(id, asFile, mime);
+        markImportFlow(id);
+        schedulePendingUpload(id);
         if (!firstSessionId) firstSessionId = id;
       }
       await clearSharedInbox();
@@ -238,7 +261,7 @@ export function ImportScreen() {
   // fix/db-treo: hạn mức CHƯA TẢI được không coi là 0 phút — chỉ kết luận
   // vượt hạn mức tháng khi đã có dữ liệu hạn mức thật.
   const overMonth = !tooLong && quotaReady && dur !== null && dur > monthLeftSec;
-  const ready = IMPORT_REAL && picked && dur !== null && quotaReady && !tooLong && !overMonth && templateId;
+  const ready = picked && dur !== null && quotaReady && !tooLong && !overMonth && templateId;
 
   async function start() {
     if (!picked || dur === null || !templateId) return;
@@ -251,6 +274,13 @@ export function ImportScreen() {
         language,
         auto_detect_languages: autoDetect,
       });
+      const mime = importMimeFor(picked.file);
+      if (!mime) throw new Error("bad_format"); // pick() đã chặn — phòng thủ thêm
+      // Nhập THẬT (P-IMP): nguyên file vào kho cục bộ đúng khuôn băng ghi âm,
+      // buổi ở trạng thái chờ — máy chủ chỉ chạy chép lời sau khi complete
+      await storeWholeFile(id, picked.file, mime);
+      markImportFlow(id);
+      schedulePendingUpload(id);
       await clearSharedInbox();
       toast.show({ tone: "success", message: t("imported") });
       router.push(`/s/${id}/processing`);
@@ -339,7 +369,7 @@ export function ImportScreen() {
               <Button
                 variant="primary"
                 loading={uploadingShared}
-                disabled={!IMPORT_REAL || !templateId || uploadingShared}
+                disabled={!templateId || uploadingShared}
                 data-testid="shared-inbox-upload"
                 onClick={() => void handleUploadShared()}
               >
@@ -449,12 +479,6 @@ export function ImportScreen() {
             <div className="mt-4">
               <Switch checked={autoDetect} onCheckedChange={setAutoDetect} label={t("autoDetect")} />
             </div>
-
-            {!IMPORT_REAL ? (
-              <div className="mt-4" data-testid="import-not-real">
-                <BannerError>{t("notReal")}</BannerError>
-              </div>
-            ) : null}
 
             <div className="mt-6 flex flex-wrap gap-2">
               <Button variant="primary" disabled={!ready} loading={busy} onClick={() => void start()}>

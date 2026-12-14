@@ -75,6 +75,11 @@ import { resolveTemplateForUser } from "./user-templates";
 import { ApiError, type ServerContext } from "./context";
 import { hitRateLimit } from "./rate-limit";
 import { deleteObjectSafe, isAudioObjectKey } from "./r2";
+import {
+  IMPORT_AUDIO_MISSING_CODE,
+  importAudioWaitExpired,
+  isAwaitingImportAudio,
+} from "./import-wait";
 import { ASR_RELEASED_AT, retryPipeline, stateOf } from "./asr-pipeline";
 import type { AsrStage } from "./asr-pipeline";
 import { FREE_CHAT_QUESTIONS_PER_SESSION, FREE_RESUMMARIZE_PER_SESSION } from "./account";
@@ -122,6 +127,9 @@ export function toSession(row: SessionRow): Session {
     audio_url: isAudioObjectKey(row.audioPath) ? `/api/audio/${row.id}` : (row.audioPath ?? null),
     asr_stage: (row.asrStage as Session["asr_stage"]) ?? undefined,
     asr_error: row.asrError ?? undefined,
+    // P-IMP: buổi nhập file đang chờ người dùng tải file lên máy chủ — giao
+    // diện hiện "Chờ tải lên" thay vì "Đang xử lý" (không sinh nội dung mẫu)
+    awaiting_audio: isAwaitingImportAudio(row) || undefined,
     is_sample: row.isSample || undefined,
     is_health_data: row.isHealthData || undefined,
     is_privileged: row.isPrivileged || undefined,
@@ -715,6 +723,17 @@ export async function getProcessingState(ctx: ServerContext, id: string): Promis
       asr_error: state.asr_error,
     };
   }
+  // P-IMP: buổi nhập file chưa có băng — KHÔNG sinh nội dung mẫu. Giữ nguyên
+  // bước 1 (màn processing hiện băng "Đang tải lên" từ tiến độ thật của
+  // upload-manager); quá hạn chờ 24h mà vẫn không có băng thì chuyển failed
+  // với mã import_audio_missing (giao diện dịch thành chữ dễ hiểu).
+  if (isAwaitingImportAudio(row) && (await rowHasDraft(row.id))) {
+    if (importAudioWaitExpired(row)) {
+      await markImportAudioMissing(row);
+      return { status: "failed", step: PROCESS_STEPS + 1, asr_stage: null, asr_error: null };
+    }
+    return { status: "processing", step: 1, asr_stage: null, asr_error: null };
+  }
   await finalizeIfDue(ctx, row);
   const fresh = (await getDb().select().from(sessions).where(eq(sessions.id, id)).limit(1))[0] ?? row;
   if (fresh.status === "processing") {
@@ -731,8 +750,42 @@ function isRealAudioSession(row: SessionRow): boolean {
 async function finalizeIfDue(_ctx: ServerContext, row: SessionRow): Promise<void> {
   if (row.status !== "processing") return;
   if (isRealAudioSession(row)) return; // luồng ASR tự hoàn tất qua process/cron
+  // P-IMP: buổi nhập file chờ băng — tuyệt đối không dựng nội dung mẫu;
+  // quá hạn chờ thì báo failed rõ ràng (import_audio_missing), băng nếu vẫn
+  // còn trên máy người dùng sẽ tự tải lên khi mở app và buổi tự hồi phục.
+  if (isAwaitingImportAudio(row) && (await rowHasDraft(row.id))) {
+    if (importAudioWaitExpired(row)) await markImportAudioMissing(row);
+    return;
+  }
   if (Date.now() - row.createdAt.getTime() < PROCESS_STEPS * PROCESS_STEP_MS) return;
   await finalizeProcessing(row);
+}
+
+/** P-IMP: buổi còn bản nháp (draft) mới có thể là buổi nhập đang chờ file. */
+async function rowHasDraft(sessionId: string): Promise<boolean> {
+  const r = (
+    await getDb()
+      .select({ draft: sessionDetails.draft })
+      .from(sessionDetails)
+      .where(eq(sessionDetails.sessionId, sessionId))
+      .limit(1)
+  )[0];
+  return r?.draft != null;
+}
+
+/** P-IMP: buổi nhập file hết hạn chờ băng — chuyển failed với mã dễ dịch,
+ * giữ asrStage null để /api/audio/complete sau này vẫn khởi động được luồng
+ * ASR (buổi tự hồi phục khi người dùng tải file lên muộn). */
+async function markImportAudioMissing(row: SessionRow): Promise<void> {
+  await getDb()
+    .update(sessions)
+    .set({
+      status: "failed",
+      failureReason: IMPORT_AUDIO_MISSING_CODE.slice(0, 200),
+      processingStep: null,
+      asrUpdatedAt: new Date(),
+    })
+    .where(eq(sessions.id, row.id));
 }
 
 /** Danh sách đang xử lý đã đến hạn: hoàn tất để thư viện không kẹt "Đang xử lý". */
@@ -750,6 +803,12 @@ async function finalizeDueAll(ctx: ServerContext): Promise<void> {
     );
   for (const row of due) {
     if (isRealAudioSession(row)) continue; // luồng ASR tự hoàn tất qua process/cron
+    // P-IMP: buổi nhập file chờ băng — không dựng nội dung mẫu; hết hạn chờ
+    // thì báo failed (import_audio_missing) để thư viện không kẹt "Đang xử lý"
+    if (isAwaitingImportAudio(row) && (await rowHasDraft(row.id))) {
+      if (importAudioWaitExpired(row)) await markImportAudioMissing(row);
+      continue;
+    }
     await finalizeProcessing(row);
   }
 }

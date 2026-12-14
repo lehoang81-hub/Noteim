@@ -222,6 +222,9 @@ export const Session = z.object({
   sensitivity: z.enum(["normal", "medical", "privileged", "client"]).optional().catch(undefined),
   /** Buổi tạo từ màn ghi âm hiện tại: chưa thu tiếng thật, không lưu âm thanh (chờ PR 04) */
   trial_recording: z.boolean().optional().catch(undefined),
+  /** P-IMP: buổi nhập file đang chờ người dùng tải file lên máy chủ — không có
+  * nội dung, không vào luồng ASR cho tới khi /api/audio/complete nhận băng. */
+  awaiting_audio: z.boolean().optional().catch(undefined),
   created_at: z.string(),
   audio_expires_at: z.string().nullable(),
   /** P1-01 Geo-Voice Note: tọa độ lấy 1 lần lúc bắt đầu ghi (chỉ chủ buổi thấy, không lộ khi chia sẻ). */

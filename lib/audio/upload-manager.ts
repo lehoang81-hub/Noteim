@@ -107,6 +107,17 @@ function waitOnline(): Promise<void> {
   });
 }
 
+/** Đọc mã lỗi máy chủ trả về (không có thân/JSON lệch thì bỏ qua) — giao
+ * diện dịch mã thành chữ dễ hiểu (P-IMP). */
+async function errorCodeOf(res: Response): Promise<string | undefined> {
+  try {
+    const body = (await res.json()) as { error?: unknown };
+    return typeof body.error === "string" ? body.error : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** PUT thẳng lên presigned URL với tiến độ phần trăm (XHR — fetch chưa có
  * sự kiện tiến độ của phần thân tải lên). */
 function putWithProgress(url: string, blob: Blob, contentType: string, onPercent: (p: number) => void): Promise<void> {
@@ -187,9 +198,10 @@ async function uploadSessionAudioOnce(sessionId: string): Promise<void> {
           return;
         }
         // 400 loại file, 403 không phải chủ, 413 vượt trần, 503 chưa cấu hình:
-        // thử lại ngay vô ích — dừng, băng vẫn nằm trong IndexedDB (lần mở app
-        // sau retryPendingUploads quét IndexedDB và thử lại), buổi vẫn Bản ghi thử
-        setUpload({ sessionId, percent: 0, status: "failed" });
+        // thử lại ngay vô ích — dừng, băng vẫn nằm trong IndexedDB (lần mở app sau
+        // retryPendingUploads quét IndexedDB và thử lại); báo mã lỗi để giao diện
+        // nói rõ vì sao (định dạng, dung lượng, kho chưa cấu hình)
+        setUpload({ sessionId, percent: 0, status: "failed", errorCode: await errorCodeOf(presignRes) });
         removeFromPending(sessionId);
         return;
       }
@@ -221,7 +233,7 @@ async function uploadSessionAudioOnce(sessionId: string): Promise<void> {
         throw new Error("complete_retryable");
       }
       // 4xx khác (không phải chủ, vượt trần…): thử lại vô ích
-      setUpload({ sessionId, percent: 0, status: "failed" });
+      setUpload({ sessionId, percent: 0, status: "failed", errorCode: await errorCodeOf(completeRes) });
       removeFromPending(sessionId);
       return;
     } catch {

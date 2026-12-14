@@ -49,6 +49,8 @@ export function asrErrorKey(code: string | null | undefined): string {
   if (!code) return "asrErrorUnknown";
   if (code === "MONTHLY_QUOTA_EXCEEDED") return "asrErrorMonthlyQuota";
   if (code === "quota_exceeded") return "asrErrorQuota";
+  // P-IMP: buổi nhập file hết hạn chờ mà chưa có file nào tải lên máy chủ
+  if (code === "import_audio_missing") return "asrErrorImportFile";
   // Băng mất trên kho, bản chữ trống/hỏng — nhóm "file"
   if (
     code === "audio_missing" ||

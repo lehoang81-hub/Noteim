@@ -778,7 +778,8 @@
     "viewFolders": "Hồ sơ",
     "viewTabs": "Chuyển giữa buổi ghi và hồ sơ",
     "clinicalSessionAt": "Buổi khám lúc {time}",
-    "clientMeetingSessionAt": "Buổi làm việc lúc {time}"
+    "clientMeetingSessionAt": "Buổi làm việc lúc {time}",
+    "awaitingUpload": "Chờ tải lên"
   },
   "folders": {
     "title": "Hồ sơ",
@@ -992,7 +993,8 @@
     "clientModeTurnOn": "Chuyển thành Buổi khách hàng của studio (Gói KTS)",
     "clientModeTurnOff": "Tắt chế độ Buổi khách hàng của studio",
     "clientModeOnToast": "Đã chuyển thành Buổi khách hàng của studio.",
-    "clientModeOffToast": "Đã tắt chế độ Buổi khách hàng của studio."
+    "clientModeOffToast": "Đã tắt chế độ Buổi khách hàng của studio.",
+    "asrErrorImportFile": "Buổi nhập file chưa nhận được file âm thanh nào. Mở lại app để tải file trên máy lên, hoặc nhập lại file."
   },
   "transcript": {
     "searchLabel": "Tìm trong bản ghi lời",
@@ -1249,7 +1251,14 @@
     "uploadRetry": "Thử tải lại",
     "asrQuota": "Buổi ghi dài hơn hạn mức của gói hiện tại, nâng gói để xử lý được buổi dài hơn",
     "asrRetry": "Thử lại",
-    "asrMonthlyQuota": "Bạn đã dùng hết hạn mức phút xử lý AI trong tháng này. Bản ghi âm đã được lưu an toàn, bạn có thể thử xử lý lại khi sang tháng mới hoặc nâng gói."
+    "asrMonthlyQuota": "Bạn đã dùng hết hạn mức phút xử lý AI trong tháng này. Bản ghi âm đã được lưu an toàn, bạn có thể thử xử lý lại khi sang tháng mới hoặc nâng gói.",
+    "importStep1": "Đã nhận file",
+    "importStep2": "Đã tải file lên",
+    "importStep3": "Đang chép lời",
+    "uploadBadFormat": "Máy chủ chỉ nhận file m4a, mp3, wav, aac, ogg, opus, flac, webm, mp4 hoặc mov. File hiện tại không đọc được.",
+    "uploadTooLarge": "File vượt trần dung lượng của gói. Thử file nhỏ hơn hoặc nâng gói nhé.",
+    "uploadTooLong": "Buổi dài hơn trần thời lượng của gói, máy chủ không nhận file này.",
+    "uploadNotConfigured": "Máy chủ chưa cấu hình kho băng ghi nên chưa tải lên được. Báo lại quản trị app nhé."
   },
   "share": {
     "title": "Chia sẻ",
@@ -1390,7 +1399,7 @@
     "langVi": "Tiếng Việt",
     "langEn": "English",
     "start": "Tóm tắt file này",
-    "imported": "Đã nhận file, đang tóm tắt",
+    "imported": "Đã nhận file, đang tải lên máy chủ",
     "cannotReadDuration": "Không đọc được thời lượng file này.",
     "autoDetect": "Có thể có tiếng khác",
     "sharedInboxTitle": "File nhận từ ứng dụng khác",
@@ -1404,8 +1413,7 @@
     "iosShareGuide": "iPhone chưa hỗ trợ chia sẻ trực tiếp vào ứng dụng web. Trong Zalo, chọn Lưu vào Tệp rồi quay lại đây để nhập file.",
     "quotaLoading": "Đang tải hạn mức tháng…",
     "quotaError": "Chưa tải được hạn mức tháng. Thử lại nhé.",
-    "quotaRetry": "Thử lại",
-    "notReal": "Nhập file chưa chép lời thật: app chỉ đọc tên và thời lượng, không tải file lên. Để có bản chép thật, hãy dùng nút Ghi âm."
+    "quotaRetry": "Thử lại"
   },
   "settings": {
     "title": "Cài đặt",

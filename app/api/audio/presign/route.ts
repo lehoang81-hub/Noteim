@@ -5,9 +5,10 @@
  * ~4,5 MB của Vercel). Máy chủ kiểm:
  * - phiên đăng nhập (401) và quyền CHỦ buổi (403 — người B không xin được URL
  *   tải lên của người A; thành viên nhóm cũng không ghi hộ được băng);
- * - loại file trong danh sách cho phép (400) — audio/mp4, audio/webm,
- *   audio/ogg, audio/mpeg, audio/wav;
- * - trần dung lượng theo gói (413) — Free 90 phút/buổi;
+ * - loại file trong danh sách cho phép (400) — băng máy ghi audio/mp4,
+ *   audio/webm; file nhập P-IMP: m4a/mp3/wav/aac/ogg/opus/flac/webm/mp4/mov;
+ * - trần dung lượng theo gói (413) — Free 90 phút/buổi ≈ 216 MB, đủ cho file
+ *   nhập dài ≥ 100 MB;
  * - buổi mẫu không nhận tải lên (403) — băng của buổi mẫu là file tĩnh.
  *
  * Khóa đối tượng do máy chủ đặt: u/{userId}/{sessionId}/original.{ext};

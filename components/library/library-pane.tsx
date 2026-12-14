@@ -107,17 +107,6 @@ export function LibraryPane({ className }: { className?: string }) {
   // Sau khi nhấn giữ ăn, lần click kế tiếp (nhả tay) phải bỏ qua để không
   // hủy chọn hàng vừa chọn — đây là lần click sinh ra từ chính cử chỉ giữ.
   const suppressToggleRef = useRef(false);
-  // Esc thoát chế độ chọn (máy tính, M5-01); không chạy khi hộp thoại khác đang mở
-  useEffect(() => {
-    if (!selecting) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key !== "Esc" && e.key !== "Escape") return;
-      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
-      exitSelect();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [selecting]);
   // Vuốt hàng (M4-01): chỉ một hàng mở
   const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
   // Menu ⋯ của một hàng trên máy tính
@@ -212,6 +201,9 @@ export function LibraryPane({ className }: { className?: string }) {
 
   function rowStatusText(s: Session) {
     if (s.storage_status === "essence_only" && s.status === "ready") return t("essence");
+    // P-IMP: buổi nhập file đang chờ người dùng tải file lên — nhãn riêng,
+    // không hiện "Đang xử lý" vì máy chủ chưa làm gì cho tới khi có file
+    if (s.status === "processing" && s.awaiting_audio) return t("awaitingUpload");
     if (s.status === "processing") return t("processing", { step: s.processing_step ?? 1 });
     if (s.status === "failed") return t("failed");
     if (s.status === "unsynced") return t("unsynced");
@@ -271,6 +263,19 @@ export function LibraryPane({ className }: { className?: string }) {
     setSelectedIds([]);
     anchorRef.current = null;
   }
+
+  // Esc thoát chế độ chọn (máy tính, M5-01); không chạy khi hộp thoại khác đang mở.
+  // Đặt SAU exitSelect để luồng kiểm tra tĩnh thấy biến đã khai báo.
+  useEffect(() => {
+    if (!selecting) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Esc" && e.key !== "Escape") return;
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+      exitSelect();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selecting]);
 
   async function confirmDelete() {
     const ids = deleteIds ?? [];
