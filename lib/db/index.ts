@@ -45,7 +45,7 @@ export function isDatabaseConfigured(): boolean {
  * Thông số kết nối dùng chung cho pool singleton và kết nối một-lần.
  * PGlite giữ nguyên hành vi cũ (một kết nối duy nhất, tuần tự hóa).
  */
-function clientOptions() {
+export function clientOptions() {
   const url = process.env.DATABASE_URL ?? "";
   const isPglite = url.includes("pglite");
   const isVercel = process.env.VERCEL === "1";
@@ -59,6 +59,12 @@ function clientOptions() {
     // Bù lại cho phép nhiều kết nối hơn trên Vercel.
     max: isPglite ? 1 : isVercel ? 4 : 5,
     max_pipeline: 1,
+    // Hạn chót của chính driver cho MỌI truy vấn (đọc lẫn ghi, tính cả thời gian xếp hàng):
+    // quá 15 giây thì gửi lệnh hủy; máy chủ im thêm cancel_timeout (5 giây) thì driver PHÁ
+    // kết nối kẹt và trả lỗi QUERY_TIMEOUT/CANCEL_UNANSWERED. Đã thử với proxy nuốt gói:
+    // không có hạn này, kết nối chết treo mãi và kéo cả truy vấn sau treo theo.
+    // Lớn hơn hạn 10 giây của withReadRetry để lần đọc kịp thử lại trên kết nối mới trước.
+    ...(isPglite ? {} : { query_timeout: 15, cancel_timeout: 5 }),
     idle_timeout: isPglite ? 20 : 5,
     connect_timeout: 10,
     ...(isPglite ? {} : { max_lifetime: 90 }),
