@@ -547,7 +547,8 @@
     "teamSharedBy": "{name} 녹음",
     "teamEmpty": "이 기간에 팀 데이터가 없습니다",
     "decisionsAll": "{count, plural, other {결정 #개 모두 보기}}",
-    "decisionsLess": "접기"
+    "decisionsLess": "접기",
+    "notReady": "개요는 실제 데이터용으로 준비 중입니다. 라이브러리, 녹음, 할 일은 평소처럼 사용할 수 있습니다."
   },
   "record": {
     "statusRecording": "녹음",

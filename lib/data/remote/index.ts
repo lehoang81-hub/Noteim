@@ -38,8 +38,13 @@ import type { SessionAction } from "../session-actions";
 
 type MeResponse = { user: User; quota: Quota; terms?: TermsStatus };
 
+/**
+ * Tính năng chưa nối nguồn remote. LUÔN trả về qua Promise.reject (không `throw`
+ * đồng bộ): hook useData gọi hàm đọc trong effect, ném đồng bộ thì lỗi lọt ra
+ * ngoài ranh giới lỗi và sập cả trang (14/12: tab Tổng quan "couldn't load").
+ */
 function notAvailableYet(feature: string): DataError {
-  return new DataError("server", `${feature} chưa nối nguồn remote, là việc của PR sau`);
+  return new DataError("not_implemented", `${feature} chưa nối nguồn remote, là việc của PR sau`);
 }
 
 /** Gửi một thao tác nhỏ trên buổi; ghi thành công thì báo các màn hình tải lại. */
@@ -164,7 +169,7 @@ export const remoteSource: DataSource = {
       notifyDataChanged();
     },
     updateTemplate: () => {
-      throw notAvailableYet("Tùy chỉnh mẫu theo người dùng");
+      return Promise.reject(notAvailableYet("Tùy chỉnh mẫu theo người dùng"));
     },
     exportAll: () => apiGet<Record<string, unknown>>("/api/data/export"),
   },
@@ -173,51 +178,51 @@ export const remoteSource: DataSource = {
     list: () => apiGet<{ workspaces: Workspace[] }>("/api/data/workspaces").then((r) => r.workspaces),
     switchTo: (id) => apiSend("/api/data/workspaces/switch", "POST", { id }),
     create: () => {
-      throw notAvailableYet("Tạo không gian Nhóm");
+      return Promise.reject(notAvailableYet("Tạo không gian Nhóm"));
     },
     update: () => {
-      throw notAvailableYet("Sửa không gian Nhóm");
+      return Promise.reject(notAvailableYet("Sửa không gian Nhóm"));
     },
     remove: () => {
-      throw notAvailableYet("Xóa không gian Nhóm");
+      return Promise.reject(notAvailableYet("Xóa không gian Nhóm"));
     },
     members: (id) =>
       apiGet<{ members: Member[] }>(`/api/data/workspaces?member_of=${encodeURIComponent(id)}`).then((r) => r.members),
     invite: () => {
-      throw notAvailableYet("Mời thành viên");
+      return Promise.reject(notAvailableYet("Mời thành viên"));
     },
     revokeInvite: () => {
-      throw notAvailableYet("Thu hồi lời mời");
+      return Promise.reject(notAvailableYet("Thu hồi lời mời"));
     },
     changeRole: () => {
-      throw notAvailableYet("Đổi vai trò");
+      return Promise.reject(notAvailableYet("Đổi vai trò"));
     },
     removeMember: () => {
-      throw notAvailableYet("Gỡ thành viên");
+      return Promise.reject(notAvailableYet("Gỡ thành viên"));
     },
     transferOwnership: () => {
-      throw notAvailableYet("Chuyển quyền Chủ");
+      return Promise.reject(notAvailableYet("Chuyển quyền Chủ"));
     },
     leave: () => {
-      throw notAvailableYet("Rời nhóm");
+      return Promise.reject(notAvailableYet("Rời nhóm"));
     },
     setSeats: () => {
-      throw notAvailableYet("Đổi số chỗ gói Nhóm");
+      return Promise.reject(notAvailableYet("Đổi số chỗ gói Nhóm"));
     },
     getInvite: () => {
-      throw notAvailableYet("Lời mời nhóm");
+      return Promise.reject(notAvailableYet("Lời mời nhóm"));
     },
     acceptInvite: () => {
-      throw notAvailableYet("Nhận lời mời nhóm");
+      return Promise.reject(notAvailableYet("Nhận lời mời nhóm"));
     },
     usage: () => {
-      throw notAvailableYet("Mức dùng nhóm");
+      return Promise.reject(notAvailableYet("Mức dùng nhóm"));
     },
     audit: () => {
-      throw notAvailableYet("Nhật ký nhóm");
+      return Promise.reject(notAvailableYet("Nhật ký nhóm"));
     },
     invoices: () => {
-      throw notAvailableYet("Hóa đơn nhóm");
+      return Promise.reject(notAvailableYet("Hóa đơn nhóm"));
     },
   },
 
@@ -656,19 +661,19 @@ export const remoteSource: DataSource = {
 
   mail: {
     preview: () => {
-      throw notAvailableYet("Gửi biên bản qua email (PR sau)");
+      return Promise.reject(notAvailableYet("Gửi biên bản qua email (PR sau)"));
     },
     send: () => {
-      throw notAvailableYet("Gửi biên bản qua email (PR sau)");
+      return Promise.reject(notAvailableYet("Gửi biên bản qua email (PR sau)"));
     },
   },
 
   dashboard: {
     get: () => {
-      throw notAvailableYet("Tổng quan (PR sau)");
+      return Promise.reject(notAvailableYet("Tổng quan (PR sau)"));
     },
     team: () => {
-      throw notAvailableYet("Tổng quan nhóm (PR sau)");
+      return Promise.reject(notAvailableYet("Tổng quan nhóm (PR sau)"));
     },
   },
 
