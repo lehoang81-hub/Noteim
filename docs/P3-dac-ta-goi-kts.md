@@ -81,7 +81,7 @@
 
 ## 7. Bàn giao sang Archi-Flow
 
-- Nút **"Gửi sang Archi-Flow"**: webhook HMAC khuôn P1.4 (`webhook-delivery.ts`, `integration-crypto.ts`, chống SSRF `ssrf.ts`), **khóa API riêng từng studio** (câu hỏi mục 9 hợp đồng còn mở — ghi rõ khi làm P3-03; khóa lưu mã hóa `INTEGRATION_ENC_KEY`).
+- Nút **"Gửi sang Archi-Flow"**: webhook HMAC khuôn P1.4 (`webhook-delivery.ts`, `integration-crypto.ts`, chống SSRF `ssrf.ts`), **khóa API riêng từng studio** (đã chốt ở hợp đồng v0.1.1 mục 9: một khóa cho mỗi studio ở mỗi app nhận; khóa lưu mã hóa `INTEGRATION_ENC_KEY`).
 - Payload đúng `NeedsProfile v1`, **không audio, không bản chép đầy đủ; chỉ trích dẫn ngắn ≤200 ký tự** làm bằng chứng.
 - **Idempotency**: khóa `(source.app, source.session_id, version, content_hash)` — gửi lại cùng nội dung không tạo bản mới; Noteim lưu `content_hash` đã gửi.
 - **Xử lý lỗi**: bên nhận trả mã `{code, params}` (khuôn "AI/thuật toán trả mã, UI dịch"); Noteim hiện thông báo theo mã + **gửi lại thủ công** với đếm số lần; quá giới hạn → chip "Gửi lỗi — kiểm tra khóa studio" và hướng dẫn.
@@ -179,7 +179,7 @@ Tiêu chí nghiệm thu chung: giá trị không khớp khóa liệt kê thì nu
 2. **`evidence_index.speaker` có thể null** — **ĐÃ CHỐT (Quyết định 3)**: cho phép `speaker: null` kèm `speaker_named: false`; hợp đồng v0.1.1 đã ghi.
 3. **Trần chi phí 5 USD trong PR #126** — **ĐÃ SỬA**: P2-0b cập nhật PR #126 cùng ngày (trần là TỔNG cho tất cả khóa theo khuôn `ai-usage.ts`); PR này không cần làm gì thêm.
 
-Câu hỏi còn mở trong hợp đồng v0.1.1: xác nhận khách do Archi-Flow đảm nhiệm hay Noteim (đợt đầu đã quyết làm tay — mục 1); khóa API riêng từng studio (chưa quyết chính thức, ghi rõ trong hợp đồng mục 9).
+Hợp đồng v0.1.1 mục 9 đã chốt cả hai: xác nhận khách do Archi-Flow đảm nhiệm (đợt đầu KTS gửi link tay — mục 1), và một khóa API riêng cho mỗi studio ở mỗi app nhận.
 
 ## Quyết định đã chốt (P3-0b, 2026-12-13)
 
@@ -190,4 +190,4 @@ Câu hỏi còn mở trong hợp đồng v0.1.1: xác nhận khách do Archi-Flo
 5. **Thợ không vào app trong đợt thử.**
 6. **Duyệt bộ từ điển đợt đầu ~300–400 từ**; tên thương hiệu vật liệu để giai đoạn sau.
 
-Chưa có câu hỏi mở nào chờ chủ dự án cho P3-01; câu còn mở thuộc hợp đồng (xác nhận khách v0.1.1 mục 9, khóa API studio) chỉ ảnh hưởng P3-03.
+Chưa có câu hỏi mở nào chờ chủ dự án cho P3-01.

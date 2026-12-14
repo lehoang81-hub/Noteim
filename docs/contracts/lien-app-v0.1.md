@@ -4,7 +4,7 @@ Trạng thái: BẢN NHÁP do Claude soạn. **v0.1.1 (2026-12-13)**: chủ dự
 
 ## Sổ đổi của bản
 
-- **v0.1.1 (2026-12-13)**: (a) chốt vị trí tài liệu và JSON Schema: `docs/contracts/` trong repo Noteim, app khác sao chép khi dùng; (b) `evidence_index.speaker` cho phép `null` kèm trường `speaker_named` — người dùng chưa đặt tên người nói thì evidence vẫn hợp lệ. Không đổi gì khác; các mục giữ nguyên v0.1.
+- **v0.1.1 (2026-12-13)**: (a) chốt vị trí tài liệu và JSON Schema: `docs/contracts/` trong repo Noteim, app khác sao chép khi dùng; (b) `evidence_index.speaker` cho phép `null` kèm trường `speaker_named` — người dùng chưa đặt tên người nói thì evidence vẫn hợp lệ. (c) chốt nốt hai quyết định đã được chủ dự án duyệt: xác nhận khách do Archi-Flow đảm nhiệm, và khóa API riêng cho từng studio (mục 9). Không đổi gì khác; các mục giữ nguyên v0.1.
 - **v0.1**: bản đầu tiên.
 
 ## 1. Nguyên tắc
@@ -120,6 +120,6 @@ Khớp `change_orders` của Xaydung360 (`proposed_diff {before, after}`, `cost_
 4. Xaydung360: duyệt mockup, làm nền tảng thật (đăng nhập, database, thẻ thay đổi), rồi mới nhận ChangeCandidate.
 
 ## 9. Quyết định cần chủ dự án
-- Xác nhận khách do Archi-Flow đảm nhiệm cho studio dùng Archi-Flow (khuyến nghị) hay Noteim đảm nhiệm riêng?
+- ~~Xác nhận khách do ai đảm nhiệm~~ — **ĐÃ CHỐT (v0.1.1)**: Archi-Flow đảm nhiệm cho studio dùng Archi-Flow, qua link khảo sát guest hiện có điền sẵn từ Noteim; Noteim chỉ làm trang xác nhận riêng sau này cho studio không dùng Archi-Flow.
 - ~~Nơi đặt thư mục `contracts/` và JSON Schema~~ — **ĐÃ CHỐT (v0.1.1)**: đặt trong `docs/contracts/` của repo Noteim; app khác sao chép khi dùng.
-- Khóa API riêng cho từng studio: đồng ý? (còn mở)
+- ~~Khóa API riêng cho từng studio~~ — **ĐÃ CHỐT (v0.1.1)**: một khóa cho mỗi studio ở mỗi app nhận, ký HMAC theo khuôn webhook P1.4 của Noteim.
