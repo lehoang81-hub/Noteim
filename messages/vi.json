@@ -1392,7 +1392,8 @@
     "iosShareGuide": "iPhone chưa hỗ trợ chia sẻ trực tiếp vào ứng dụng web. Trong Zalo, chọn Lưu vào Tệp rồi quay lại đây để nhập file.",
     "quotaLoading": "Đang tải hạn mức tháng…",
     "quotaError": "Chưa tải được hạn mức tháng. Thử lại nhé.",
-    "quotaRetry": "Thử lại"
+    "quotaRetry": "Thử lại",
+    "notReal": "Nhập file chưa chép lời thật: app chỉ đọc tên và thời lượng, không tải file lên. Để có bản chép thật, hãy dùng nút Ghi âm."
   },
   "settings": {
     "title": "Cài đặt",

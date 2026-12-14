@@ -1392,7 +1392,8 @@
     "iosShareGuide": "iPhone does not support direct web share target yet. In Zalo, choose Save to Files and import the file here.",
     "quotaLoading": "Loading your monthly quota…",
     "quotaError": "Could not load the monthly quota. Please try again.",
-    "quotaRetry": "Retry"
+    "quotaRetry": "Retry",
+    "notReal": "File import does not transcribe yet: the app only reads the name and length and does not upload the file. Use the Record button for a real transcript."
   },
   "settings": {
     "title": "Settings",
