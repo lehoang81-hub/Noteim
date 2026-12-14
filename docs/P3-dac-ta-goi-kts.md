@@ -1,10 +1,14 @@
 # Đặc tả P3 — Gói KTS (kiến trúc sư và nhà thầu nhỏ)
 
 > Claude viết ngày 2026-12-13. Bước 0 của chuỗi P3: **chỉ tài liệu**, chưa code.
-> Đầu vào bắt buộc: `HOP-DONG-LIEN-APP-v0.1.md` do chủ dự án đính kèm, đã đưa nguyên
-> văn vào `docs/contracts/lien-app-v0.1.md` — coi là nguồn quyết định về dữ liệu đi
-> giữa ba app (Noteim · Archi-Flow · Xaydung360). Đặc tả này không sửa hợp đồng;
-> chỗ nào thấy mâu thuẫn thì ghi vào "Câu hỏi mở" và mục "Mâu thuẫn hợp đồng ↔ code".
+> **Cập nhật P3-0b (2026-12-13)**: ghi 6 quyết định chủ dự án đã duyệt (thay "câu hỏi
+> mở"), Chỉnh sửa A — migration phải điền giá trị dữ liệu cũ và MỘT hàm chung quyết
+> luật ẩn; Chỉnh sửa B — màn đồng ý ghi rõ ghi âm tất cả người có mặt; Chỉnh sửa C —
+> giai đoạn thử: P3-01/P3-02 tự có giá trị, P3-03 chờ Pha 2c–2e VÀ 2g của Archi-Flow.
+> Hợp đồng đã lên **v0.1.1** trong commit riêng.
+> Đầu vào bắt buộc: `HOP-DONG-LIEN-APP-v0.1.md` do chủ dự án đính kèm, bản sao
+> tại `docs/contracts/lien-app-v0.1.md` (nay là v0.1.1) — coi là nguồn quyết định về
+> dữ liệu đi giữa ba app (Noteim · Archi-Flow · Xaydung360).
 
 ## 0. Trạng thái nền
 
@@ -22,19 +26,21 @@
   3. Gửi sang Archi-Flow điền sẵn khảo sát → khách xác nhận qua cổng khảo sát hiện có của Archi-Flow (điểm xác nhận duy nhất cho studio dùng Archi-Flow — hợp đồng mục 5).
   4. Bàn giao nội bộ: giám đốc gán KTS phụ trách; KTS mở app thấy hồ sơ kèm câu khách nói + nghe lại.
   5. Thi công: mỗi lần khách đổi ý → ứng viên thay đổi `ChangeCandidate` gửi sang Xaydung360 (thẻ chính thức bên đó quản).
-- **Thí điểm bằng chính dự án của chủ dự án**: mời riêng vài studio quen biết (beta allowlist khuôn bác sĩ/lawyer), buổi thật với khách thật **chỉ khi có đồng ý ghi âm của khách** lưu trong app; không mở đăng ký đại trà, không marketing trong đợt thử.
-- Quyết định: gate đợt thử bằng allowlist theo email, khuôn `isDoctorBetaEligible` đã có.
-- Câu hỏi mở: số studio đợt thử (đề xuất 3–5); tất cả đã dùng Archi-Flow hay có studio ngoài (quyết định có cần trang xác nhận riêng sớm không — mục 7).
+- **Thí điểm bằng chính dự án của chủ dự án** — **Quyết định đã chốt**: đợt thử **3 studio**, cho phép **1 studio không dùng Archi-Flow** (beta allowlist khuôn bác sĩ/lawyer); buổi thật với khách thật **chỉ khi có đồng ý ghi âm của khách** lưu trong app; không mở đăng ký đại trà, không marketing trong đợt thử.
+- **Quyết định đã chốt — bước xác nhận khách đợt đầu làm tay**: KTS tự gửi link khảo sát Archi-Flow hoặc gửi thư tóm tắt Zalo cho khách; **Noteim chưa có trang xác nhận** trong đợt đầu (xem mục 7).
 
 ## 2. Chế độ "Buổi khách hàng KTS" và đồng ý ghi âm
 
 - Khuôn **Gói luật sư**: màn đồng ý trước khi ghi có lời đọc mẫu cho khách, mốc `client_consent_at`; tiêu đề trung tính "Buổi làm việc lúc {time}"; âm thanh mặc định giữ ngắn, chỉnh được; **loại khỏi MCP** (cả công cụ); **cấm link chia sẻ công khai** (`legal_data_not_shareable`); `/privacy` + `/terms` có mục riêng.
-- **Cờ nhạy cảm — đề xuất gộp theo mô hình "mức nhạy cảm chung"** (KHÔNG thêm cờ thứ ba kiểu sao chép):
-  - Hiện có 2 cờ boolean riêng: `sessions.is_health_data` (bác sĩ, #124) và `sessions.is_privileged` (luật sư, #125). Thêm cờ `is_client_data` sẽ là lần sao chép thứ ba — tránh.
-  - Phương án đề xuất: **ADD COLUMN `sessions.sensitivity` text NOT NULL DEFAULT 'normal'** (luật migration chỉ ADD COLUMN có DEFAULT), giá trị `'normal' | 'medical' | 'privileged' | 'client'`. Hai cờ cũ giữ nguyên trong thời gian chuyển tiếp, ánh xạ khi đọc: `is_health_data = true` → `'medical'`, `is_privileged = true` → `'privileged'`; ghi mới dùng cột mới. Khi luật sư duyệt xong mới gỡ cờ cũ (PR riêng, không làm trong P3).
-  - Luật ẩn theo mức: `'client'` = luật của buổi luật sư (ẩn MCP, cấm share, retention ngắn mặc định); `'medical'` và `'privileged'` giữ nguyên; `'normal'` (họp, sinh viên) không ẩn.
-- Quyết định: một cột `sensitivity` thay cờ thứ ba; migration nằm ở P3-01, phải hỏi duyệt.
-- Câu hỏi mở: duyệt phương án `sensitivity` chung, hay chủ dự án muốn giữ lối cờ riêng cho nhanh hơn (đổi lại là 3 cờ rời rạc phải nhớ đồng bộ).
+- **Chỉnh sửa A — cột `sensitivity` (Quyết định đã chốt)**:
+  - Hiện có 2 cờ boolean riêng: `sessions.is_health_data` (bác sĩ, #124) và `sessions.is_privileged` (luật sư, #125). Thêm cờ `is_client_data` sẽ là lần sao chép thứ ba — **không làm**.
+  - Phương án đã duyệt: **ADD COLUMN `sessions.sensitivity` text NOT NULL DEFAULT 'normal'** (luật migration chỉ ADD COLUMN có DEFAULT), giá trị `'normal' | 'medical' | 'privileged' | 'client'`.
+  - **Migration P3-01 phải điền giá trị cho dữ liệu cũ** (không chỉ ánh xạ khi đọc): `is_health_data = true` → `'medical'`, `is_privileged = true` → `'privileged'`, còn lại `'normal'`.
+  - **Bắt buộc có MỘT hàm chung** (ví dụ `sensitivityOf(session)` hoặc `hideFromMcp(session)` / `shareAllowed(session)` / `audioRetentionDays(session)`) là nơi duy nhất quyết định: ẩn khỏi MCP, cấm link chia sẻ, thời hạn lưu âm thanh. Không cho phép rải điều kiện `is_health_data || is_privileged` trong code.
+  - **11 file hiện đọc hai cờ cũ** (grep `is_health_data|isHealthData|isPrivileged` trong `lib/`, kiểm chứng 2026-12-13) — **tất cả phải chuyển sang hàm chung trong P3-01**: `lib/data/remote/index.ts`, `lib/data/repository.ts`, `lib/data/server/asr-pipeline.ts`, `lib/data/server/export.ts`, `lib/data/server/sessions.ts`, `lib/data/server/share.ts`, `lib/data/types.ts`, `lib/db/schema.ts`, `lib/lawyer/types.ts`, `lib/mcp/tools.ts`, `lib/record/recording-store.ts`.
+  - **Ghi đồng bộ hai cờ cũ cho tới khi gỡ**: khi ghi mới, cùng một lần lưu vừa đặt `sensitivity` vừa đặt cờ cũ tương ứng (một hàm ghi duy nhất, không ghi tay hai nơi); cờ cũ chỉ gỡ bằng PR riêng sau khi luật sư duyệt và prod chạy ổn.
+- **Chỉnh sửa B — nội dung màn đồng ý**: màn đồng ý phải nói rõ **ghi âm tất cả người có mặt, kể cả thành viên gia đình**; **người lớn đồng ý thay cho trẻ nhỏ có mặt**; **khách có quyền yêu cầu xóa** ghi âm/hồ sơ. Các điểm này gắn `[CẦN LUẬT SƯ DUYỆT]`, không tuyên bố tuân thủ pháp luật (cả mục 15).
+- Luật ẩn theo mức: `'client'` = luật của buổi luật sư (ẩn MCP, cấm share, retention ngắn mặc định); `'medical'` và `'privileged'` giữ nguyên; `'normal'` (họp, sinh viên) không ẩn.
 
 ## 3. Đầu ra `needs_profile` từ MỘT lượt AI
 
@@ -62,7 +68,7 @@
 ## 5. Phát hiện mâu thuẫn, vai trò thành viên; nhiều người nói; buổi dài
 
 - Mâu thuẫn phát hiện từ tách người nói hiện có + lời nhắc AI so sánh lập trường giữa các thành viên (khuôn P1.13 "lời hứa đúng người").
-- **Bữa cơm nhiều người nói chồng**: người dùng tự đặt tên người nói và gộp đoạn (C1-09 + `lib/transcript/merge.ts` đã có); cờ `speaker_reliability: "low"` của P1.13 cảnh báo khi bất ổn — hồ sơ vẫn trích nhưng evidence gắn "không rõ ai nói" khi không đặt tên (hợp đồng cần cho phép `speaker` null — xem "Mâu thuẫn" mục cuối).
+- **Buổi cơm nhiều người nói chồng**: người dùng tự đặt tên người nói và gộp đoạn (C1-09 + `lib/transcript/merge.ts` đã có); cờ `speaker_reliability: "low"` của P1.13 cảnh báo khi bất ổn — hồ sơ vẫn trích nhưng **evidence gắn `speaker: null` + `speaker_named: false` khi không đặt tên** (hợp đồng v0.1.1 đã cho phép — Quyết định đã chốt).
 - **Buổi 2–3 tiếng**: map-reduce như đặc tả sinh viên mục 2.4 — chia đoạn ~12k ký tự theo mốc giây, trích thô từng đoạn, một lượt gộp cuối thành `needs_profile` thống nhất; chống lặp bằng `input_hash`.
 - Quyết định: khuyến nghị trong /help — ghi chính phần bàn bạc (ít người, yên tĩnh), phần đi đất để ghi riêng.
 
@@ -75,13 +81,14 @@
 
 ## 7. Bàn giao sang Archi-Flow
 
-- Nút **"Gửi sang Archi-Flow"**: webhook HMAC khuôn P1.4 (`webhook-delivery.ts`, `integration-crypto.ts`, chống SSRF `ssrf.ts`), **khóa API riêng từng studio** (khớp quyết định mục 9 hợp đồng; khóa lưu mã hóa `INTEGRATION_ENC_KEY`).
+- Nút **"Gửi sang Archi-Flow"**: webhook HMAC khuôn P1.4 (`webhook-delivery.ts`, `integration-crypto.ts`, chống SSRF `ssrf.ts`), **khóa API riêng từng studio** (câu hỏi mục 9 hợp đồng còn mở — ghi rõ khi làm P3-03; khóa lưu mã hóa `INTEGRATION_ENC_KEY`).
 - Payload đúng `NeedsProfile v1`, **không audio, không bản chép đầy đủ; chỉ trích dẫn ngắn ≤200 ký tự** làm bằng chứng.
 - **Idempotency**: khóa `(source.app, source.session_id, version, content_hash)` — gửi lại cùng nội dung không tạo bản mới; Noteim lưu `content_hash` đã gửi.
 - **Xử lý lỗi**: bên nhận trả mã `{code, params}` (khuôn "AI/thuật toán trả mã, UI dịch"); Noteim hiện thông báo theo mã + **gửi lại thủ công** với đếm số lần; quá giới hạn → chip "Gửi lỗi — kiểm tra khóa studio" và hướng dẫn.
 - **Trạng thái hiển thị**: "Đã gửi" (bên nhận 200) là trạng thái Noteim biết chắc trong đợt này. **"Khách đã xác nhận" nhận ngược từ Archi-Flow là việc sau, chỉ mô tả**: either callback (Archi-Flow gọi webhook Noteim ký HMAC) hoặc Noteim chủ động hỏi theo lịch — quyết định khi Archi-Flow xong endpoint, không thiết kế chi tiết ở đây.
 - **KHÔNG làm trang xác nhận khách ở Noteim đợt này** — hợp đồng mục 5: khách xác nhận qua cổng khảo sát hiện có của Archi-Flow (điểm xác nhận duy nhất, có `validateAnswers` + ký băm đã chạy production).
-- **Studio không dùng Archi-Flow** (chỉ ghi một đoạn, hạng mục sau): Noteim làm trang xác nhận riêng — liên kết có hạn dùng, mã xác thực, chỉ chứa các mục nhu cầu, không có bản chép, cùng cấu trúc `field_status`; khớp khuôn link chia sẻ P0.3a. Làm khi có studio thật cần.
+- **Quyết định đã chốt — bước xác nhận khách đợt đầu làm tay**: cho phép **1 studio không dùng Archi-Flow** trong đợt thử; với studio đó, KTS **tự gửi link khảo sát Archi-Flow hoặc thư tóm tắt Zalo** cho khách và tự theo dõi xác nhận ngoài app; **Noteim chưa có trang xác nhận** trong đợt đầu.
+- **Trang xác nhận riêng cho studio không dùng Archi-Flow** (hạng mục sau, chỉ ghi một đoạn): Noteim làm trang xác nhận riêng — liên kết có hạn dùng, mã xác thực, chỉ chứa các mục nhu cầu, không có bản chép, cùng cấu trúc `field_status`; khớp khuôn link chia sẻ P0.3a. Làm khi studio thật cần và chủ dự án duyệt.
 - Audit `audit_log` ghi hành động gửi (studio id, số trường, trạng thái) — không ghi nội dung.
 
 ## 8. Sổ đổi ý (`change_candidates`)
@@ -105,7 +112,7 @@
   - **KTS** = member: xem đầy đủ buổi được giao, sửa hồ sơ, gửi Archi-Flow.
   - **Thợ** = assistant: đợt đầu **không cho vào Noteim**; phần việc chia bằng link/Zalo sau (mục 7 khuôn chia sẻ). Tránh mở mặt phân quyền chi tiết khi chưa có nhu cầu thật.
 - Cần thêm (liệt kê, quyết định khi code): gán KTS phụ trách cho buổi/hồ sơ — đề xuất trong JSONB hồ sơ hoặc ADD COLUMN `assigned_member` DEFAULT NULL; lọc danh sách theo người phụ trách; hiển thị "ai gửi" trên mỗi lần gửi Archi-Flow.
-- Câu hỏi mở: duyệt việc thợ không vào app trong đợt thử.
+- **Quyết định đã chốt**: thợ **không vào app trong đợt thử** (phần việc chia bằng link/Zalo).
 
 ## 11. Đầu ra Word và thư gửi khách
 
@@ -122,7 +129,7 @@
   - **Hạng mục**: móng, khung cột, xây tô, trần vách, điện nước, hoàn thiện, mái, sân vườn, nội thất…
   - **Nghiệp vụ/lô đất**: sổ đỏ, quy hoạch 1/500, giấy phép xây dựng, hiện trạng, cống ngầm, lộ giới, khoảng lùi, nghiệm thu, dự toán, báo giá…
   - **Đơn vị và số**: m², md, "mét dài", "tỷ", "trệu" — đã có `lib/vi/money.ts` cho tiền.
-- Câu hỏi mở: duyệt bộ trên và số từ; có cần nhóm "tên nhà thầu/vật liệu thương hiệu" riêng không (tên riêng dễ trùng người, phải xếp sau thuật ngữ chung).
+- **Quyết định đã chốt**: duyệt bộ đợt đầu (~300–400 từ gốc) như trên. **Tên thương hiệu vật liệu để giai đoạn sau** (tên riêng dễ trùng người, phải xếp sau thuật ngữ chung).
 
 ## 13. Demo: 3 buổi mẫu và trang giới thiệu
 
@@ -146,6 +153,7 @@
 ## 15. Pháp lý
 
 - `/privacy`, `/terms` thêm mục dữ liệu khách studio (ghi âm tư vấn, hồ sơ nhu cầu, gửi sang app khác), gắn **`[CẦN LUẬT SƯ DUYỆT]`**, không tuyên bố tuân thủ (khuôn Gói luật sư).
+- **Nội dung đồng ý (Chỉnh sửa B — gắn `[CẦN LUẬT SƯ DUYỆT]`)**: ghi âm tất cả người có mặt, kể cả thành viên gia đình; người lớn đồng ý thay cho trẻ nhỏ có mặt; khách có quyền yêu cầu xóa ghi âm/hồ sơ. Không tuyên bố tuân thủ pháp luật.
 - **Không dùng cụm "bằng chứng pháp lý"** ở bất kỳ UI/doc/thư nào — chỉ **"bản ghi xác nhận nội bộ"**. Hợp đồng dùng từ "bằng chứng" cho evidence — trong app Noteim ghi là "câu khách nói (bản ghi xác nhận nội bộ)".
 - Xóa dữ liệu khi khách yêu cầu: xóa cả bên gửi và bên nhận (hợp đồng mục 7) — liệt kê vào điều khoản; Noteim có sẵn lối xóa tài khoản R2 (P1.0), cần ghi rõ nghĩa vụ bên nhận.
 - Đồng ý ghi âm của khách là điều kiện dùng dữ liệu khách thật; demo chỉ dùng tên bịa.
@@ -154,26 +162,32 @@
 
 Mỗi bước một PR nháp, mỗi PR: lint + typecheck + i18n:check + db:test + build sạch, e2e phone + desktop, `docs/LOG.md` mới. Nhật ký chỉ ghi id/kind/độ trễ/mã lỗi — không ghi nội dung khách.
 
+**Chỉnh sửa C — giai đoạn thử**: **P3-01 và P3-02 tự có giá trị ngay** (hồ sơ nhu cầu, Word, thư Zalo — studio dùng được mà không cần Archi-Flow, bước xác nhận khách làm tay theo quyết định đợt đầu); **P3-03 chờ Archi-Flow xong Pha 2c–2e VÀ Pha 2g** (endpoint nhận hồ sơ `POST /api/import/needs`) — trước đó chỉ làm phần Noteim gửi được và treo nút sau cờ.
+
 | Bước | Việc | Tái dùng | Migration dự kiến | Rủi ro chính |
 |---|---|---|---|---|
 | P3-01 | Chế độ "Buổi khách hàng KTS" + đồng ý + `needs_profile` (1 lượt AI) + validator + từ điển ngành + 3 buổi mẫu + `/kts-intro` + e2e | Khuôn bundle luật sư, `money.ts`, P1.13 merge/stability, session_outputs | ADD COLUMN `sessions.sensitivity` text DEFAULT 'normal' (hỏi duyệt trước) | Khớp đúng khóa liệt kê Archi-Flow; buổi dài map-reduce; nhiều người nói chồng |
 | P3-02 | KTS xem lại/sửa từng trường + `field_status` + nhãn "đã kiểm tra" máy chủ quản + Word + thư Zalo | Sheet sửa C1-09, export.ts, legal-share | Không | Sửa mất nhãn phải hiện rõ; Telex trong ô sửa |
-| P3-03 | Gửi sang Archi-Flow: webhook HMAC + idempotency + trạng thái "đã gửi" + gửi lại | P1.4 webhook, INTEGRATION_ENC_KEY, audit | Không (khóa studio lưu ở integrations hiện có) | **Chỉ làm khi Archi-Flow xong Pha 2c–2e + endpoint `POST /api/import/needs`** (hợp đồng mục 8); biến môi trường mới phải duyệt |
+| P3-03 | Gửi sang Archi-Flow: webhook HMAC + idempotency + trạng thái "đã gửi" + gửi lại | P1.4 webhook, INTEGRATION_ENC_KEY, audit | Không (khóa studio lưu ở integrations hiện có) | **Chỉ làm khi Archi-Flow xong Pha 2c–2e VÀ Pha 2g + endpoint `POST /api/import/needs`** (hợp đồng mục 8); biến môi trường mới phải duyệt |
 | P3-04 | Sổ đổi ý `change_candidates` + diff với hồ sơ đã xác nhận | session_outputs, money.ts, "Nghe lại đoạn này" | Không (kind text) | Đổi ý không nêu số tiền → null; trùng thẻ chính thức nếu gửi nhầm giai đoạn |
 
 Tiêu chí nghiệm thu chung: giá trị không khớp khóa liệt kê thì null; số tiền không có trong bản chép thì null; mọi trường AI trích có evidence; cụm "đã kiểm tra pháp lý" và "bằng chứng pháp lý" không xuất hiện; dòng bản nháp luôn hiện; `GEMINI_FAKE=1` chặn production như cũ; buổi bác sĩ/luật sư vẫn ẩn khỏi MCP, buổi `'client'` cũng vậy.
 
-## Mâu thuẫn hợp đồng ↔ code Noteim (đã kiểm chứng, không tự sửa hợp đồng)
+## Mâu thuẫn hợp đồng ↔ code Noteim (đã xử lý trong P3-0b)
 
-1. **Vị trí thư mục hợp đồng**: hợp đồng mục 7 ghi JSON Schema đặt trong `contracts/` (gốc repo) và mục 9 hỏi nơi đặt; P3-0 yêu cầu bản sao tại `docs/contracts/lien-app-v0.1.md`. Đề xuất chốt **`docs/contracts/`** cho cả tài liệu và JSON Schema sau này, sửa lại một chữ trong hợp đồng v0.1 → v0.1.1 khi duyệt.
-2. **`evidence_index.speaker` có thể null**: hợp đồng yêu cầu người nói trong evidence, nhưng người nói Noteim do người dùng tự đặt tên — có thể chưa đặt (khuôn "không rõ ai nói" P1.13). Đề xuất schema cho phép `speaker: null` kèm trường `speaker_named: false`. Ghi câu hỏi cho chủ dự án, không sửa hợp đồng trong PR này.
-3. **Trần chi phí 5 USD**: PR #126 (đặc tả sinh viên) mục 9.1 đang ghi "Trần tổng theo người dùng" — sai so với khuôn thật (`ai-usage.ts`: trần tổng cho tất cả khóa). Cần sửa một dòng trong PR #126 khi cập nhật (không sửa trong PR này).
+1. **Vị trí thư mục hợp đồng** — **ĐÃ CHỐT (Quyết định 4)**: `docs/contracts/` cho cả tài liệu và JSON Schema; hợp đồng đã sửa thành **v0.1.1** trong commit riêng của PR này.
+2. **`evidence_index.speaker` có thể null** — **ĐÃ CHỐT (Quyết định 3)**: cho phép `speaker: null` kèm `speaker_named: false`; hợp đồng v0.1.1 đã ghi.
+3. **Trần chi phí 5 USD trong PR #126** — **ĐÃ SỬA**: P2-0b cập nhật PR #126 cùng ngày (trần là TỔNG cho tất cả khóa theo khuôn `ai-usage.ts`); PR này không cần làm gì thêm.
 
-## Việc chủ dự án quyết trước khi code
+Câu hỏi còn mở trong hợp đồng v0.1.1: xác nhận khách do Archi-Flow đảm nhiệm hay Noteim (đợt đầu đã quyết làm tay — mục 1); khóa API riêng từng studio (chưa quyết chính thức, ghi rõ trong hợp đồng mục 9).
 
-1. Phương án `sensitivity` chung thay cờ thứ ba (mục 2) — duyệt hay giữ lối cờ riêng?
-2. Số studio đợt thử và có studio ngoài Archi-Flow không (mục 1, 7)?
-3. `evidence_index.speaker` cho phép null (mục 5, Mâu thuẫn 2) — duyệt để đề xuất sửa hợp đồng?
-4. Vị trí thư mục hợp đồng `docs/contracts/` (Mâu thuẫn 1) — chốt?
-5. Thợ không vào app trong đợt thử (mục 10) — duyệt?
-6. Bộ từ điển đợt đầu (~300–400 từ, mục 12) — duyệt bộ và số từ?
+## Quyết định đã chốt (P3-0b, 2026-12-13)
+
+1. **Duyệt cột `sessions.sensitivity` chung** ('normal|medical|privileged|client') thay cờ thứ ba — kèm Chỉnh sửa A: migration điền dữ liệu cũ, MỘT hàm chung, 11 file chuyển sang, ghi đồng bộ hai cờ cũ.
+2. **Đợt thử 3 studio, cho phép 1 studio không dùng Archi-Flow**; bước xác nhận khách đợt đầu làm tay (KTS tự gửi link khảo sát Archi-Flow hoặc thư Zalo); Noteim chưa có trang xác nhận.
+3. **`evidence_index.speaker` cho phép null** kèm `speaker_named: false`.
+4. **Chốt thư mục `docs/contracts/`** cho tài liệu và JSON Schema (hợp đồng v0.1.1).
+5. **Thợ không vào app trong đợt thử.**
+6. **Duyệt bộ từ điển đợt đầu ~300–400 từ**; tên thương hiệu vật liệu để giai đoạn sau.
+
+Chưa có câu hỏi mở nào chờ chủ dự án cho P3-01; câu còn mở thuộc hợp đồng (xác nhận khách v0.1.1 mục 9, khóa API studio) chỉ ảnh hưởng P3-03.
