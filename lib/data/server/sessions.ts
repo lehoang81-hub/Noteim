@@ -2061,6 +2061,113 @@ export async function importLawyerDemo(
   return { id };
 }
 
+export type KtsDemoScenario = "townhouse" | "kitchen" | "change";
+
+const KTS_DEMO_FIXTURE_IDS: Record<KtsDemoScenario, string> = {
+  townhouse: "s-sample-kts-townhouse",
+  kitchen: "s-sample-kts-kitchen",
+  change: "s-sample-kts-change",
+};
+
+/**
+ * P3-01 bước 5 — Nhập một trong 3 buổi khách hàng mô phỏng của Gói KTS (KHÔNG chứa
+ * dữ liệu khách thật, tên nhân vật bịa rõ ràng): nhà phố đa thế hệ, bất đồng bếp,
+ * đổi ý giữa thi công (mẫu cho P3-04, chưa có đầu ra sổ đổi ý trong đợt này).
+ * Luôn gắn `sensitivity = 'client'` + `is_sample = true`, mẫu tpl-realestate.
+ */
+export async function importKtsDemo(
+  ctx: ServerContext,
+  scenario: KtsDemoScenario,
+): Promise<{ id: string }> {
+  const { isKtsBetaEligible } = await import("./beta");
+  if (!(await isKtsBetaEligible(ctx.email))) {
+    throw new ApiError(
+      403,
+      "kts_beta_required",
+      "Tính năng Gói KTS chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+    );
+  }
+  const fixtureId = KTS_DEMO_FIXTURE_IDS[scenario];
+  const fixture = await loadSampleFixture(fixtureId);
+  if (!fixture) throw new DataError("not_found");
+  const db = getDb();
+  const id = `s-sample-kts-${scenario}-${ctx.userId.slice(0, 8)}`;
+  const existing = (await db.select().from(sessions).where(eq(sessions.id, id)).limit(1))[0];
+  if (existing) return { id: existing.id };
+
+  const d = fixture.detail;
+  const now = new Date();
+  await db.insert(sessions).values({
+    id,
+    userId: ctx.userId,
+    workspaceId: null,
+    visibility: "private",
+    ownerUserId: ctx.userId,
+    title: d.title,
+    templateId: "tpl-realestate",
+    intakeTemplateId: "tpl-realestate",
+    primaryLanguage: d.primary_language,
+    detectedLanguages: d.detected_languages ?? ["vi"],
+    reportLanguages: d.report_languages ?? ["vi"],
+    originalReportLanguage: d.original_report_language,
+    status: "ready",
+    storageStatus: "essence_only",
+    durationSec: Math.round(d.duration_sec),
+    sizeBytes: 0,
+    audioPath: null,
+    trialRecording: false,
+    isSample: true,
+    isHealthData: false,
+    isPrivileged: false,
+    sensitivity: "client",
+    consent: { confirmed: true, announced: true },
+    participantContactIds: [],
+    peaksThumb: d.peaks_thumb,
+    speakerColorsThumb: d.speaker_colors_thumb,
+    headlineTag: null,
+    openTaskCount: 0,
+    createdAt: now,
+  });
+
+  await db.insert(sessionDetails).values({
+    sessionId: id,
+    executiveSummary: d.executive_summary,
+    speakers: d.speakers,
+    topics: d.topics,
+    notes: [],
+    bookmarks: [],
+    photos: [],
+    peaks: d.peaks,
+    speakerSpans: d.speaker_spans,
+    sendHistory: [],
+    listeningMap: null,
+    flowMermaid: null,
+    gapCheck: null,
+    gapCheckDone: [],
+    pendingAiQuestions: [],
+  });
+
+  if (fixture.transcript.length) {
+    await db.insert(transcriptSegments).values(
+      fixture.transcript.map((s) => ({
+        sessionId: id,
+        id: s.id,
+        speakerId: s.speaker_id,
+        startSec: s.start_sec,
+        endSec: s.end_sec,
+        text: s.text,
+        textClean: s.text_clean ?? s.text,
+        edited: false,
+        lang: s.lang,
+        translations: {},
+        words: null,
+      })),
+    );
+  }
+
+  return { id };
+}
+
 async function loadSampleFixtureByProfession(profession: Profession) {
   const template = templatesOfProfession(profession);
   const { listSampleIds } = await import("./sample-fixtures");

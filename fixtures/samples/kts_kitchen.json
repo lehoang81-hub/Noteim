@@ -1,0 +1,229 @@
+{
+ "detail": {
+  "id": "s-sample-kts-kitchen",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi khách hàng mô phỏng (nhân vật bịa): Bất đồng bếp mở hay bếp kín",
+  "template_id": "tpl-realestate",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 150,
+  "size_bytes": 0,
+  "created_at": "2026-12-14T10:30:00+07:00",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.2,
+   0.59,
+   0.79,
+   0.72,
+   0.4,
+   0.41,
+   0.72,
+   0.79,
+   0.58,
+   0.21,
+   0.59,
+   0.79,
+   0.71,
+   0.39,
+   0.42,
+   0.73,
+   0.79,
+   0.57,
+   0.22,
+   0.6,
+   0.79,
+   0.71,
+   0.38,
+   0.43,
+   0.73,
+   0.79,
+   0.56,
+   0.23,
+   0.61,
+   0.8,
+   0.7,
+   0.37,
+   0.44,
+   0.74,
+   0.78,
+   0.55,
+   0.24,
+   0.62,
+   0.8,
+   0.7
+  ],
+  "speaker_colors_thumb": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Bất đồng bếp mở/bếp kín giữa vợ-chồng-mẹ; ngân sách nói miệng bốn tỷ rưỡi; lô đất chưa có sổ đỏ và chưa thấy quy hoạch 1/500.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "KTS mô phỏng",
+    "is_me": true,
+    "color_index": 0,
+    "talk_ratio_percent": 25,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Chị Lan (nhân vật bịa)",
+    "is_me": false,
+    "color_index": 1,
+    "talk_ratio_percent": 25,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_03",
+    "contact_id": null,
+    "display_name": "Anh Nam (nhân vật bịa)",
+    "is_me": false,
+    "color_index": 2,
+    "talk_ratio_percent": 25,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_04",
+    "contact_id": null,
+    "display_name": "Mẹ mô phỏng (nhân vật bịa)",
+    "is_me": false,
+    "color_index": 3,
+    "talk_ratio_percent": 25,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": [
+   "vi"
+  ],
+  "report_languages": [
+   "vi"
+  ],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 10,
+   "text": "Hai vợ chồng và mẹ cùng nghe hôm nay, mình ghi âm thành hồ sơ nhu cầu nháp."
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_02",
+   "start_sec": 12,
+   "end_sec": 26,
+   "text": "Mình muốn bếp mở, nhìn ra bàn ăn cho rộng nhà, dễ trò chuyện khi nấu."
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_04",
+   "start_sec": 28,
+   "end_sec": 40,
+   "text": "Mẹ muốn bếp kín, nấu ăn không lo mùi bay sang phòng khách."
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_03",
+   "start_sec": 42,
+   "end_sec": 52,
+   "text": "Ngân sách tổng cho bản nháp là bốn tỷ rưỡi, bao gồm nội thất cơ bản."
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_03",
+   "start_sec": 54,
+   "end_sec": 64,
+   "text": "Nếu thiếu tiền thì cắt sân vườn trước, còn nội thất roi phải giữ."
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_02",
+   "start_sec": 66,
+   "end_sec": 78,
+   "text": "Lô đất 100 mét vuông, hướng đông nam, chưa có sổ đỏ và chưa thấy quy hoạch 1/500."
+  },
+  {
+   "id": "seg-07",
+   "speaker_id": "SPK_01",
+   "start_sec": 80,
+   "end_sec": 92,
+   "text": "Phần sổ đỏ và quy hoạch mình ghi vào danh sách cần kiểm tra, không kết luận gì ạ."
+  },
+  {
+   "id": "seg-08",
+   "speaker_id": "SPK_02",
+   "start_sec": 94,
+   "end_sec": 104,
+   "text": "Mình dậy lúc 6 giờ rưỡi, nấu sáng cho hai con."
+  },
+  {
+   "id": "seg-09",
+   "speaker_id": "SPK_03",
+   "start_sec": 106,
+   "end_sec": 118,
+   "text": "Không chấp nhận nhà tối, mọi phòng phải có gió chạy qua."
+  }
+ ],
+ "chat": []
+}

@@ -2685,5 +2685,24 @@
     "siteTitle": "Lô đất - điều khách nói",
     "siteVerifyIntro": "Cần kiểm tra:",
     "conflictsTitle": "Mâu thuẫn giữa các thành viên (chỉ ghi lập trường)"
+  },
+  "ktsIntro": {
+    "title": "Gói KTS - buổi khách hàng của studio",
+    "subtitle": "Noteim là thư ký ghi lại buổi tư vấn kiến trúc thành hồ sơ nhu cầu nháp kèm câu khách nói.",
+    "helpsTitle": "Noteim giúp gì",
+    "help_needsProfile": "Soạn hồ sơ nhu cầu nháp từ bản ghi âm, từng mục kèm nguyên văn câu khách nói.",
+    "help_quotesReplay": "Bấm \"Nghe lại đoạn này\" để nghe đúng đoạn khách nói nguồn.",
+    "help_conflicts": "Ghi lại mâu thuẫn giữa các thành viên theo từng lập trường, không phán đúng sai.",
+    "help_ktsTerms": "Từ điển ngành xây dựng-kiến trúc giúp chép lời ít lỗi hơn.",
+    "help_neutralTitle": "Buổi có tiêu đề trung tính, không chứa tên khách hay địa chỉ.",
+    "help_clientConsent": "Có màn xin đồng ý ghi âm riêng cho buổi khách hàng.",
+    "notDoesTitle": "Noteim KHÔNG làm gì",
+    "not_notArchitect": "Không phải kiến trúc sư: không tư vấn thiết kế thay studio.",
+    "not_noLegalCheck": "Không kiểm tra pháp lý lô đất (sổ đỏ, quy hoạch chỉ ghi lại để đi kiểm).",
+    "not_noDecision": "Không quyết thay khách, không chia điểm ngân sách.",
+    "not_noShareRecording": "Không chia sẻ bản ghi âm hay hồ sơ bằng liên kết công khai.",
+    "not_notSentElsewhere": "Chưa gửi hồ sơ sang app khác (giai đoạn P3-03).",
+    "not_noChangeLedger": "Chưa có sổ đổi ý thi công (giai đoạn P3-04).",
+    "legalReviewNote": "[CẦN LUẬT SƯ DUYỆT] - nội dung trang và lời đọc mẫu đồng ý chưa được duyệt pháp lý."
   }
 }

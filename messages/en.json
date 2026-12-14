@@ -2685,5 +2685,24 @@
     "siteTitle": "Site - what the client said",
     "siteVerifyIntro": "Needs checking:",
     "conflictsTitle": "Disagreements between members (positions only)"
+  },
+  "ktsIntro": {
+    "title": "KTS package - studio client sessions",
+    "subtitle": "Noteim is the secretary turning architecture consultations into a draft needs profile with the client's own words.",
+    "helpsTitle": "What Noteim helps with",
+    "help_needsProfile": "Drafts a needs profile from the recording, each item with the client's verbatim words.",
+    "help_quotesReplay": "\"Replay segment\" plays the exact moment the client said it.",
+    "help_conflicts": "Records disagreements between members as positions only, no verdicts.",
+    "help_ktsTerms": "A construction-architecture dictionary reduces transcription mistakes.",
+    "help_neutralTitle": "Sessions get neutral titles without client names or addresses.",
+    "help_clientConsent": "Has a dedicated recording-consent screen for client sessions.",
+    "notDoesTitle": "What Noteim does NOT do",
+    "not_notArchitect": "It is not an architect: it never designs in place of the studio.",
+    "not_noLegalCheck": "No legal checks on land (title, zoning are recorded only, to be verified later).",
+    "not_noDecision": "Never decides for the client, never splits the budget into points.",
+    "not_noShareRecording": "Never shares recordings or profiles by public link.",
+    "not_notSentElsewhere": "Not yet sent to other apps (phase P3-03).",
+    "not_noChangeLedger": "No construction change ledger yet (phase P3-04).",
+    "legalReviewNote": "[LEGAL REVIEW REQUIRED] - this page and the consent script have not been legally reviewed."
   }
 }
