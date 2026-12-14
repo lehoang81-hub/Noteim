@@ -70,12 +70,26 @@ const RETRYABLE_SQL_CODES = new Set([
   "57014", // query_canceled (statement_timeout phía máy chủ)
 ]);
 
+/** Mã lỗi của chính postgres.js v4 khi hết giờ/hủy kết nối kẹt (xem lib/db/index.ts). */
+const RETRYABLE_DRIVER_CODES = new Set([
+  "QUERY_TIMEOUT",
+  "QUEUE_TIMEOUT",
+  "CANCEL_UNANSWERED",
+  "CONNECTION_CLOSED",
+  "CONNECTION_DESTROYED",
+  "CONNECT_TIMEOUT",
+  "CONNECTION_ENDED",
+]);
+
 /** Lỗi có thể thử lại: hết giờ ứng dụng, đứt/không tạo được kết nối, máy chủ đóng. */
-export function isRetryableDbError(error: unknown): boolean {
+export function isRetryableDbError(error: unknown, depth = 0): boolean {
   if (error instanceof DbTimeoutError) return true;
   if (!error || typeof error !== "object") return false;
-  const e = error as { code?: unknown; message?: unknown; errno?: unknown };
-  if (typeof e.code === "string" && RETRYABLE_SQL_CODES.has(e.code)) return true;
+  const e = error as { code?: unknown; message?: unknown; errno?: unknown; cause?: unknown };
+  // Drizzle bọc lỗi driver ("Failed query: …") — xét lỗi gốc trong `cause`, không đoán theo
+  // câu SQL (tên cột có thể chứa chữ "connection"/"timeout").
+  if (e.cause && depth < 3) return isRetryableDbError(e.cause, depth + 1);
+  if (typeof e.code === "string" && (RETRYABLE_SQL_CODES.has(e.code) || RETRYABLE_DRIVER_CODES.has(e.code))) return true;
   const parts = [e.message, e.errno].filter((p): p is string => typeof p === "string");
   return /ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|terminated|terminating|connection|socket|broken|timeout|too many connections/i.test(
     parts.join(" "),
