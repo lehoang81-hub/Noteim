@@ -2,7 +2,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  ARCHIFLOW_KEYS_PENDING_SOURCE,
   BUDGET_KEYS,
   CUT_FIRST_KEYS,
   DAILY_COOK_KEYS,
@@ -39,14 +38,43 @@ describe("Bảng khóa Archi-Flow (P3-01 bước 4 — test hợp đồng đối
     assert.equal(KEY_SOURCES.cut_first.includes("v0.1.1"), true);
   });
 
-  it("CAN-HỌI: ba bảng ưu tiên/không gian/ngân sách RỖNG chờ brief-rules.ts nguyên văn", () => {
-    assert.equal(ARCHIFLOW_KEYS_PENDING_SOURCE, true);
-    assert.deepEqual([...PRIORITY_KEYS], []);
-    assert.deepEqual([...SPACE_KEYS], []);
-    assert.deepEqual([...BUDGET_KEYS], []);
-    assert.ok(KEY_SOURCES.priorities.includes("brief-rules.ts"));
-    assert.ok(KEY_SOURCES.spaces.includes("brief-rules.ts"));
-    assert.ok(KEY_SOURCES.budget.includes("brief-rules.ts"));
+  it("ba bảng ưu tiên/không gian/ngân sách chép NGUYÊN VĂN brief-rules.ts (Archi-Flow, commit 8ecbb5f)", () => {
+    assert.deepEqual([...PRIORITY_KEYS], [
+      "thongThoang",
+      "riengTu",
+      "anhSangTuNhien",
+      "deLauDon",
+      "nhieuChoCatDo",
+      "phongThuy",
+      "tietKiemDien",
+      "anNinh",
+      "sangTrongTiepKhach",
+      "anToanNguoiGia",
+      "anToanTreNho",
+      "nhieuCayXanh",
+    ]);
+    assert.deepEqual([...SPACE_KEYS], [
+      "goAmToiGian",
+      "dongDuong",
+      "toiSangTrong",
+      "trangSang",
+      "nhieuCayXanh",
+      "mauSacVui",
+    ]);
+    assert.deepEqual([...BUDGET_KEYS], [
+      "phanTho",
+      "hoanThien",
+      "noiThatDong",
+      "noiThatRoi",
+      "thietBi",
+      "dienNheNhaThongMinh",
+      "sanVuon",
+      "duPhong",
+    ]);
+    for (const src of [KEY_SOURCES.priorities, KEY_SOURCES.spaces, KEY_SOURCES.budget]) {
+      assert.ok(src.includes("brief-rules.ts"), `Ghi chú nguồn phải nêu brief-rules.ts: ${src}`);
+      assert.ok(src.includes("8ecbb5f"), `Ghi chú nguồn phải nêu commit 8ecbb5f: ${src}`);
+    }
   });
 
   it("isKnownKey: giá trị ngoài bảng → false (caller đặt null + cần xác nhận)", () => {
@@ -151,22 +179,36 @@ describe("Validator hồ sơ nhu cầu needs_profile (P3-01 bước 4)", () => {
     assert.ok(out.removed_fields.includes("daily.wake"));
   });
 
-  it("AI trả khóa KHÔNG nằm trong bảng Archi-Flow → key: null + chip 'cần xác nhận'", () => {
+  it("AI trả khóa KHÔNG nằm trong bảng Archi-Flow → key: null + chip 'cần xác nhận'; khóa trong bảng thì giữ", () => {
+    // (a) AI tự bịa khóa ngoài bảng → key null (chip "Cần xác nhận" hiện khi
+    // key === null), nhãn nguyên văn khách nói giữ nguyên
     const raw = JSON.parse(JSON.stringify(rawHappy));
-    // AI tự bịa khóa ưu tiên/không gian ngoài bảng → key luôn null (chip "Cần
-    // xác nhận" hiện khi key === null), nhãn nguyên văn khách nói giữ nguyên
-    raw.needs_profile.priorities[0].key = "bepMo";
-    raw.needs_profile.spaces[0].key = "phongKhach";
-    // cut_first ngoài bảng CUT_FIRST_KEYS → null + removed_fields
-    raw.needs_profile.budget.cut_first = "banCong";
+    raw.needs_profile.priorities[0].key = "bepMo"; // ngoài 12 khóa ưu tiên
+    raw.needs_profile.spaces[0].key = "phongKhach"; // ngoài 6 khóa không gian
+    raw.needs_profile.budget.cut_first = "banCong"; // ngoài CUT_FIRST_KEYS
+    raw.needs_profile.budget.category_hints_vnd = [
+      { key: "goBeTong", label: "gỗ bê tông", amount_vnd: null, source_segment_ids: ["seg-2"] },
+    ];
     const out = validateNeedsProfile(raw, segments);
     assert.equal(out.priorities[0].key, null);
     assert.equal(out.priorities[0].label, "bếp mở nhìn ra bàn ăn");
     assert.equal(out.spaces[0].key, null);
-    // stance vẫn được khớp bảng riêng của nó: "like" nằm trong bảng → giữ
-    assert.equal(out.spaces[0].stance, "like");
+    assert.equal(out.spaces[0].stance, "like"); // stance "like" nằm trong bảng riêng → giữ
     assert.equal(out.budget.cut_first, null);
     assert.ok(out.removed_fields.includes("budget.cut_first"));
+    assert.equal(out.budget.category_hints_vnd[0].key, null);
+
+    // (b) Khóa NGUYÊN VĂN nằm trong bảng thì được giữ (chip tắt)
+    const raw2 = JSON.parse(JSON.stringify(rawHappy));
+    raw2.needs_profile.priorities[0].key = "phongThuy";
+    raw2.needs_profile.spaces[0].key = "goAmToiGian";
+    raw2.needs_profile.budget.category_hints_vnd = [
+      { key: "phanTho", label: "phần thô", amount_vnd: null, source_segment_ids: ["seg-2"] },
+    ];
+    const out2 = validateNeedsProfile(raw2, segments);
+    assert.equal(out2.priorities[0].key, "phongThuy");
+    assert.equal(out2.spaces[0].key, "goAmToiGian");
+    assert.equal(out2.budget.category_hints_vnd[0].key, "phanTho");
   });
 
   it("trường có giá trị nhưng thiếu source_segment_ids → bị loại khỏi hồ sơ", () => {

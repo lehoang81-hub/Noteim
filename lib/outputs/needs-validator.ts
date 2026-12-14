@@ -3,11 +3,12 @@
  * (thuần, không đụng DB, không ném lỗi — khuôn `lib/outputs/legal-validator.ts`).
  *
  * Thực thi các luật cứng bằng code xác định (không để AI tự kiểm):
- * 1. Khóa liệt kê: giá trị `daily`/`cut_first`/khóa không gian-ngân sách CHỈ
- *    nhận khi nằm trong bảng của Archi-Flow (`lib/kts/archiflow-keys.ts`);
- *    ngoài bảng → null + ghi vào `removed_fields` (không đoán). Ba bảng ưu tiên/
- *    không gian/ngân sách chưa có nguồn nguyên văn thì rỗng → key luôn null +
- *    "cần xác nhận".
+ * 1. Khóa liệt kê: giá trị `daily`/`cut_first`/khóa ưu tiên-không gian-ngân
+ *    sách CHỈ nhận khi nằm trong bảng của Archi-Flow
+ *    (`lib/kts/archiflow-keys.ts` — nguồn `brief-rules.ts` @8ecbb5f); ngoài
+ *    bảng → null + "cần xác nhận" (không đoán). AI đợt này chỉ trả nhãn, không
+ *    đề xuất khóa: khi dữ liệu AI có `key` thì đối chiếu bảng, trong bảng giữ,
+ *    ngoài bảng null.
  * 2. Số tiền: chỉ có giá trị khi tìm thấy trong bản chép qua
  *    `lib/vi/money.ts` ("bốn tỷ rưỡi"); không có thì null + "cần xác nhận".
  * 3. Evidence: mọi trường có giá trị phải có mục trong `evidence_index` — câu
@@ -23,6 +24,8 @@ import { KTS_DRAFT_DISCLAIMER_VI } from "../kts/types.ts";
 import {
   BUDGET_KEYS,
   CUT_FIRST_KEYS,
+  PRIORITY_KEYS,
+  SPACE_KEYS,
   DAILY_COOK_KEYS,
   DAILY_DISH_KEYS,
   DAILY_NIGHT_WAKE_KEYS,
@@ -225,12 +228,15 @@ export function validateNeedsProfile(
       const ids = cleanIds(obj.source_segment_ids, segmentIds);
       const path = `priorities[${priorities.length}]`;
       if (!buildEvidence(ids, path)) continue;
-      // PRIORITY_KEYS rỗng chờ nguồn nguyên văn → key luôn null + cần xác nhận
-      priorities.push({ label: stripped, key: null });
+      // Khóa ưu tiên CHỈ nhận khi nằm trong PRIORITY_KEYS (brief-rules.ts @8ecbb5f);
+      // AI đợt này chỉ trả label — nếu dữ liệu có key thì đối chiếu, ngoài bảng → null + chip "Cần xác nhận"
+      const rawPriorityKey = safeStr(obj.key, 60);
+      priorities.push({
+        label: stripped,
+        key: rawPriorityKey && isKnownKey(PRIORITY_KEYS, rawPriorityKey) ? rawPriorityKey : null,
+      });
     }
   }
-  void BUDGET_KEYS; // bảng rỗng chờ nguồn; khóa ngân sách chưa khớp được (can-hoi)
-  void SPACE_STANCE_KEYS;
 
   /* ---------- spaces ---------- */
   const spaces: NeedsProfileOutputData["spaces"] = [];
@@ -246,7 +252,13 @@ export function validateNeedsProfile(
       if (!buildEvidence(ids, path)) continue;
       const stance = safeStr(obj.stance, 20);
       const stanceKey = stance && isKnownKey(SPACE_STANCE_KEYS, stance) ? stance : null;
-      spaces.push({ key: null, label, stance: stanceKey as "like" | "dislike" | "skip" | null });
+      // Khóa không gian CHỈ nhận khi nằm trong SPACE_KEYS; ngoài bảng → null + chip
+      const rawSpaceKey = safeStr(obj.key, 60);
+      spaces.push({
+        key: rawSpaceKey && isKnownKey(SPACE_KEYS, rawSpaceKey) ? rawSpaceKey : null,
+        label,
+        stance: stanceKey as "like" | "dislike" | "skip" | null,
+      });
     }
   }
 
@@ -286,7 +298,13 @@ export function validateNeedsProfile(
       } else if (obj.amount_vnd !== null && obj.amount_vnd !== undefined) {
         mark(`${path}.amount`);
       }
-      budget.category_hints_vnd.push({ key: null, label, amount_vnd: amount });
+      // Khóa hạng mục CHỈ nhận khi nằm trong BUDGET_KEYS; ngoài bảng → null + chip
+      const rawHintKey = safeStr(obj.key, 60);
+      budget.category_hints_vnd.push({
+        key: rawHintKey && isKnownKey(BUDGET_KEYS, rawHintKey) ? rawHintKey : null,
+        label,
+        amount_vnd: amount,
+      });
     }
   }
   const rawCutFirst = safeStr(rawBudget.cut_first, 40);
