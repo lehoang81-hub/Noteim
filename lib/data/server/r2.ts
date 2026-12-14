@@ -27,39 +27,27 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { ApiError } from "./context";
 import { planLimitsFor } from "./monthly-quota";
+import { extOfAudioMime, type AudioMime } from "./audio-mimes";
 
 /* ---------- Loại file cho phép và trần dung lượng ---------- */
 
-/** Danh sách loại file cho phép (chốt yêu cầu 4): chỉ băng ghi âm,
- * chặn cả video hay tài liệu bất kỳ. */
-export const AUDIO_MIME_TYPES = ["audio/mp4", "audio/webm", "audio/ogg", "audio/mpeg", "audio/wav"] as const;
-export type AudioMime = (typeof AUDIO_MIME_TYPES)[number];
-
-const MIME_TO_EXT: Record<AudioMime, string> = {
-  "audio/mp4": "mp4",
-  "audio/webm": "webm",
-  "audio/ogg": "ogg",
-  "audio/mpeg": "mp3",
-  "audio/wav": "wav",
-};
-
-/** MediaRecorder in ra "audio/mp4;codecs=..." hay "audio/webm;codecs=opus":
- * chỉ nhận phần trước dấu chấm phẩy. */
-export function normalizeAudioMime(mime: string): AudioMime | null {
-  const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
-  return (AUDIO_MIME_TYPES as readonly string[]).includes(base) ? (base as AudioMime) : null;
-}
-
-export function extOfAudioMime(mime: AudioMime): string {
-  return MIME_TO_EXT[mime];
-}
+// Danh sách loại file, bí danh và chuẩn hóa nằm ở module thuần
+// lib/data/server/audio-mimes.ts (unit test chạy trực tiếp được); ở đây
+// re-export giữ nguyên lối import cũ của các route.
+export {
+  AUDIO_MIME_TYPES,
+  extOfAudioMime,
+  normalizeAudioMime,
+  type AudioMime,
+} from "./audio-mimes";
 
 /** Trần phút/buổi theo gói (đọc từ PLAN_LIMITS). */
 export function minuteCapForPlan(plan: string): number {
   return planLimitsFor(plan).hardSessionMinuteCap;
 }
 
-/** Trần byte phòng thủ (~320 kbps × số phút trần, làm tròn lên). */
+/** Trần byte phòng thủ (~320 kbps × số phút trần, làm tròn lên) — Free
+ * 90 phút ≈ 216 MB, đủ cho file nhập dài ≥ 100 MB (m4a/mp3/wav/mp4). */
 export function byteCeilingForPlan(plan: string): number {
   return minuteCapForPlan(plan) * 60 * 40_000;
 }
