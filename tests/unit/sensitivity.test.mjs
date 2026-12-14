@@ -33,6 +33,12 @@ describe("Module mức nhạy cảm chung (P3-01 bước 1)", () => {
     assert.equal(sensitivityOf("string"), "normal");
   });
 
+  it("cột 'normal' mà cờ cũ còn bật → vẫn nhạy cảm (nghiêng về riêng tư)", () => {
+    assert.equal(sensitivityOf({ sensitivity: "normal", isHealthData: true }), "medical");
+    assert.equal(sensitivityOf({ sensitivity: "normal", is_privileged: true }), "privileged");
+    assert.equal(sensitivityOf({ sensitivity: "normal", isHealthData: false, isPrivileged: false }), "normal");
+  });
+
   it("hiddenFromMcp: medical/client luôn ẩn; privileged theo công tắc; normal không ẩn", () => {
     assert.equal(hiddenFromMcp({ sensitivity: "medical" }), true);
     assert.equal(hiddenFromMcp({ sensitivity: "client" }), true);

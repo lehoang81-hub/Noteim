@@ -47,7 +47,9 @@ export function sensitivityOf(row: unknown): Sensitivity {
   const r = row as SensitivityRow;
   if (typeof r.sensitivity === "string") {
     const v = r.sensitivity.trim() as Sensitivity;
-    if (SENSITIVITY_VALUES.includes(v)) return v;
+    // Chỉ tin cột khi nó ĐÃ nhạy cảm. Cột 'normal' mà cờ cũ còn bật (dòng ghi sót, sao lưu cũ
+    // khôi phục) thì vẫn rơi xuống bước đọc cờ: sai lệch luôn nghiêng về phía riêng tư hơn.
+    if (SENSITIVITY_VALUES.includes(v) && v !== "normal") return v;
   }
   if (flag(r.isHealthData ?? r.is_health_data)) return "medical";
   if (flag(r.isPrivileged ?? r.is_privileged)) return "privileged";
