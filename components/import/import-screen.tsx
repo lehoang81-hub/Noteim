@@ -22,6 +22,13 @@ import {
 } from "@/lib/import/shared-inbox";
 import { cn } from "@/lib/cn";
 
+/**
+ * HOTFIX: nhập file chưa tải file lên và chưa chép lời thật — máy chủ sinh nội dung MẪU
+ * (đã gây nhầm cho người dùng thật 14/12). Tắt trên production cho tới khi có tính năng nhập
+ * thật (P-IMP). Bản e2e/dev bật bằng NEXT_PUBLIC_IMPORT_REAL=1 lúc build.
+ */
+const IMPORT_REAL = process.env.NEXT_PUBLIC_IMPORT_REAL === "1";
+
 /*
  * Nhập file có sẵn (docs/03-screens.md mục 10, issue M4-02 + P1 Phase 1.8 M9 Web Share Target).
  * - Chọn hoặc kéo thả file âm thanh, video. Hiện tên, thời lượng (đọc bằng thẻ
@@ -231,7 +238,7 @@ export function ImportScreen() {
   // fix/db-treo: hạn mức CHƯA TẢI được không coi là 0 phút — chỉ kết luận
   // vượt hạn mức tháng khi đã có dữ liệu hạn mức thật.
   const overMonth = !tooLong && quotaReady && dur !== null && dur > monthLeftSec;
-  const ready = picked && dur !== null && quotaReady && !tooLong && !overMonth && templateId;
+  const ready = IMPORT_REAL && picked && dur !== null && quotaReady && !tooLong && !overMonth && templateId;
 
   async function start() {
     if (!picked || dur === null || !templateId) return;
@@ -332,7 +339,7 @@ export function ImportScreen() {
               <Button
                 variant="primary"
                 loading={uploadingShared}
-                disabled={!templateId || uploadingShared}
+                disabled={!IMPORT_REAL || !templateId || uploadingShared}
                 data-testid="shared-inbox-upload"
                 onClick={() => void handleUploadShared()}
               >
@@ -442,6 +449,12 @@ export function ImportScreen() {
             <div className="mt-4">
               <Switch checked={autoDetect} onCheckedChange={setAutoDetect} label={t("autoDetect")} />
             </div>
+
+            {!IMPORT_REAL ? (
+              <div className="mt-4" data-testid="import-not-real">
+                <BannerError>{t("notReal")}</BannerError>
+              </div>
+            ) : null}
 
             <div className="mt-6 flex flex-wrap gap-2">
               <Button variant="primary" disabled={!ready} loading={busy} onClick={() => void start()}>
