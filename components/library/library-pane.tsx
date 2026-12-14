@@ -107,17 +107,6 @@ export function LibraryPane({ className }: { className?: string }) {
   // Sau khi nhấn giữ ăn, lần click kế tiếp (nhả tay) phải bỏ qua để không
   // hủy chọn hàng vừa chọn — đây là lần click sinh ra từ chính cử chỉ giữ.
   const suppressToggleRef = useRef(false);
-  // Esc thoát chế độ chọn (máy tính, M5-01); không chạy khi hộp thoại khác đang mở
-  useEffect(() => {
-    if (!selecting) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key !== "Esc" && e.key !== "Escape") return;
-      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
-      exitSelect();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [selecting]);
   // Vuốt hàng (M4-01): chỉ một hàng mở
   const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
   // Menu ⋯ của một hàng trên máy tính
@@ -271,6 +260,19 @@ export function LibraryPane({ className }: { className?: string }) {
     setSelectedIds([]);
     anchorRef.current = null;
   }
+
+  // Esc thoát chế độ chọn (máy tính, M5-01); không chạy khi hộp thoại khác đang mở.
+  // Đặt SAU exitSelect để luồng kiểm tra tĩnh thấy biến đã khai báo.
+  useEffect(() => {
+    if (!selecting) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Esc" && e.key !== "Escape") return;
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+      exitSelect();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selecting]);
 
   async function confirmDelete() {
     const ids = deleteIds ?? [];

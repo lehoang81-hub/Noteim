@@ -127,15 +127,20 @@ export function SearchScreen() {
     [query],
   );
 
-  // Lưu từ vừa tìm vào danh sách gần đây (tối đa 8, không trùng)
+  // Lưu từ vừa tìm vào danh sách gần đây (tối đa 8, không trùng). Đổi state
+  // đặt trong hẹn giờ ngắn thay vì chạy ngay trong effect (react-hooks /
+  // set-state-in-effect): hành vi giữ nguyên, chỉ trễ một nhịp vẽ.
   useEffect(() => {
     if (!mounted.current || !query || query === committed.current) return;
     committed.current = query;
-    setRecent((list) => {
-      const next = [query, ...list.filter((x) => foldVi(x) !== foldVi(query))].slice(0, MAX_RECENT);
-      saveRecent(next);
-      return next;
-    });
+    const id = window.setTimeout(() => {
+      setRecent((list) => {
+        const next = [query, ...list.filter((x) => foldVi(x) !== foldVi(query))].slice(0, MAX_RECENT);
+        saveRecent(next);
+        return next;
+      });
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [query]);
 
   /** Gợi ý theo người: liên hệ xuất hiện trong người tham gia của các buổi ghi. */

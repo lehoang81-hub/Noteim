@@ -92,7 +92,10 @@ export function SearchField({
    * của lần gõ của mình, KHÔNG được ghi ngược vào DOM — ghi thì chạy đua với
    * phím kế tiếp khi trang nặng, chữ xáo trộn (đúng họ lỗi C1-08). */
   const lastCommittedRef = useRef(value);
-  const [hasText, setHasText] = useState(Boolean(value));
+  // Nút X hiện khi ô đang có chữ — dẫn xuất từ giá trị cha thay vì state riêng:
+  // mọi đường gõ (kể cả xóa hết) đều đẩy value lên cha qua onChange, và giá trị
+  // đặt từ ngoài (chip tìm gần đây, đặt lại) cũng chảy qua cùng một prop.
+  const hasText = value.length > 0;
   // defaultValue CỐ ĐỊNH theo giá trị đầu: nếu đổi theo state cha thì React ghi lại
   // thuộc tính value của ô sau phím đầu tiên, Android làm con trỏ nhảy về đầu.
   const [initialValue] = useState(value);
@@ -105,7 +108,6 @@ export function SearchField({
     if (el && !composingRef.current) {
       el.value = value;
       lastCommittedRef.current = value;
-      setHasText(Boolean(value));
     }
   }, [value]);
 
@@ -127,7 +129,6 @@ export function SearchField({
         onChange={(e) => {
           const next = e.target.value;
           lastCommittedRef.current = next;
-          setHasText(Boolean(next));
           if (!composingRef.current) onChange(next);
         }}
         onCompositionStart={() => {
@@ -136,7 +137,6 @@ export function SearchField({
         onCompositionEnd={(e) => {
           composingRef.current = false;
           lastCommittedRef.current = e.currentTarget.value;
-          setHasText(Boolean(e.currentTarget.value));
           onChange(e.currentTarget.value);
         }}
         className={cn(fieldBase, "pl-10 pr-11")}
@@ -149,7 +149,6 @@ export function SearchField({
             composingRef.current = false;
             if (inputRef.current) inputRef.current.value = "";
             lastCommittedRef.current = "";
-            setHasText(false);
             onChange("");
           }}
           className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-control text-ink-3 hover:text-ink"
