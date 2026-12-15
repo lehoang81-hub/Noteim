@@ -2353,6 +2353,7 @@ async function loadSampleFixtureByProfession(profession: Profession) {
     if (id.startsWith("s-sample-lawyer-")) continue;
     // 3 buổi khách của Gói KTS chỉ nạp qua importKtsDemo, không thành buổi mẫu nghề thường
     if (id.startsWith("s-sample-kts-")) continue;
+    if (id.startsWith("s-sample-study-")) continue;
     // P2-01: 3 buổi học của Gói sinh viên chỉ nạp qua importStudyDemo
     if (id.startsWith("s-sample-study-")) continue;
     const fx = await loadSampleFixture(id);

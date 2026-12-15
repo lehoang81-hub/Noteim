@@ -49,9 +49,13 @@ const ASSIGNMENT_MARKERS: RegExp[] = [
   /han chot/,
 ];
 
+/** Phủ định ngay trước dấu hiệu ("không quan trọng", "không cần lưu ý") → KHÔNG phải điểm thầy nhấn. */
+const EMPHASIS_NEGATED = /(khong|chua|dung|chang|cha)\s+(can\s+|phai\s+|co\s+|nen\s+)?(se thi|thi phan nay|trong tam|chu y|ghi nho|nhan manh|quan trong|hay bi hoi|de bi hoi|hay hoi|luu y)/;
+
 export function hasEmphasisMarker(quote: string): boolean {
   try {
     const norm = normalizeForMatch(quote);
+    if (EMPHASIS_NEGATED.test(norm)) return false;
     return EMPHASIS_MARKERS.some((re) => re.test(norm));
   } catch {
     return false;

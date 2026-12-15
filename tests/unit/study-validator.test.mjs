@@ -218,3 +218,10 @@ test("map-reduce: chunkStudySegments chia ~12k và buildStudyUserPrompt trần 4
   const merge = buildStudyMergePrompt([{ a: 1 }]);
   assert.ok(merge.includes("<partial_results>"));
 });
+
+test("điểm nhấn: câu phủ định (không quan trọng, không cần lưu ý) KHÔNG được coi là thầy nhấn", () => {
+  assert.equal(hasEmphasisMarker("phần này không quan trọng, các em bỏ qua"), false);
+  assert.equal(hasEmphasisMarker("cái này không cần lưu ý đâu"), false);
+  assert.equal(hasEmphasisMarker("đừng ghi nhớ phần này"), false);
+  assert.equal(hasEmphasisMarker("phần này rất quan trọng, sẽ thi"), true);
+});

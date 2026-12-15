@@ -246,9 +246,21 @@ export async function updateMe(ctx: ServerContext, patch: Partial<Record<(typeof
       },
     });
   }
-  // P2-01: KHÔNG ghi audit cho student_prefs — AuditAction trong
-  // lib/data/server/audit.ts (file của P3-02, luật chống đè cấm sửa) chưa có
-  // "student_mode_changed"; đề xuất thêm action này khi ghép PR (xem LOG-P2-01).
+  if ("studentPrefs" in patch) {
+    const normalized = set.studentPrefs ? normalizeStudentPrefs(set.studentPrefs) : null;
+    await recordAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: ctx.userId,
+      action: "student_mode_changed",
+      targetType: "user",
+      targetId: ctx.userId,
+      // Không ghi từ riêng vào audit log, chỉ số lượng
+      meta: {
+        enabled: normalized?.enabled ?? false,
+        custom_terms_count: normalized?.custom_terms.length ?? 0,
+      },
+    });
+  }
 }
 
 /**
