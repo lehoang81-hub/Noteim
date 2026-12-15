@@ -11,6 +11,10 @@
  * 4. Sinh hồ sơ nhu cầu (GEMINI_FAKE=1): dòng bản nháp luôn hiện, chip "Cần xác nhận",
  *    bấm "Nghe lại đoạn này" seek đúng mốc giây nguồn.
  * 5. Buổi client LOẠI TRỎ khỏi toàn bộ 6 công cụ MCP (KTS chưa có công tắc MCP).
+ *
+ * P-DEMO: sửa hai chỗ hỏng có sẵn (đăng nhập qua route chung "credentials" trả 400
+ * vì NextAuth v4 cần id provider riêng; selector "outputs-tab-trigger" không còn
+ * tồn tại — mở tab Đầu ra bằng tham số URL ?tab=outputs khuôn p2-01).
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -51,14 +55,24 @@ async function expectNoOverflow(page: Page) {
 }
 
 async function signInProvider(page: Page, provider: "demo" | "demo-b") {
+  // P-DEMO: đăng nhập đúng route id provider riêng (khuôn p3-02/p1-7a) — route chung
+  // "credentials" trả 400 vì NextAuth v4 chỉ nhận POST /api/auth/callback/<provider>.
   const csrfRes = await page.request.get("/api/auth/csrf");
   expect(csrfRes.ok()).toBeTruthy();
   const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
-  const signIn = await page.request.post("/api/auth/callback/credentials", {
-    data: new URLSearchParams({ csrfToken, provider, callbackUrl: "/" }),
+  const signIn = await page.request.post(`/api/auth/callback/${provider}`, {
+    form: { csrfToken, callbackUrl: "/" },
     maxRedirects: 0,
   });
   expect([200, 302]).toContain(signIn.status());
+  await page.request.post("/api/terms", { data: { locale: "vi" } });
+  await page.request.post("/api/data/me/intro", { data: { completed: true } });
+  await page.request.patch("/api/data/me", {
+    data: {
+      onboarded_at: new Date().toISOString(),
+      consent_reminder: false,
+    },
+  });
 }
 
 test("P3-01 — Gói KTS: beta, đồng ý, hồ sơ nhu cầu, cấm chia sẻ, loại khỏi MCP", async ({
@@ -133,7 +147,9 @@ test("P3-01 — Gói KTS: beta, đồng ý, hồ sơ nhu cầu, cấm chia sẻ,
   expect(((await shareRes.json()) as { error?: string }).error).toBe("client_data_not_shareable");
 
   // 4. Sinh hồ sơ nhu cầu (môi trường e2e dùng GEMINI_FAKE=1 ở máy chủ dự án)
-  await page.getByTestId("outputs-tab-trigger").click();
+  // P-DEMO: selector "outputs-tab-trigger" không còn tồn tại — mở tab Đầu ra bằng
+  // tham số URL (khuôn p2-01: /s/<id>?tab=outputs).
+  await page.goto(`/s/${encodeURIComponent(demoJson.id)}?tab=outputs`);
   await expect(page.getByTestId("kts-outputs-section")).toBeVisible();
   // Dòng bản nháp LUÔN hiện (kể cả khi chưa có hồ sơ)
   await expect(page.getByTestId("kts-disclaimer")).toHaveText(KTS_DRAFT_DISCLAIMER_VI);
