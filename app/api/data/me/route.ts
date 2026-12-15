@@ -72,6 +72,7 @@ export const GET = routeHandler(async () => {
     is_admin: isAdminEmail(ctx.email),
     doctor_beta_eligible: user.doctor_beta_eligible === true,
     lawyer_beta_eligible: user.lawyer_beta_eligible === true,
+    kts_beta_eligible: user.kts_beta_eligible === true,
   });
 });
 
