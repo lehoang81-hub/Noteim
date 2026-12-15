@@ -25,6 +25,9 @@ const SAMPLES: Record<string, SampleLoader> = {
   "s-sample-lawyer-inheritance": () => import("@/fixtures/samples/lawyer_inheritance.json"),
   "s-sample-architect": () => import("@/fixtures/samples/architect.json"),
   "s-sample-notary": () => import("@/fixtures/samples/notary.json"),
+  "s-sample-kts-townhouse": () => import("@/fixtures/samples/kts_townhouse.json"),
+  "s-sample-kts-kitchen": () => import("@/fixtures/samples/kts_kitchen.json"),
+  "s-sample-kts-change": () => import("@/fixtures/samples/kts_change.json"),
 };
 
 export function listSampleIds(): string[] {

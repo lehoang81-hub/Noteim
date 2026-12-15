@@ -289,7 +289,7 @@ export async function getMeBundle(
     computeMonthlyUsedSeconds(db, ctx.userId, now),
   ]);
   if (!row[0]) throw new ApiError(404, "user_missing", "Không thấy người dùng");
-  const user = toUser(row[0], beta.doctor, beta.lawyer);
+  const user = toUser(row[0], beta.doctor, beta.lawyer, beta.kts);
   const limits = planLimitsFor(user.plan);
   const quota: Quota = {
     period_end: win.end.toISOString(),
