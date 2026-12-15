@@ -11,6 +11,7 @@ import { isAdminEmail } from "@/lib/data/server/beta";
 
 import { DoctorPrefsSchema } from "@/lib/doctor/types";
 import { LawyerPrefsSchema } from "@/lib/lawyer/types";
+import { StudentPrefsSchema } from "@/lib/study/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,8 @@ const patchSchema = z
     listening_prefs: z.record(z.string(), z.unknown()).nullable().optional(),
     doctor_prefs: DoctorPrefsSchema.partial().nullable().optional(),
     lawyer_prefs: LawyerPrefsSchema.partial().nullable().optional(),
+    // P2-01 Gói sinh viên: cài đặt chế độ Buổi học (khuôn doctor_prefs/lawyer_prefs).
+    student_prefs: StudentPrefsSchema.partial().nullable().optional(),
     onboarded_at: z.string().optional(),
   })
   .strict();
@@ -57,6 +60,8 @@ const FIELD_MAP: Record<string, string> = {
   listening_prefs: "listeningPrefs",
   doctor_prefs: "doctorPrefs",
   lawyer_prefs: "lawyerPrefs",
+  // P2-01 Gói sinh viên
+  student_prefs: "studentPrefs",
   onboarded_at: "onboardedAt",
 };
 
@@ -73,6 +78,7 @@ export const GET = routeHandler(async () => {
     doctor_beta_eligible: user.doctor_beta_eligible === true,
     lawyer_beta_eligible: user.lawyer_beta_eligible === true,
     kts_beta_eligible: user.kts_beta_eligible === true,
+    student_beta_eligible: user.student_beta_eligible === true,
   });
 });
 

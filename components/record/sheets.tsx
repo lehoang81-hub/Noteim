@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { data, useData, type Folder } from "@/lib/data";
 import { templateName } from "@/lib/data/localize";
 import { professionRequiresConsent } from "@/lib/intake-templates";
+import { STUDY_TEMPLATE_ID } from "@/lib/study/types";
 import type { ConsentReceipt, Lang } from "@/lib/data/types";
 
 /*
@@ -77,6 +78,10 @@ export function MicPermissionSheet({
  * nhận: nhập ai đồng ý, TẮT tự đóng (tự đóng là đồng ý mà không có biên nhận
  * — sai luật), nút xác nhận khóa cho đến khi có tên. Luồng biên nhận giữ bản
  * GC khi gộp với GY1 (PR #76): ô "ai đồng ý" chỉ hiện với mẫu nhạy cảm. */
+/**
+ * P2-01 Gói sinh viên: bật chế độ "Buổi học" — buổi là buổi THƯỜNG về nhạy cảm
+ * ('normal'), nhận biết qua mẫu hệ thống `student_lecture` (KHÔNG thêm cột).
+ */
 export type ClinicalStartChoice = {
   isHealthData: boolean;
   patientConsentAt?: string;
@@ -86,6 +91,8 @@ export type ClinicalStartChoice = {
   isClientData?: boolean;
   /** Mốc thời điểm khách đồng ý ghi âm (ISO) — dùng chung cho luật sư và Gói KTS. */
   clientConsentAt?: string;
+  /** P2-01 Gói sinh viên: dùng mẫu hệ thống "Buổi học" cho buổi này. */
+  studyMode?: boolean;
 };
 
 export function ConsentSheet({
@@ -99,6 +106,8 @@ export function ConsentSheet({
   defaultLawyerMode = false,
   ktsBetaEligible = false,
   defaultKtsMode = false,
+  studentBetaEligible = false,
+  defaultStudyMode = false,
   onConfirm,
   onCancel,
 }: {
@@ -121,6 +130,10 @@ export function ConsentSheet({
   ktsBetaEligible?: boolean;
   /** P3-01: mặc định bật theo Cài đặt > Gói KTS */
   defaultKtsMode?: boolean;
+  /** P2-01: chỉ tài khoản được bật beta Gói sinh viên mới thấy công tắc "Buổi học" */
+  studentBetaEligible?: boolean;
+  /** P2-01: mặc định bật theo Cài đặt > Gói sinh viên */
+  defaultStudyMode?: boolean;
   /** announced: có phát câu thông báo ghi âm hay không; folderId: thư mục
    * chọn cho buổi mới (null là không thuộc thư mục nào); receipts: biên nhận
    * khi mẫu nhạy cảm (không có khi mẫu thường); clinical: chế độ khám bệnh */
@@ -134,6 +147,8 @@ export function ConsentSheet({
   onCancel: () => void;
 }) {
   const t = useTranslations("record");
+  // P2-01: khóa riêng Buổi học lấy từ khối "study" (không thêm khóa vào khối "record" dùng chung)
+  const tStudy = useTranslations("study");
   const tr = useTranslations(); // tên ngôn ngữ ở namespace settings (M6-02)
   const folders = useData(() => data.folders.list(), []);
   const templates = useData(() => data.account.templates(), []);
@@ -148,6 +163,7 @@ export function ConsentSheet({
   const [lawyerConsentChecked, setLawyerConsentChecked] = useState(false);
   const [ktsMode, setKtsMode] = useState<boolean>(ktsBetaEligible && defaultKtsMode);
   const [ktsConsentChecked, setKtsConsentChecked] = useState(false);
+  const [studyMode, setStudyMode] = useState<boolean>(studentBetaEligible && defaultStudyMode);
 
   // Đồng bộ công tắc mặc định khi hồ sơ vừa nạp xong và bảng mới mở
   const [prevDefaultClinical, setPrevDefaultClinical] = useState(doctorBetaEligible && defaultClinicalMode);
@@ -168,6 +184,12 @@ export function ConsentSheet({
     setPrevDefaultKts(nextDefaultKts);
     setKtsMode(nextDefaultKts);
   }
+  const [prevDefaultStudy, setPrevDefaultStudy] = useState(studentBetaEligible && defaultStudyMode);
+  const nextDefaultStudy = studentBetaEligible && defaultStudyMode;
+  if (nextDefaultStudy !== prevDefaultStudy) {
+    setPrevDefaultStudy(nextDefaultStudy);
+    setStudyMode(nextDefaultStudy);
+  }
 
   const latest = useRef({
     announce,
@@ -181,6 +203,7 @@ export function ConsentSheet({
     lawyerConsentChecked,
     ktsMode,
     ktsConsentChecked,
+    studyMode,
   });
   useEffect(() => {
     latest.current = {
@@ -195,17 +218,21 @@ export function ConsentSheet({
       lawyerConsentChecked,
       ktsMode,
       ktsConsentChecked,
+      studyMode,
     };
-  }, [announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked, lawyerMode, lawyerConsentChecked, ktsMode, ktsConsentChecked]);
+  }, [announce, language, autoDetect, folderId, who, clinicalMode, clinicalConsentChecked, lawyerMode, lawyerConsentChecked, ktsMode, ktsConsentChecked, studyMode]);
 
   // Mẫu sẽ dùng theo thư mục chọn (kế thừa, đặc tả §4.7); mẫu nhạy cảm cần
   // biên nhận trước khi ghi (đặc tả §4.6). Khi đang bật chế độ khám bệnh (P1.7a)
   // hay buổi làm việc với khách hàng (P1.7b), dùng ô xác nhận đồng ý (không yêu cầu
   // nhập tên để tránh lộ PII).
   const folder = folderId ? (folders.data ?? []).find((f) => f.id === folderId) : null;
-  const resolvedTemplateId = folder?.template_id ?? defaultTemplateId ?? (templates.data?.[0]?.id ?? null);
+  // P2-01: Buổi học dùng mẫu hệ thống `student_lecture` — chế độ thắng cả mẫu thư mục
+  const resolvedTemplateId = studyMode
+    ? STUDY_TEMPLATE_ID
+    : folder?.template_id ?? defaultTemplateId ?? (templates.data?.[0]?.id ?? null);
   const resolvedProfession = templates.data?.find((tp) => tp.id === resolvedTemplateId)?.profession;
-  const needsReceipt = !clinicalMode && !lawyerMode && !ktsMode && professionRequiresConsent(resolvedProfession);
+  const needsReceipt = !clinicalMode && !lawyerMode && !ktsMode && !studyMode && professionRequiresConsent(resolvedProfession);
   const blocksAutoClose = needsReceipt || clinicalMode || lawyerMode || ktsMode;
   const receiptReady = clinicalMode
     ? clinicalConsentChecked
@@ -240,6 +267,14 @@ export function ConsentSheet({
   /** Biên nhận khi mẫu nhạy cảm, chế độ khám bệnh hoặc buổi làm việc với khách hàng. */
   function buildConfirmPayload(): { receipts?: ConsentReceipt[]; clinical: ClinicalStartChoice } {
     const nowIso = new Date().toISOString();
+    // P2-01: Buổi học — nhắc xin phép giảng viên, KHÔNG chặn, KHÔNG biên nhận,
+    // không đổi mức nhạy cảm (buổi thường 'normal').
+    if (latest.current.studyMode) {
+      return {
+        receipts: undefined,
+        clinical: { isHealthData: false, studyMode: true },
+      };
+    }
     if (latest.current.ktsMode) {
       return {
         receipts: [
@@ -329,6 +364,38 @@ export function ConsentSheet({
       size="half"
     >
       <div className="flex flex-col gap-3 py-1">
+        {studentBetaEligible ? (
+          <div className="rounded-block border border-line bg-surface-2 p-3" data-testid="study-mode-box">
+            <Switch
+              checked={studyMode}
+              onCheckedChange={(v) => {
+                setStudyMode(v);
+                if (v) {
+                  setClinicalMode(false);
+                  setClinicalConsentChecked(false);
+                  setLawyerMode(false);
+                  setLawyerConsentChecked(false);
+                  setKtsMode(false);
+                  setKtsConsentChecked(false);
+                }
+                setInteractedAt((n) => n + 1);
+              }}
+              label={tStudy("studyModeToggle")}
+            />
+            {studyMode ? (
+              <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+                {/* P2-01: màn đồng ý NHẸ — chỉ nhắc, không chặn ghi (khuôn consent_reminder) */}
+                <p
+                  data-testid="study-consent-reminder"
+                  className="rounded-control border border-line bg-surface p-2.5 text-small text-ink-2"
+                >
+                  {tStudy("studyConsentReminder")}
+                </p>
+                <p className="text-caption text-ink-3">{t("legalReviewNote")}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {ktsBetaEligible ? (
           <div className="rounded-block border border-line bg-surface-2 p-3" data-testid="kts-mode-box">
             <Switch

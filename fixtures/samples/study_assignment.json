@@ -1,0 +1,394 @@
+{
+ "detail": {
+  "id": "s-sample-study-assignment",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi học mô phỏng (nhân vật bịa): Quản trị - chuỗi cung ứng và bài tập chương 4",
+  "template_id": "student_lecture",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 200,
+  "size_bytes": 1880000,
+  "created_at": "2026-12-14T02:00:00.000Z",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.21,
+   0.59,
+   0.79,
+   0.69,
+   0.43,
+   0.41,
+   0.72,
+   0.79,
+   0.58,
+   0.21,
+   0.59,
+   0.79,
+   0.71,
+   0.37,
+   0.42,
+   0.73,
+   0.79,
+   0.57,
+   0.22,
+   0.6,
+   0.79,
+   0.71,
+   0.38,
+   0.43,
+   0.73,
+   0.81,
+   0.56,
+   0.23,
+   0.61,
+   0.8,
+   0.68,
+   0.37,
+   0.44,
+   0.74,
+   0.78,
+   0.55,
+   0.24,
+   0.62,
+   0.8,
+   0.7
+  ],
+  "speaker_colors_thumb": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Quản trị chuỗi cung ứng: supply chain, lead time, inventory; giảng viên giao bài tập chương 4, nộp thứ Hai tuần sau; còn một hạn mơ hồ khi nào làm xong gửi lại, cần xác nhận.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "Giảng viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 0,
+    "talk_ratio_percent": 75,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Sinh viên (mô phỏng)",
+    "is_me": true,
+    "color_index": 1,
+    "talk_ratio_percent": 25,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [
+   {
+    "id": "s-sample-study-assignment-t1",
+    "section_id": "tpl-student-s1",
+    "title": "Chuỗi cung ứng và lead time",
+    "start_sec": 32,
+    "end_sec": 94,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-assignment-b0",
+      "text": "Supply chain là chuỗi từ nguyên liệu, nhà sản xuất, vận chuyển đến người mua cuối cùng",
+      "timestamp_sec": 32,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-assignment-b1",
+      "text": "Lead time là khoảng thời gian chờ từ lúc đặt hàng đến lúc hàng về tới",
+      "timestamp_sec": 50,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-assignment-b2",
+      "text": "Inventory: giữ nhiều tốn tiền lưu kho, giữ ít dễ đứt hàng",
+      "timestamp_sec": 78,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   },
+   {
+    "id": "s-sample-study-assignment-t2",
+    "section_id": "tpl-student-s2",
+    "title": "Cân bằng tồn kho",
+    "start_sec": 96,
+    "end_sec": 156,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-assignment-b0",
+      "text": "Ví dụ tự soạn: cửa hàng nhỏ đặt hàng mỗi tuần một lần, cân tiền mặt và rủi ro hết hàng",
+      "timestamp_sec": 96,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-assignment-b1",
+      "text": "Ba từ khóa cần thuộc: supply chain, lead time, inventory",
+      "timestamp_sec": 114,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-assignment-b2",
+      "text": "Nguyên tắc: cân bằng chi phí giữ hàng và chi phí đứt hàng",
+      "timestamp_sec": 140,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   },
+   {
+    "id": "s-sample-study-assignment-t3",
+    "section_id": "tpl-student-s3",
+    "title": "Bài tập chương 4",
+    "start_sec": 158,
+    "end_sec": 186,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-assignment-b0",
+      "text": "Về nhà làm bài tập chương 4, nộp cho mình thứ Hai tuần sau",
+      "timestamp_sec": 158,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-assignment-b1",
+      "text": "Khi nào làm xong gửi lại cho mình cũng được (hạn mơ hồ, cần xác nhận)",
+      "timestamp_sec": 174,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   }
+  ],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 0,
+    "end_sec": 64
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 66,
+    "end_sec": 76
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 78,
+    "end_sec": 128
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 130,
+    "end_sec": 138
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 140,
+    "end_sec": 200
+   }
+  ],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": [
+   "vi"
+  ],
+  "report_languages": [
+   "vi"
+  ],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 13,
+   "text": "Buổi học hôm nay mình vẫn ghi âm để làm bản ghi chú nháp như mọi tuần, các bạn cứ thoải mái vì bản ghi này chỉ phục vụ ôn tập.",
+   "text_clean": "Buổi học hôm nay mình vẫn ghi âm để làm bản ghi chú nháp như mọi tuần, các bạn cứ thoải mái vì bản ghi này chỉ phục vụ ôn tập.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_01",
+   "start_sec": 15,
+   "end_sec": 30,
+   "text": "Mình chốt chương cũ trước đã: hôm nay thứ Sáu, ngày mười hai tháng mười hai, chúng ta kết thúc chương 3, từ phần sau mình mở chương mới luôn.",
+   "text_clean": "Mình chốt chương cũ trước đã: hôm nay thứ Sáu, ngày mười hai tháng mười hai, chúng ta kết thúc chương 3, từ phần sau mình mở chương mới luôn.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_01",
+   "start_sec": 32,
+   "end_sec": 48,
+   "text": "Chương mới nói về chuỗi cung ứng: supply chain là cả chuỗi từ nguyên liệu, nhà sản xuất, vận chuyển cho tới người mua cuối cùng.",
+   "text_clean": "Chương mới nói về chuỗi cung ứng: supply chain là cả chuỗi từ nguyên liệu, nhà sản xuất, vận chuyển cho tới người mua cuối cùng.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_01",
+   "start_sec": 50,
+   "end_sec": 64,
+   "text": "Thuật ngữ đầu tiên là lead time, tức khoảng thời gian chờ từ lúc đặt hàng đến lúc hàng về tới tay mình.",
+   "text_clean": "Thuật ngữ đầu tiên là lead time, tức khoảng thời gian chờ từ lúc đặt hàng đến lúc hàng về tới tay mình.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_02",
+   "start_sec": 66,
+   "end_sec": 76,
+   "text": "Thưa thầy, vậy lead time càng dài thì mình càng phải đặt hàng sớm hơn trước một khoảng đúng không ạ?",
+   "text_clean": "Thưa thầy, vậy lead time càng dài thì mình càng phải đặt hàng sớm hơn trước một khoảng đúng không ạ?",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_01",
+   "start_sec": 78,
+   "end_sec": 94,
+   "text": "Chính vậy, và tiếp theo là inventory tức tồn kho: giữ nhiều thì an toàn nhưng tốn tiền lưu kho, giữ ít thì dễ đứt hàng khi nhu cầu bật lên.",
+   "text_clean": "Chính vậy, và tiếp theo là inventory tức tồn kho: giữ nhiều thì an toàn nhưng tốn tiền lưu kho, giữ ít thì dễ đứt hàng khi nhu cầu bật lên.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-07",
+   "speaker_id": "SPK_01",
+   "start_sec": 96,
+   "end_sec": 112,
+   "text": "Mình lấy ví dụ tự soạn: một cửa hàng nhỏ đặt hàng mỗi tuần một lần, phải cân giữa tiền mặt đang có và rủi ro hết hàng vào cuối tuần.",
+   "text_clean": "Mình lấy ví dụ tự soạn: một cửa hàng nhỏ đặt hàng mỗi tuần một lần, phải cân giữa tiền mặt đang có và rủi ro hết hàng vào cuối tuần.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-08",
+   "speaker_id": "SPK_01",
+   "start_sec": 114,
+   "end_sec": 128,
+   "text": "Tóm gọn thì chương này có ba từ khóa cần thuộc: supply chain, lead time và inventory, bài trong chương xoay quanh ba từ đó.",
+   "text_clean": "Tóm gọn thì chương này có ba từ khóa cần thuộc: supply chain, lead time và inventory, bài trong chương xoay quanh ba từ đó.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-09",
+   "speaker_id": "SPK_02",
+   "start_sec": 130,
+   "end_sec": 138,
+   "text": "Em ghi rồi ạ, vậy phần tồn kho bao nhiêu là hợp lý có công thức chung không thầy?",
+   "text_clean": "Em ghi rồi ạ, vậy phần tồn kho bao nhiêu là hợp lý có công thức chung không thầy?",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-10",
+   "speaker_id": "SPK_01",
+   "start_sec": 140,
+   "end_sec": 156,
+   "text": "Có những mô hình chung, nhưng chương này các bạn chỉ cần hiểu nguyên tắc cân bằng giữa chi phí giữ hàng và chi phí đứt hàng là đủ.",
+   "text_clean": "Có những mô hình chung, nhưng chương này các bạn chỉ cần hiểu nguyên tắc cân bằng giữa chi phí giữ hàng và chi phí đứt hàng là đủ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-11",
+   "speaker_id": "SPK_01",
+   "start_sec": 158,
+   "end_sec": 172,
+   "text": "Bây giờ phần cuối giờ: về nhà làm bài tập chương 4, nộp cho mình thứ Hai tuần sau, đề gồm mấy câu về lead time và inventory.",
+   "text_clean": "Bây giờ phần cuối giờ: về nhà làm bài tập chương 4, nộp cho mình thứ Hai tuần sau, đề gồm mấy câu về lead time và inventory.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-12",
+   "speaker_id": "SPK_01",
+   "start_sec": 174,
+   "end_sec": 186,
+   "text": "Ai có việc đột xuất thì khi nào làm xong gửi lại cho mình cũng được, mình sẽ ghi nhận chứ không trừ điểm đâu.",
+   "text_clean": "Ai có việc đột xuất thì khi nào làm xong gửi lại cho mình cũng được, mình sẽ ghi nhận chứ không trừ điểm đâu.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-13",
+   "speaker_id": "SPK_01",
+   "start_sec": 188,
+   "end_sec": 200,
+   "text": "Buổi học dừng ở đây, các bạn ôn lại ba từ khóa của chương 4 rồi hẹn gặp lại tuần sau nhé.",
+   "text_clean": "Buổi học dừng ở đây, các bạn ôn lại ba từ khóa của chương 4 rồi hẹn gặp lại tuần sau nhé.",
+   "lang": "vi"
+  }
+ ],
+ "chat": []
+}

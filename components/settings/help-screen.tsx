@@ -10,9 +10,12 @@ import { useTranslations } from "next-intl";
  * dòng gợi ý sửa lời ở tab Lời của buổi thật.
  */
 const TIP_KEYS = ["place", "turn", "merge", "wrongSpeaker", "wrongWord", "translation", "ktsConsult", "ktsSite"] as const;
+// P2-01: mẹo ghi âm lớp ồn riêng Buổi học — nội dung từ khối "study" (không đụng khối "help" dùng chung)
+const STUDY_TIP_KEYS = ["seats", "fan", "group", "topic", "consent", "english"] as const;
 
 export function HelpScreen() {
   const t = useTranslations("help");
+  const tStudy = useTranslations("study");
   const ts = useTranslations("settings");
   return (
     <div className="mx-auto w-full max-w-3xl">
@@ -28,6 +31,21 @@ export function HelpScreen() {
             <li key={key} className="flex gap-3 px-4 py-3">
               <CircleHelp aria-hidden={true} className="mt-0.5 size-4 shrink-0 text-ink-3" strokeWidth={1.75} />
               <p className="text-body text-ink">{t(key)}</p>
+            </li>
+          ))}
+        </ul>
+        {/* P2-01: mục mẹo riêng Buổi học (đặc tả P2 mục 8) */}
+        <h2 className="mt-8 max-w-[60ch] text-h2 font-semibold text-ink" data-testid="study-help-tips-title">
+          {tStudy("helpTipsTitle")}
+        </h2>
+        <ul
+          className="mt-2 flex max-w-[60ch] flex-col divide-y divide-line rounded-block border border-line"
+          data-testid="study-help-tips"
+        >
+          {STUDY_TIP_KEYS.map((key) => (
+            <li key={key} className="flex gap-3 px-4 py-3">
+              <CircleHelp aria-hidden={true} className="mt-0.5 size-4 shrink-0 text-ink-3" strokeWidth={1.75} />
+              <p className="text-body text-ink">{tStudy(`helpTip_${key}`)}</p>
             </li>
           ))}
         </ul>

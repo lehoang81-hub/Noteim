@@ -24,6 +24,7 @@ import {
 import { ClinicalOutputsSection } from "./clinical-outputs-section";
 import { LegalOutputsSection } from "./legal-outputs-section";
 import { KtsOutputsSection } from "./kts-outputs-section";
+import { StudyOutputsSection } from "./study-outputs-section";
 import { IntentsSection } from "./intents-section";
 import { MeetingMinutesSection } from "./meeting-minutes-section";
 
@@ -74,7 +75,11 @@ export function OutputsTab({
   const isClinicalSession = sensitivityOf(detail) === "medical";
   const isLegalSession = sensitivityOf(detail) === "privileged";
   const isClientSession = sensitivityOf(detail) === "client";
-  const outputsBlockedBySample = isSample && !isClinicalSession && !isLegalSession;
+  // P2-01: Buổi học = buổi thường dùng mẫu hệ thống `student_lecture` (KHÔNG thêm cột)
+  const isStudySession = detail.template_id === "student_lecture";
+  // P2-01: buổi học mô phỏng (is_sample) vẫn tạo được gói học tập — đặc tả P2 mục 13
+  // "nút thử bằng buổi mẫu" trên /study-intro; bác sĩ/luật sư giữ nguyên luật cũ.
+  const outputsBlockedBySample = isSample && !isClinicalSession && !isLegalSession && !isStudySession;
   const list = useData(
     () =>
       outputsBlockedBySample
@@ -201,6 +206,7 @@ export function OutputsTab({
   const legalLetterOutputs = outputs.filter((o) => o.kind === "client_letter");
   const legalLedgerOutputs = outputs.filter((o) => o.kind === "deadline_ledger");
   const needsProfileOutputs = outputs.filter((o) => o.kind === "needs_profile");
+  const studyPackOutputs = outputs.filter((o) => o.kind === "study_pack");
   const limit = list.data?.limit ?? null;
   const usedCount = list.data?.used_count ?? 0;
 
@@ -244,6 +250,20 @@ export function OutputsTab({
           deletingId={deletingId}
           generating={generating}
           onGenerate={() => void handleGenerate("needs_profile")}
+        />
+      ) : null}
+
+      {isStudySession && me.data?.student_beta_eligible ? (
+        <StudyOutputsSection
+          detail={detail}
+          studyOutputs={studyPackOutputs}
+          canPlay={canPlay}
+          onSeek={onSeek}
+          onChanged={list.reload}
+          onDelete={handleDelete}
+          deletingId={deletingId}
+          generating={generating}
+          onGenerate={() => void handleGenerate("study_pack")}
         />
       ) : null}
 

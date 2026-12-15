@@ -42,6 +42,7 @@ import { data, useData } from "@/lib/data";
 import { useDebugFlags } from "@/lib/debug/flags";
 import { shortDate } from "@/lib/format";
 import { templateName } from "@/lib/data/localize";
+import { STUDY_TEMPLATE_ID } from "@/lib/study/types";
 import { markMicGranted, useMicGateSeed } from "@/lib/record/mic-permission";
 import { fileToDataUrl } from "@/lib/record/photo";
 import { transcriptTail, type GapCheckInput } from "@/lib/record/gap-check-client";
@@ -272,8 +273,11 @@ export function RecordScreen() {
     const isHealthData = clinical?.isHealthData === true;
     const isPrivileged = clinical?.isPrivileged === true;
     const isClientData = clinical?.isClientData === true;
+    // P2-01: Buổi học dùng mẫu hệ thống `student_lecture` — chế độ thắng cả mẫu thư mục
     const templateId =
-      folder?.template_id ?? recording.templateId ?? me.data?.default_template_id ?? templates.data?.[0]?.id ?? null;
+      clinical?.studyMode === true
+        ? STUDY_TEMPLATE_ID
+        : folder?.template_id ?? recording.templateId ?? me.data?.default_template_id ?? templates.data?.[0]?.id ?? null;
     // Băng thu trước lúc bấm (giai đoạn xin quyền/xác nhận) không thuộc buổi
     // mới: dừng bộ thu, xóa phần đã có rồi thu lại từ đầu (C1-04). Không có
     // stream thì cũng xóa phần cũ cho sạch.
@@ -1049,6 +1053,8 @@ export function RecordScreen() {
         defaultLawyerMode={me.data?.lawyer_prefs?.enabled === true}
         ktsBetaEligible={me.data?.kts_beta_eligible === true}
         defaultKtsMode={me.data?.kts_prefs?.enabled === true}
+        studentBetaEligible={me.data?.student_beta_eligible === true}
+        defaultStudyMode={me.data?.student_prefs?.enabled === true}
         onConfirm={(announced, speech, folderId, receipts, clinical) =>
           beginRecording(announced, speech, folderId, receipts, clinical)
         }

@@ -1,0 +1,421 @@
+{
+ "detail": {
+  "id": "s-sample-study-economics",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi học mô phỏng (nhân vật bịa): Kinh tế vi mô - cung, cầu và điểm cân bằng",
+  "template_id": "student_lecture",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 246,
+  "size_bytes": 2280000,
+  "created_at": "2026-12-14T02:00:00.000Z",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.18,
+   0.59,
+   0.79,
+   0.7,
+   0.4,
+   0.41,
+   0.72,
+   0.79,
+   0.61,
+   0.21,
+   0.59,
+   0.79,
+   0.71,
+   0.41,
+   0.42,
+   0.73,
+   0.79,
+   0.57,
+   0.22,
+   0.6,
+   0.79,
+   0.71,
+   0.38,
+   0.43,
+   0.73,
+   0.79,
+   0.56,
+   0.23,
+   0.61,
+   0.8,
+   0.69,
+   0.37,
+   0.44,
+   0.74,
+   0.78,
+   0.55,
+   0.26,
+   0.62,
+   0.8,
+   0.7
+  ],
+  "speaker_colors_thumb": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Kinh tế vi mô: cầu và demand curve, supply; nhấn mạnh phân biệt dịch chuyển đường cầu với di chuyển dọc theo đường cầu; equilibrium là giao điểm cung-cầu; elasticity là trọng tâm chương.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "Giảng viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 0,
+    "talk_ratio_percent": 78,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Sinh viên (mô phỏng)",
+    "is_me": true,
+    "color_index": 1,
+    "talk_ratio_percent": 22,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [
+   {
+    "id": "s-sample-study-economics-t1",
+    "section_id": "tpl-student-s1",
+    "title": "Cung, cầu và demand curve",
+    "start_sec": 15,
+    "end_sec": 66,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-economics-b0",
+      "text": "Cầu mô tả lượng hàng người mua sẵn sàng mua ở từng mức giá, đồ thị là demand curve dốc xuống",
+      "timestamp_sec": 15,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-economics-b1",
+      "text": "Supply: giá càng cao người bán càng hào hứng, đường cung dốc lên",
+      "timestamp_sec": 33,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-economics-b2",
+      "text": "Chú ý: dịch chuyển đường cầu khác với di chuyển dọc theo đường cầu",
+      "timestamp_sec": 50,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   },
+   {
+    "id": "s-sample-study-economics-t2",
+    "section_id": "tpl-student-s2",
+    "title": "Điểm cân bằng equilibrium",
+    "start_sec": 104,
+    "end_sec": 166,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-economics-b0",
+      "text": "Equilibrium là nơi demand curve cắt supply, lượng cầu bằng lượng cung",
+      "timestamp_sec": 104,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-economics-b1",
+      "text": "Giá trên mức cân bằng thì dư thừa, dưới mức cân bằng thì thiếu hụt",
+      "timestamp_sec": 120,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-economics-b2",
+      "text": "Ví dụ giá vé xem phim cuối tuần được điều chỉnh dần về mức cân bằng",
+      "timestamp_sec": 150,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   },
+   {
+    "id": "s-sample-study-economics-t3",
+    "section_id": "tpl-student-s3",
+    "title": "Độ co giãn elasticity",
+    "start_sec": 168,
+    "end_sec": 234,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-economics-b0",
+      "text": "Elasticity là độ co giãn của cầu theo giá",
+      "timestamp_sec": 168,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-economics-b1",
+      "text": "Hàng thiết yếu co giãn thấp, đồ tiêu dùng co giãn cao",
+      "timestamp_sec": 186,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-economics-b2",
+      "text": "Equilibrium và elasticity là trọng tâm chương",
+      "timestamp_sec": 202,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   }
+  ],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 0,
+    "end_sec": 66
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 68,
+    "end_sec": 82
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 84,
+    "end_sec": 136
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 138,
+    "end_sec": 148
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 150,
+    "end_sec": 246
+   }
+  ],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": [
+   "vi"
+  ],
+  "report_languages": [
+   "vi"
+  ],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 13,
+   "text": "Buổi học hôm nay mình vẫn ghi âm như thường lệ để làm bản ghi chú nháp, nội dung là chương cung, cầu và điểm cân bằng trong kinh tế vi mô.",
+   "text_clean": "Buổi học hôm nay mình vẫn ghi âm như thường lệ để làm bản ghi chú nháp, nội dung là chương cung, cầu và điểm cân bằng trong kinh tế vi mô.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_01",
+   "start_sec": 15,
+   "end_sec": 31,
+   "text": "Trước hết là phía cầu: cầu mô tả lượng hàng người mua sẵn sàng mua ở từng mức giá, và đồ thị của nó chính là demand curve, dốc xuống từ trái qua phải.",
+   "text_clean": "Trước hết là phía cầu: cầu mô tả lượng hàng người mua sẵn sàng mua ở từng mức giá, và đồ thị của nó chính là demand curve, dốc xuống từ trái qua phải.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_01",
+   "start_sec": 33,
+   "end_sec": 48,
+   "text": "Về phía cung, supply cho biết lượng hàng người bán sẵn sàng bán ở từng mức giá, giá càng cao người bán càng hào hứng nên đường cung dốc lên.",
+   "text_clean": "Về phía cung, supply cho biết lượng hàng người bán sẵn sàng bán ở từng mức giá, giá càng cao người bán càng hào hứng nên đường cung dốc lên.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_01",
+   "start_sec": 50,
+   "end_sec": 66,
+   "text": "Trước khi các bạn ghi vở, mình nhắc luôn, chú ý: dịch chuyển đường cầu khác với di chuyển dọc theo đường cầu nhé, đây là chỗ nhiều bạn hay mất điểm.",
+   "text_clean": "Trước khi các bạn ghi vở, mình nhắc luôn, chú ý: dịch chuyển đường cầu khác với di chuyển dọc theo đường cầu nhé, đây là chỗ nhiều bạn hay mất điểm.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_02",
+   "start_sec": 68,
+   "end_sec": 82,
+   "text": "Thưa thầy, chỗ dịch chuyển và di chuyển dọc theo đường cầu em vẫn chưa phân biệt được, thầy lấy ví dụ lại giúp em với ạ?",
+   "text_clean": "Thưa thầy, chỗ dịch chuyển và di chuyển dọc theo đường cầu em vẫn chưa phân biệt được, thầy lấy ví dụ lại giúp em với ạ?",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_01",
+   "start_sec": 84,
+   "end_sec": 102,
+   "text": "Nắm thế này cho gọn: khi thu nhập, thị hiếu hay giá hàng liên quan thay đổi thì cả đường cầu dịch chuyển hẳn sang trái hoặc sang phải, còn khi chỉ giá của chính mặt hàng đó đổi thì ta di chuyển dọc theo đường cầu thôi.",
+   "text_clean": "Nắm thế này cho gọn: khi thu nhập, thị hiếu hay giá hàng liên quan thay đổi thì cả đường cầu dịch chuyển hẳn sang trái hoặc sang phải, còn khi chỉ giá của chính mặt hàng đó đổi thì ta di chuyển dọc theo đường cầu thôi.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-07",
+   "speaker_id": "SPK_01",
+   "start_sec": 104,
+   "end_sec": 118,
+   "text": "Ghép hai phía lại, equilibrium hay điểm cân bằng là nơi demand curve cắt supply, tại đó lượng cầu bằng lượng cung.",
+   "text_clean": "Ghép hai phía lại, equilibrium hay điểm cân bằng là nơi demand curve cắt supply, tại đó lượng cầu bằng lượng cung.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-08",
+   "speaker_id": "SPK_01",
+   "start_sec": 120,
+   "end_sec": 136,
+   "text": "Cơ chế tự điều chỉnh cũng dễ nhớ: giá cao hơn mức cân bằng thì dư thừa hàng nên giá bị kéo xuống, giá thấp hơn thì thiếu hàng nên giá được đẩy lên.",
+   "text_clean": "Cơ chế tự điều chỉnh cũng dễ nhớ: giá cao hơn mức cân bằng thì dư thừa hàng nên giá bị kéo xuống, giá thấp hơn thì thiếu hàng nên giá được đẩy lên.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-09",
+   "speaker_id": "SPK_02",
+   "start_sec": 138,
+   "end_sec": 148,
+   "text": "Vậy thị trường luôn tự quay về equilibrium dù giá ban đầu lệch bao nhiêu đúng không thầy?",
+   "text_clean": "Vậy thị trường luôn tự quay về equilibrium dù giá ban đầu lệch bao nhiêu đúng không thầy?",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-10",
+   "speaker_id": "SPK_01",
+   "start_sec": 150,
+   "end_sec": 166,
+   "text": "Gần đúng vậy trong mô hình, mình lấy ví dụ giá vé: đêm xem phim cuối tuần vé tăng giá mạnh mà chỗ ngồi có hạn, cầu vượt cung nên giá bị điều chỉnh dần về mức cân bằng.",
+   "text_clean": "Gần đúng vậy trong mô hình, mình lấy ví dụ giá vé: đêm xem phim cuối tuần vé tăng giá mạnh mà chỗ ngồi có hạn, cầu vượt cung nên giá bị điều chỉnh dần về mức cân bằng.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-11",
+   "speaker_id": "SPK_01",
+   "start_sec": 168,
+   "end_sec": 184,
+   "text": "Khái niệm cuối chương là elasticity, tức độ co giãn của cầu theo giá: cầu co giãn nhiều thì giá nhúc nhích một chút là lượng mua đổi thấy rõ.",
+   "text_clean": "Khái niệm cuối chương là elasticity, tức độ co giãn của cầu theo giá: cầu co giãn nhiều thì giá nhúc nhích một chút là lượng mua đổi thấy rõ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-12",
+   "speaker_id": "SPK_01",
+   "start_sec": 186,
+   "end_sec": 200,
+   "text": "Ví dụ cho dễ nhớ: hàng thiết yếu như điện, nước thì co giãn rất thấp, còn đồ tiêu dùng như trà sữa thì co giãn cao lắm.",
+   "text_clean": "Ví dụ cho dễ nhớ: hàng thiết yếu như điện, nước thì co giãn rất thấp, còn đồ tiêu dùng như trà sữa thì co giãn cao lắm.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-13",
+   "speaker_id": "SPK_01",
+   "start_sec": 202,
+   "end_sec": 218,
+   "text": "Phần equilibrium và elasticity, đây là trọng tâm chương này, các bạn ghi lại cho kỹ nhé.",
+   "text_clean": "Phần equilibrium và elasticity, đây là trọng tâm chương này, các bạn ghi lại cho kỹ nhé.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-14",
+   "speaker_id": "SPK_01",
+   "start_sec": 220,
+   "end_sec": 234,
+   "text": "Tổng kết một lượt: nắm demand curve và supply, phân biệt dịch chuyển với di chuyển dọc, chỉ ra được equilibrium, rồi nói rõ độ co giãn là đủ cốt lõi.",
+   "text_clean": "Tổng kết một lượt: nắm demand curve và supply, phân biệt dịch chuyển với di chuyển dọc, chỉ ra được equilibrium, rồi nói rõ độ co giãn là đủ cốt lõi.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-15",
+   "speaker_id": "SPK_01",
+   "start_sec": 236,
+   "end_sec": 246,
+   "text": "Chương sau mình sẽ sang phần ứng dụng giá và chính sách, hôm nay buổi học kết thúc ở đây, các bạn nghỉ ngơi nhé.",
+   "text_clean": "Chương sau mình sẽ sang phần ứng dụng giá và chính sách, hôm nay buổi học kết thúc ở đây, các bạn nghỉ ngơi nhé.",
+   "lang": "vi"
+  }
+ ],
+ "chat": []
+}
