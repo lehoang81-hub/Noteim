@@ -18,9 +18,30 @@ const postSchema = z.union([
   z.object({ profession: Profession }).strict(),
   z.object({ clinical_demo: z.enum(["general", "chronic", "pediatric"]) }).strict(),
   z.object({ lawyer_demo: z.enum(["lease", "company", "inheritance"]) }).strict(),
-  z.object({ kts_demo: z.enum(["townhouse", "kitchen", "change"]) }).strict(),
-  // P2-01: 3 buổi học mô phỏng của Gói sinh viên
-  z.object({ study_demo: z.enum(["economics", "it", "assignment"]) }).strict(),
+  // P-DEMO: thêm 4 kịch bản KTS tình huống biên (nhân vật bịa) cạnh 3 kịch bản cũ
+  z.object({
+    kts_demo: z.enum([
+      "townhouse",
+      "kitchen",
+      "change",
+      "thieu_ngan_sach",
+      "ngat_quang_ben_ngoai",
+      "mau_thuan_vai_tro",
+      "nhac_phap_ly",
+    ]),
+  }).strict(),
+  // P2-01: 3 buổi học mô phỏng của Gói sinh viên + P-DEMO: 4 kịch bản biên
+  z.object({
+    study_demo: z.enum([
+      "economics",
+      "it",
+      "assignment",
+      "phu_dinh",
+      "han_nop_mo_ho",
+      "han_nop_ro_moc",
+      "it_loi_chep",
+    ]),
+  }).strict(),
 ]);
 
 export const POST = routeHandler(async (request: Request) => {

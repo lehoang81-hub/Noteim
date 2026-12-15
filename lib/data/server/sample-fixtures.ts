@@ -28,10 +28,20 @@ const SAMPLES: Record<string, SampleLoader> = {
   "s-sample-kts-townhouse": () => import("@/fixtures/samples/kts_townhouse.json"),
   "s-sample-kts-kitchen": () => import("@/fixtures/samples/kts_kitchen.json"),
   "s-sample-kts-change": () => import("@/fixtures/samples/kts_change.json"),
+  // P-DEMO: 4 buổi khách KTS mô phỏng tình huống biên (chỉ nạp qua importKtsDemo)
+  "s-sample-kts-thieu-ngan-sach": () => import("@/fixtures/samples/kts_thieu_ngan_sach.json"),
+  "s-sample-kts-ngat-quang-ben-ngoai": () => import("@/fixtures/samples/kts_ngat_quang_ben_ngoai.json"),
+  "s-sample-kts-mau-thuan-vai-tro": () => import("@/fixtures/samples/kts_mau_thuan_vai_tro.json"),
+  "s-sample-kts-nhac-phap-ly": () => import("@/fixtures/samples/kts_nhac_phap_ly.json"),
   // P2-01: 3 buổi học mô phỏng của Gói sinh viên (chỉ nạp qua importStudyDemo)
   "s-sample-study-economics": () => import("@/fixtures/samples/study_economics.json"),
   "s-sample-study-it": () => import("@/fixtures/samples/study_it.json"),
   "s-sample-study-assignment": () => import("@/fixtures/samples/study_assignment.json"),
+  // P-DEMO: 4 buổi học mô phỏng tình huống biên (chỉ nạp qua importStudyDemo)
+  "s-sample-study-phu-dinh": () => import("@/fixtures/samples/study_phu_dinh.json"),
+  "s-sample-study-han-nop-mo-ho": () => import("@/fixtures/samples/study_han_nop_mo_ho.json"),
+  "s-sample-study-han-nop-ro-moc": () => import("@/fixtures/samples/study_han_nop_ro_moc.json"),
+  "s-sample-study-it-loi-chep": () => import("@/fixtures/samples/study_it_loi_chep.json"),
 };
 
 export function listSampleIds(): string[] {

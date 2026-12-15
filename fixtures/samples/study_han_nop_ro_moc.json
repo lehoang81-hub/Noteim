@@ -1,0 +1,233 @@
+{
+ "detail": {
+  "id": "s-sample-study-han-nop-ro-moc",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi học mô phỏng (nhân vật bịa): Giao bài hạn rõ mốc",
+  "template_id": "student_lecture",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 76,
+  "size_bytes": 0,
+  "created_at": "2026-12-15T15:00:00+07:00",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.26,
+   0.6,
+   0.79,
+   0.7,
+   0.4,
+   0.42,
+   0.7,
+   0.79,
+   0.58,
+   0.24,
+   0.6,
+   0.79,
+   0.69,
+   0.39,
+   0.43,
+   0.71,
+   0.78,
+   0.56,
+   0.25,
+   0.61,
+   0.79,
+   0.69,
+   0.38,
+   0.44,
+   0.72,
+   0.78,
+   0.55,
+   0.26,
+   0.62,
+   0.8,
+   0.68,
+   0.37,
+   0.45,
+   0.73,
+   0.77,
+   0.54,
+   0.27,
+   0.63,
+   0.8,
+   0.67
+  ],
+  "speaker_colors_thumb": [
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Buổi học mô phỏng: thầy nói rõ hôm nay thứ Ba, ngày mười lăm tháng mười hai rồi mới giao bài tập hạn 'thứ Hai tuần sau' — gói học tập quy ra ngày ứng viên nhưng vẫn 'cần xác nhận' tới khi người dùng bấm xác nhận.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "Giảng viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 0,
+    "talk_ratio_percent": 73,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Sinh viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 1,
+    "talk_ratio_percent": 27,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 0,
+    "end_sec": 16
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 18,
+    "end_sec": 24
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 26,
+    "end_sec": 42
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 44,
+    "end_sec": 50
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 52,
+    "end_sec": 68
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 70,
+    "end_sec": 76
+   }
+  ],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": [
+   "vi"
+  ],
+  "report_languages": [
+   "vi"
+  ],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 16,
+   "text": "Bài này mình ghi âm lại cho các bạn nghe ôn dễ hơn nhé. Hôm nay thứ Ba, ngày mười lăm tháng mười hai.",
+   "text_clean": "Bài này mình ghi âm lại cho các bạn nghe ôn dễ hơn nhé. Hôm nay thứ Ba, ngày mười lăm tháng mười hai.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_02",
+   "start_sec": 18,
+   "end_sec": 24,
+   "text": "Dạ, lớp em ghi âm rồi ạ.",
+   "text_clean": "Dạ, lớp em ghi âm rồi ạ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_01",
+   "start_sec": 26,
+   "end_sec": 42,
+   "text": "Bài hôm nay nói về luồng dữ liệu trong chương 7: dữ liệu đi từ người nhập, qua bộ xử lý, rồi lưu về kho chung.",
+   "text_clean": "Bài hôm nay nói về luồng dữ liệu trong chương 7: dữ liệu đi từ người nhập, qua bộ xử lý, rồi lưu về kho chung.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_02",
+   "start_sec": 44,
+   "end_sec": 50,
+   "text": "Về nhà làm bài tập chương 7, nộp cho mình thứ Hai tuần sau.",
+   "text_clean": "Về nhà làm bài tập chương 6, nộp cho mình thứ Hai tuần sau.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_01",
+   "start_sec": 52,
+   "end_sec": 68,
+   "text": "Nhắc lại định nghĩa luồng dữ liệu ở chương 7 để làm bài này, đừng nhầm với định nghĩa của chương 5 nhé.",
+   "text_clean": "Nhắc lại định nghĩa luồng dữ liệu ở chương 7 để làm bài này, đừng nhầm với định nghĩa của chương 5 nhé.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_02",
+   "start_sec": 70,
+   "end_sec": 76,
+   "text": "Dạ em thấy rồi ạ, em làm ngay hôm nay.",
+   "text_clean": "Dạ em thấy rồi ạ, em làm ngay hôm nay.",
+   "lang": "vi"
+  }
+ ],
+ "chat": []
+}

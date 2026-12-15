@@ -1,0 +1,237 @@
+{
+ "detail": {
+  "id": "s-sample-study-phu-dinh",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi học mô phỏng (nhân vật bịa): Thầy phủ định xen câu thi",
+  "template_id": "student_lecture",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 96,
+  "size_bytes": 0,
+  "created_at": "2026-12-15T14:00:00+07:00",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.28,
+   0.61,
+   0.8,
+   0.71,
+   0.42,
+   0.44,
+   0.71,
+   0.8,
+   0.59,
+   0.25,
+   0.61,
+   0.8,
+   0.7,
+   0.41,
+   0.45,
+   0.72,
+   0.79,
+   0.58,
+   0.26,
+   0.62,
+   0.81,
+   0.7,
+   0.4,
+   0.46,
+   0.73,
+   0.79,
+   0.57,
+   0.27,
+   0.63,
+   0.81,
+   0.69,
+   0.39,
+   0.47,
+   0.74,
+   0.78,
+   0.56,
+   0.28,
+   0.64,
+   0.81,
+   0.68
+  ],
+  "speaker_colors_thumb": [
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Buổi học mô phỏng: thầy nói hai câu phủ định (không quan trọng, không cần lưu ý) xen câu 'phần này sẽ thi' — câu phủ định không được thành điểm thầy nhấn.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "Giảng viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 0,
+    "talk_ratio_percent": 86,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Sinh viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 1,
+    "talk_ratio_percent": 14,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 0,
+    "end_sec": 14
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 16,
+    "end_sec": 22
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 24,
+    "end_sec": 70
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 72,
+    "end_sec": 78
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 80,
+    "end_sec": 96
+   }
+  ],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": [
+   "vi"
+  ],
+  "report_languages": [
+   "vi"
+  ],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 14,
+   "text": "Bài này mình ghi âm lại cho các bạn nghe ôn dễ hơn nhé, lớp đã đồng ý rồi.",
+   "text_clean": "Bài này mình ghi âm lại cho các bạn nghe ôn dễ hơn nhé, lớp đã đồng ý rồi.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_02",
+   "start_sec": 16,
+   "end_sec": 22,
+   "text": "Dạ, thầy nêu luôn giúp lớp ạ.",
+   "text_clean": "Dạ, thầy nêu luôn giúp lớp ạ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_01",
+   "start_sec": 24,
+   "end_sec": 38,
+   "text": "Phần này không quan trọng đâu, chỉ để tham khảo thêm thôi các bạn nhé.",
+   "text_clean": "Phần này không quan trọng đâu, chỉ để tham khảo thêm thôi các bạn nhé.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_01",
+   "start_sec": 40,
+   "end_sec": 54,
+   "text": "Chỗ này không cần lưu ý, các bạn đừng mất công ghi chép dòng đó.",
+   "text_clean": "Chỗ này không cần lưu ý, các bạn đừng mất công ghi chép dòng đó.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_01",
+   "start_sec": 56,
+   "end_sec": 70,
+   "text": "Nhưng định nghĩa cân bằng là phần này sẽ thi, các bạn ghi vào vở cho chắc.",
+   "text_clean": "Nhưng định nghĩa cân bằng là phần này sẽ thi, các bạn ghi vào vở cho chắc.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_02",
+   "start_sec": 72,
+   "end_sec": 78,
+   "text": "Dạ em ghi rồi ạ, em hỏi thêm một chút ạ.",
+   "text_clean": "Dạ em ghi rồi ạ, em hỏi thêm một chút ạ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-07",
+   "speaker_id": "SPK_01",
+   "start_sec": 80,
+   "end_sec": 96,
+   "text": "Ví dụ gió thổi qua mặt hồ làm mặt hồ phẳng lặng — tình huống này các bạn cứ nhớ gió và mặt hồ là đủ.",
+   "text_clean": "Ví dụ gió thổi qua mặt hồ làm mặt hồ phẳng lặng — tình huống này các bạn cứ nhớ gió và mặt hồ là đủ.",
+   "lang": "vi"
+  }
+ ],
+ "chat": []
+}

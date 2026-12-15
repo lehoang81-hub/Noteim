@@ -1,0 +1,123 @@
+{
+ "detail": {
+  "id": "s-sample-kts-mau-thuan-vai-tro",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi khách hàng mô phỏng (nhân vật bịa): Hai vợ chồng khác ý về bếp",
+  "template_id": "tpl-realestate",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 72,
+  "size_bytes": 0,
+  "created_at": "2026-12-15T10:00:00+07:00",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.25, 0.6, 0.8, 0.71, 0.41, 0.43, 0.71, 0.8, 0.58, 0.24,
+   0.6, 0.8, 0.7, 0.4, 0.44, 0.72, 0.79, 0.57, 0.25, 0.61,
+   0.8, 0.7, 0.39, 0.45, 0.73, 0.78, 0.56, 0.26, 0.62, 0.81,
+   0.69, 0.38, 0.46, 0.74, 0.78, 0.55, 0.27, 0.63, 0.81, 0.68
+  ],
+  "speaker_colors_thumb": [
+   0, 1, 2, 1, 0, 2, 1, 0, 2, 1,
+   0, 1, 2, 1, 0, 2, 1, 0, 2, 1,
+   0, 1, 2, 1, 0, 2, 1, 0, 2, 1,
+   0, 1, 2, 1, 0, 2, 1, 0, 2, 1
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Anh Bình quyết bếp kín, chị Ngân góp ý muốn bếp mở; chưa ai đồng ý trước; cửa đi rộng cho ba mẹ ghé chơi.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "KTS mô phỏng",
+    "is_me": true,
+    "color_index": 0,
+    "talk_ratio_percent": 25,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Anh Bình (nhân vật bịa)",
+    "is_me": false,
+    "color_index": 1,
+    "talk_ratio_percent": 25,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_03",
+    "contact_id": null,
+    "display_name": "Chị Ngân (nhân vật bịa)",
+    "is_me": false,
+    "color_index": 2,
+    "talk_ratio_percent": 25,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": ["vi"],
+  "report_languages": ["vi"],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 10,
+   "text": "Buổi bàn nhà hôm nay mình ghi âm để làm bản nháp hồ sơ nhu cầu, hai anh chị đã đồng ý rồi nhé."
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_02",
+   "start_sec": 12,
+   "end_sec": 24,
+   "text": "Nhà này mình quyết luôn: làm bếp kín cho gọn gàng, đồ đạc cất hết vào trong."
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_03",
+   "start_sec": 26,
+   "end_sec": 36,
+   "text": "Em chỉ góp ý thôi mà anh: nấu nướng mà nhìn thấy cả phòng khách thì vui hơn, bếp mở kiểu đó ý."
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_02",
+   "start_sec": 38,
+   "end_sec": 46,
+   "text": "Mình không thích thêm bộ bàn ghế ở phòng khách đâu, thôi bỏ qua ý đó."
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_01",
+   "start_sec": 48,
+   "end_sec": 58,
+   "text": "Mình ghi lại hai ý của hai người xong rồi, phần bếp hai người chưa đồng ý ý nào trước nhé."
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_03",
+   "start_sec": 60,
+   "end_sec": 72,
+   "text": "Chúng tôi muốn cửa đi ra sân làm càng rộng càng tốt, ba mẹ mình hay qua chơi mỗi cuối tuần."
+  }
+ ],
+ "chat": []
+}

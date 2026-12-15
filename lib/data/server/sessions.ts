@@ -2128,21 +2128,45 @@ export async function importLawyerDemo(
   return { id };
 }
 
-export type KtsDemoScenario = "townhouse" | "kitchen" | "change";
+// P-DEMO: mở rộng 4 kịch bản KTS tình huống biên (nhân vật bịa) cạnh 3 kịch bản cũ
+export type KtsDemoScenario =
+  | "townhouse"
+  | "kitchen"
+  | "change"
+  | "thieu_ngan_sach"
+  | "ngat_quang_ben_ngoai"
+  | "mau_thuan_vai_tro"
+  | "nhac_phap_ly";
 
 // P2-01: 3 buổi học mô phỏng của Gói sinh viên
-export type StudyDemoScenario = "economics" | "it" | "assignment";
+// P-DEMO: thêm 4 kịch bản biên (phủ định, hạn mơ hồ, hạn rõ mốc, quá ít lời)
+export type StudyDemoScenario =
+  | "economics"
+  | "it"
+  | "assignment"
+  | "phu_dinh"
+  | "han_nop_mo_ho"
+  | "han_nop_ro_moc"
+  | "it_loi_chep";
 
 const STUDY_DEMO_FIXTURE_IDS: Record<StudyDemoScenario, string> = {
   economics: "s-sample-study-economics",
   it: "s-sample-study-it",
   assignment: "s-sample-study-assignment",
+  phu_dinh: "s-sample-study-phu-dinh",
+  han_nop_mo_ho: "s-sample-study-han-nop-mo-ho",
+  han_nop_ro_moc: "s-sample-study-han-nop-ro-moc",
+  it_loi_chep: "s-sample-study-it-loi-chep",
 };
 
 const KTS_DEMO_FIXTURE_IDS: Record<KtsDemoScenario, string> = {
   townhouse: "s-sample-kts-townhouse",
   kitchen: "s-sample-kts-kitchen",
   change: "s-sample-kts-change",
+  thieu_ngan_sach: "s-sample-kts-thieu-ngan-sach",
+  ngat_quang_ben_ngoai: "s-sample-kts-ngat-quang-ben-ngoai",
+  mau_thuan_vai_tro: "s-sample-kts-mau-thuan-vai-tro",
+  nhac_phap_ly: "s-sample-kts-nhac-phap-ly",
 };
 
 /**
