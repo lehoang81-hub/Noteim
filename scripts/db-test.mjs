@@ -1941,6 +1941,67 @@ console.log("== 5u. P3-01: Gói KTS (beta_allowlist.kts_beta_enabled, users.kts_
   );
 }
 
+console.log("== 5v. P2-01: Gói sinh viên (beta_allowlist.student_beta_enabled, users.student_prefs) ==");
+{
+  // Cột mới tồn tại với mặc định đúng (0020: ADD COLUMN có DEFAULT, không đổi dòng cũ)
+  const colInfo = (
+    await db.query(
+      `select column_name, data_type, is_nullable, column_default
+         from information_schema.columns
+        where table_schema = 'noteim'
+          and ((table_name = 'beta_allowlist' and column_name = 'student_beta_enabled')
+            or (table_name = 'users' and column_name = 'student_prefs'))`,
+    )
+  ).rows;
+  const betaCol = colInfo.find((r) => r.column_name === "student_beta_enabled");
+  const prefsCol = colInfo.find((r) => r.column_name === "student_prefs");
+
+  // CRUD đủ qua role noteim_app
+  await db.query(
+    `insert into "noteim"."beta_allowlist" (email, note, added_by, student_beta_enabled)
+     values ($1, 'Sinh viên thử nghiệm', 'admin@test.local', true)
+     on conflict (email) do update set student_beta_enabled = excluded.student_beta_enabled`,
+    ["student-beta@test.local"],
+  );
+  const studentBetaRow = (
+    await db.query('select student_beta_enabled from "noteim"."beta_allowlist" where email = $1', [
+      "student-beta@test.local",
+    ])
+  ).rows[0];
+  await db.query('delete from "noteim"."beta_allowlist" where email = $1', ["student-beta@test.local"]);
+
+  const studentPrefsJson = JSON.stringify({
+    enabled: true,
+    consent_at: "2026-12-14T02:00:00.000Z",
+    custom_terms: ["third normal form", "điểm hòa vốn"],
+  });
+  await db.query('update "noteim"."users" set student_prefs = $1::jsonb where id = $2', [studentPrefsJson, USER_A]);
+  const studentPrefsRow = (await db.query('select student_prefs from "noteim"."users" where id = $1', [USER_A])).rows[0];
+
+  // Người dùng cũ không student_prefs → vẫn đọc được, giá trị null (không đổi dòng nào)
+  const oldUsersWithoutPrefs = (
+    await db.query('select count(*)::int as n from "noteim"."users" where student_prefs is null')
+  ).rows[0].n;
+
+  await db.query('update "noteim"."users" set student_prefs = null where id = $1', [USER_A]);
+
+  check(
+    betaCol?.data_type === "boolean" &&
+      betaCol?.is_nullable === "NO" &&
+      String(betaCol?.column_default ?? "").includes("false") &&
+      prefsCol?.data_type === "jsonb" &&
+      prefsCol?.is_nullable === "YES" &&
+      studentBetaRow?.student_beta_enabled === true &&
+      studentPrefsRow?.student_prefs?.enabled === true &&
+      studentPrefsRow?.student_prefs?.consent_at === "2026-12-14T02:00:00.000Z" &&
+      Array.isArray(studentPrefsRow?.student_prefs?.custom_terms) &&
+      studentPrefsRow?.student_prefs?.custom_terms.length === 2 &&
+      oldUsersWithoutPrefs > 0,
+    "Role noteim_app CRUD đủ student_beta_enabled/student_prefs; cột 0020 đúng kiểu và mặc định (boolean NOT NULL DEFAULT false, jsonb null); người dùng cũ không đổi dòng nào",
+    `Lỗi kiểm P2-01: ${JSON.stringify({ betaCol, prefsCol, studentBetaRow, studentPrefsRow, oldUsersWithoutPrefs })}`,
+  );
+}
+
 // Dọn dữ liệu A/B để phần đếm ở trên không lệch phần lặp lại sau này
 await db.query('delete from "noteim"."sessions" where user_id = any($1)', [[USER_A, USER_B]]);
 await db.query('delete from "noteim"."workspace_members" where user_id = any($1)', [[USER_A, USER_B]]);
@@ -1955,6 +2016,6 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log(
-  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 + P1.3 Phần A (dọn thùng rác 30 ngày) + P1.8 M8 (sao lưu mã hóa & khôi phục) + tách dữ liệu A/B + P3-01 (sensitivity + Gói KTS).",
+  "\npnpm db:test đạt: migration bằng scripts/db-migrate.mjs (không CREATE SCHEMA, role noteim_app giới hạn) + migrate idempotent + seed hai lần + không trùng + trigger hoạt động + bảng/cột C1-03b + ASR C1-05 + P0-0.1..0.4 + P1.0 + P1.1 + P1.2 + P1.3 Phần A (dọn thùng rác 30 ngày) + P1.8 M8 (sao lưu mã hóa & khôi phục) + tách dữ liệu A/B + P3-01 (sensitivity + Gói KTS) + P2-01 (student_beta_enabled + student_prefs).",
 );
 process.exit(0);

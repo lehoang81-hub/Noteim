@@ -141,6 +141,13 @@
       "when": 1797225600000,
       "tag": "0019_tiresome_human_robot",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797329465615,
+      "tag": "0020_thin_scarlet_witch",
+      "breakpoints": true
     }
   ]
 }

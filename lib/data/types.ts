@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DoctorPrefsSchema } from "@/lib/doctor/types";
 import { LawyerPrefsSchema } from "@/lib/lawyer/types";
 import { KtsPrefsSchema } from "@/lib/kts/types";
+import { StudentPrefsSchema } from "@/lib/study/types";
 
 /*
  * Kiểu dữ liệu của Noteim. Nguồn sự thật: docs/04-data-contract.md.
@@ -105,6 +106,10 @@ export const User = z.object({
   lawyer_beta_eligible: z.boolean().optional().catch(false),
   /** P3-01 Gói KTS: chỉ true khi email có trong beta_allowlist và /admin bật Gói KTS. */
   kts_beta_eligible: z.boolean().optional().catch(false),
+  /** P2-01 Gói sinh viên: cấu hình chế độ "Buổi học" (enabled, consent_at, từ riêng ≤200). */
+  student_prefs: StudentPrefsSchema.nullable().optional().catch(null),
+  /** P2-01 Gói sinh viên: chỉ true khi email có trong beta_allowlist và /admin bật Gói sinh viên. */
+  student_beta_eligible: z.boolean().optional().catch(false),
 });
 export type User = z.infer<typeof User>;
 export type ListeningPrefs = NonNullable<User["listening_prefs"]>;

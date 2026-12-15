@@ -93,6 +93,8 @@ export const users = noteimSchema.table(
     lawyerPrefs: jsonb("lawyer_prefs"),
     /** P3-01 Gói KTS: cấu hình chế độ "Buổi khách hàng của studio" (enabled, default_retention_days 1–365, custom_terms ≤200 từ). */
     ktsPrefs: jsonb("kts_prefs"),
+    /** P2-01 Gói sinh viên: cấu hình chế độ "Buổi học" (enabled, consent_at, custom_terms ≤200 từ). */
+    studentPrefs: jsonb("student_prefs"),
     anonymousUsedSessions: integer("anonymous_used_sessions")
       .notNull()
       .default(0),
@@ -881,6 +883,8 @@ export const betaAllowlist = noteimSchema.table("beta_allowlist", {
   lawyerMcpEnabled: boolean("lawyer_mcp_enabled").notNull().default(false),
   /** P3-01 Gói KTS: chỉ email được /admin bật cờ này mới thấy và dùng chế độ "Buổi khách hàng của studio". */
   ktsBetaEnabled: boolean("kts_beta_enabled").notNull().default(false),
+  /** P2-01 Gói sinh viên: chỉ email được /admin bật cờ này mới thấy và dùng chế độ "Buổi học". */
+  studentBetaEnabled: boolean("student_beta_enabled").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
