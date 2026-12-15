@@ -2,7 +2,7 @@
 
 import { CheckCircle2, FileDown, MessageSquareText, Pencil, PencilRuler, Play, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ReviewEditSheet, type EditTarget } from "@/components/kts/review-edit-sheet";
 import { ReviewZaloSheet } from "@/components/kts/review-zalo-sheet";
@@ -14,6 +14,7 @@ import {
   NeedsReviewClientError,
   downloadNeedsProfileDocx,
   editNeedsField,
+  fetchNeedsProfile,
   markNeedsReviewed,
   prepareRegenerateNeeds,
 } from "@/lib/kts/review-client";
@@ -29,6 +30,7 @@ import {
   formatVnd,
   hasArchitectEdits,
   readReviewMeta,
+  type NeedsReviewOutputResponse,
   type ReviewedNeedsProfileData,
 } from "@/lib/kts/review-types";
 import { isNeedsProfileData, type NeedsProfileOutputData, type SessionOutputRecord } from "@/lib/outputs/types";
@@ -210,20 +212,47 @@ export function KtsOutputsSection({
   const t = useTranslations("kts");
   const toast = useToast();
 
-  const ready = needsOutputs.find((o) => o.status === "ready");
-  const baseData: NeedsProfileOutputData | null =
-    ready && isNeedsProfileData(ready.kind, ready.data) ? ready.data : null;
-  const reviewMeta = readReviewMeta(ready?.data);
+  const readyProp = needsOutputs.find((o) => o.status === "ready");
+  const sessionId =
+    detail && typeof detail === "object" && "id" in detail && typeof (detail as { id?: unknown }).id === "string"
+      ? (detail as { id: string }).id
+      : (readyProp?.session_id ?? "");
+
+  // Tải bản đầy đủ (kèm `reviewed_at` / `reviewed_by`) từ route riêng `/needs-review`
+  // để không phụ thuộc parseOutputData của outputs.ts (file của agent khác).
+  const [loadedOutput, setLoadedOutput] = useState<NeedsReviewOutputResponse | null>(null);
+  const readyPropId = readyProp?.id ?? null;
+  const readyPropUpdatedAt = readyProp?.updated_at ?? null;
+
+  useEffect(() => {
+    if (!sessionId || !readyPropId) return;
+    let cancelled = false;
+    void fetchNeedsProfile(sessionId)
+      .then((out) => {
+        if (!cancelled) setLoadedOutput(out);
+      })
+      .catch(() => {
+        // Giữ fallback từ prop nếu có
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, readyPropId, readyPropUpdatedAt]);
+
+  const matchedLoaded = readyPropId && loadedOutput?.id === readyPropId ? loadedOutput : null;
+  const effectiveReady = matchedLoaded ?? readyProp ?? null;
+  const baseData: NeedsProfileOutputData | null = matchedLoaded
+    ? matchedLoaded.data
+    : readyProp && isNeedsProfileData(readyProp.kind, readyProp.data)
+      ? readyProp.data
+      : null;
+  const reviewMeta = readReviewMeta(matchedLoaded?.data ?? readyProp?.data);
   const data: ReviewedNeedsProfileData | null = baseData
     ? reviewMeta.reviewed_at && reviewMeta.reviewed_by
       ? { ...baseData, reviewed_at: reviewMeta.reviewed_at, reviewed_by: reviewMeta.reviewed_by }
       : baseData
     : null;
-
-  const sessionId =
-    detail && typeof detail === "object" && "id" in detail && typeof (detail as { id?: unknown }).id === "string"
-      ? (detail as { id: string }).id
-      : (ready?.session_id ?? "");
+  const ready = effectiveReady;
 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -247,6 +276,7 @@ export function KtsOutputsSection({
         value,
         expectedUpdatedAt: ready.updated_at,
       });
+      setLoadedOutput(res.output);
       setEditTarget(null);
       toast.show({
         tone: "success",
@@ -268,10 +298,11 @@ export function KtsOutputsSection({
     if (!ready || !sessionId || markingReviewed) return;
     setMarkingReviewed(true);
     try {
-      await markNeedsReviewed(sessionId, {
+      const updated = await markNeedsReviewed(sessionId, {
         outputId: ready.id,
         expectedUpdatedAt: ready.updated_at,
       });
+      setLoadedOutput(updated);
       toast.show({ tone: "success", message: t("reviewMarkedToast") });
       onChanged();
     } catch (err) {

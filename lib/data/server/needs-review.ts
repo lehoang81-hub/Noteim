@@ -11,7 +11,7 @@
  * - Client KHÔNG được tự đặt `reviewed_at` / `reviewed_by` / `field_status`.
  * - Ghi `audit_log` không chứa giá trị hay nội dung hội thoại (chỉ đường dẫn trường/mã).
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import { sessionOutputs } from "@/lib/db/schema";
@@ -74,6 +74,35 @@ function toResponse(row: {
     updated_at: row.updatedAt.toISOString(),
     created_at: row.createdAt.toISOString(),
   };
+}
+
+/**
+ * Đọc bản `needs_profile` sẵn sàng mới nhất của buổi (kèm `reviewed_at` / `reviewed_by`).
+ * Chỉ chủ buổi + bật beta Gói KTS mới đọc được.
+ */
+export async function getLatestNeedsProfile(
+  ctx: ServerContext,
+  sessionId: string,
+): Promise<NeedsReviewOutputResponse | null> {
+  await assertKtsOwner(ctx, sessionId);
+  const db = getDb();
+  const row = (
+    await db
+      .select()
+      .from(sessionOutputs)
+      .where(
+        and(
+          eq(sessionOutputs.sessionId, sessionId),
+          eq(sessionOutputs.userId, ctx.userId),
+          eq(sessionOutputs.kind, "needs_profile"),
+          eq(sessionOutputs.status, "ready"),
+        ),
+      )
+      .orderBy(desc(sessionOutputs.createdAt))
+      .limit(1)
+  )[0];
+  if (!row) return null;
+  return toResponse(row);
 }
 
 /**

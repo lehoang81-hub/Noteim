@@ -11,6 +11,7 @@ import { z } from "zod";
 import { ApiError, requireContext, routeHandler } from "@/lib/data/server/context";
 import {
   editNeedsProfileField,
+  getLatestNeedsProfile,
   markNeedsProfileReviewed,
   prepareRegenerateNeedsProfile,
   recordNeedsProfileZaloShare,
@@ -20,6 +21,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
+
+export const GET = routeHandler(async (_request: Request, { params }: Params) => {
+  const ctx = await requireContext();
+  const { id: sessionId } = await params;
+  const output = await getLatestNeedsProfile(ctx, sessionId);
+  return Response.json(
+    { output },
+    { status: 200, headers: { "Cache-Control": "private, no-store" } },
+  );
+});
 
 const BodySchema = z.discriminatedUnion("action", [
   z.object({

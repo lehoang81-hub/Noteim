@@ -32,6 +32,21 @@ async function parseError(res: Response, fallbackMsg: string): Promise<NeedsRevi
   return new NeedsReviewClientError(res.status, code, msg);
 }
 
+export async function fetchNeedsProfile(
+  sessionId: string,
+): Promise<NeedsReviewOutputResponse | null> {
+  const res = await fetch(`/api/data/sessions/${encodeURIComponent(sessionId)}/needs-review`, {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw await parseError(res, "Không thể tải hồ sơ nhu cầu lúc này.");
+  }
+  const json = (await res.json()) as { output: NeedsReviewOutputResponse | null };
+  return json.output ?? null;
+}
+
 export async function editNeedsField(
   sessionId: string,
   input: {

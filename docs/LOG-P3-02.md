@@ -1,0 +1,24 @@
+## 2026-12-15, Antigravity, P3-02 — KTS xem lại, sửa, xác nhận hồ sơ nhu cầu; xuất Word; thư Zalo cho khách (PR #139, nhánh `p3/02-xem-lai-ho-so`)
+
+- **A. Sửa từng trường phía máy chủ (`lib/kts/review-validation.ts`, `lib/data/server/needs-review.ts`, `app/api/data/sessions/[id]/needs-review/route.ts`)**:
+  - Endpoint `GET` và `PATCH /api/data/sessions/[id]/needs-review`, kiểm quyền chủ buổi (`getOwnedSessionRow`) + `isKtsBetaEligible`. Không thêm cột, không thêm bảng, không migration (lưu trực tiếp trong JSONB `session_outputs.data` của dòng `needs_profile`).
+  - Kiểm tra giá trị phía máy chủ bằng đúng bảng khóa Archi-Flow (`lib/kts/archiflow-keys.ts`): giá trị liệt kê ngoài bảng → 400 (`invalid_enum`), số thành viên 0–30, số tiền nguyên dương VND, văn bản tự do tối đa 500 ký tự, cấm cụm `"đã kiểm tra pháp lý"` / `"bằng chứng pháp lý"` / `"đã xác nhận quy hoạch"` (cả viết hoa và bỏ dấu, `forbidden_phrase`).
+  - Sửa khác giá trị cũ → `field_status[path] = "architect_edited"`, giữ nguyên `evidence_index` cũ, xóa `reviewed_at`/`reviewed_by`; cho phép xóa về `null`. Sửa trùng giá trị cũ → không đổi gì.
+  - Chống điều kiện đua: `SELECT ... FOR UPDATE` trong transaction + kiểm `expected_updated_at` (lệch → 409 `conflict`) + `WHERE updated_at = ...` với `updated_at` tăng đơn điệu.
+  - Giao diện (`components/kts/review-edit-sheet.tsx`, `components/session/detail/kts-outputs-section.tsx`): sheet sửa từng trường dùng ô nhập uncontrolled kèm composition guard khuôn SearchField #98 (giữ bộ gõ Telex không xóa trộn); hiển thị rõ `"Máy trích"` / `"KTS đã sửa"` và chip `"Cần xác nhận"` khi `null`. Nút **Tạo lại** hiện `ConfirmDialog` cảnh báo `"mọi chỗ bạn đã sửa sẽ mất"` khi hồ sơ có trường `architect_edited`.
+- **B. Nhãn "KTS đã xem lại" do máy chủ quản**:
+  - Nút `"Xác nhận đã xem lại hồ sơ"` ghi `reviewed_at` (giờ máy chủ) và `reviewed_by` (user id) vào JSONB `data`; client không thể tự đặt (mọi trường giả trong body bị bỏ qua). Thêm kiểu tùy chọn `NeedsProfileReviewMeta` trong `lib/kts/types.ts` (chỉ nội bộ, không đưa ra payload ngoài).
+  - Audit log (`lib/data/server/audit.ts`): `needs_profile_field_edited` (chỉ ghi `field_path`, không ghi giá trị), `needs_profile_reviewed`, `needs_profile_regenerated`, `needs_profile_shared`.
+- **C. Xuất Word (`lib/export/docx/needs.ts`, `app/api/data/sessions/[id]/export/docx/route.ts`, `lib/kts/review-client.ts`)**:
+  - Thêm `kind=needs_profile` vào route `export/docx` (kiểm quyền chủ buổi, 404 khi không phải chủ, giới hạn 30 lượt/giờ, audit `export_docx`). Tên file trung tính `Ho-so-nhu-cau-YYYY-MM-DD.docx`.
+  - Dòng bắt buộc đầu trang và chân trang: `"Bản nháp do AI soạn từ bản ghi âm, hãy đối chiếu với khách trước khi dùng."`. Có đầy đủ từng mục, trạng thái `[Máy trích]` / `[KTS đã sửa]`, câu khách nói (≤200 ký tự + mốc giây + người nói hoặc `"chưa đặt tên"`), `needs_verification`, `conflicts` (chỉ lập trường), nhãn `"KTS đã xem lại lúc ..."` nếu còn hiệu lực. Không audio, không bản chép đầy đủ.
+- **D. Thư tóm tắt gửi khách qua Zalo (`lib/outputs/needs-share.ts`, `components/kts/review-zalo-sheet.tsx`)**:
+  - Văn bản thuần mở đầu `"Chúng tôi hiểu đúng chưa?"`, các mục chính gọn, danh sách `"Cần anh/chị bổ sung hoặc xác nhận thêm:"`, kết thúc bằng dòng bản nháp.
+  - Không chứa audio, bản chép, câu trích `evidence_index`, khối `conflicts`, hay vai trò quyết/góp ý (`member_roles`). Unit test phủ cả 3 hồ sơ mẫu `kts_townhouse`, `kts_kitchen`, `kts_change`.
+- **Kết quả cổng**: `npx tsc --noEmit` 0 lỗi, `node scripts/check-i18n.mjs` sạch (**2547 khóa** `vi`/`en`/`ko`, chỉ chèn thêm 45 khóa trong khối `kts` ngay sau `betaUnavailableBody`), `node scripts/check-rules.mjs` sạch, `npx eslint` trên 15 tệp đổi 0 lỗi, unit tests **215/215 đạt** (12 bài mới), `node scripts/db-test.mjs` đạt, `pnpm build` (`NEXT_PUBLIC_ALLOW_DEBUG_FLAGS=1`) đạt, E2E `tests/e2e/p3-02.spec.ts` **2/2 đạt** (phone 18.6s + desktop 15.2s).
+- **Lỗi có sẵn trên `main` phát hiện khi chạy hồi quy `p3-01` (KHÔNG sửa vì thuộc file ngoài phạm vi P3-02 / của agent P2-01)**:
+  1. `lib/data/server/account.ts:292` (`getMeBundle`) thiếu tham số `beta.kts` khi gọi `toUser(...)` (và `app/api/data/me/route.ts:74` thiếu `kts_beta_eligible`) nên `GET /api/data/me` trả `kts_beta_eligible: false`.
+  2. `lib/data/server/outputs.ts:142` (`parseOutputData`) thiếu nhánh `kind === "needs_profile"`, rơi về `ActionItemsOutputDataSchema` và trả `data: null` (P3-02 đã tự đọc đầy đủ qua `GET /api/data/sessions/[id]/needs-review`).
+  3. `lib/data/server/sample-fixtures.ts` thiếu đăng ký 3 file `kts_townhouse` / `kts_kitchen` / `kts_change` nên `POST /api/data/samples { kts_demo }` trả 404.
+  4. `tests/e2e/p3-01.spec.ts` dùng `/api/auth/callback/credentials` (400) và `outputs-tab-trigger` (không tồn tại).
+- **Không migration DB, không biến môi trường mới, không thêm gói npm, không sửa file ngoài danh sách cho phép, không tự gộp PR nháp #139.**
