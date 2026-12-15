@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { canAutoReload, isChunkLoadError, reloadOnceForChunkError } from "@/lib/app/chunk-reload";
+import { reportAppError } from "@/lib/app/report-error";
 
 export default function AppError({ error, retry }: { error: unknown; retry: () => void }) {
   const t = useTranslations("appError");
@@ -19,9 +20,14 @@ export default function AppError({ error, retry }: { error: unknown; retry: () =
 
   useEffect(() => {
     if (reloading) {
+      // Việc 3 (14/12): gửi lỗi về máy chủ TRƯỚC khi tải lại (beacon cần gửi
+      // kịp trong lần unload này) — code "chunk_load" để /admin nhóm riêng
+      reportAppError({ code: "chunk_load", error });
       reloadOnceForChunkError();
       return;
     }
+    // Việc 3: báo lỗi render về /api/errors để /admin thấy lỗi trên máy người dùng
+    reportAppError({ code: "render", error });
     console.error("[app-error]", error instanceof Error ? `${error.name}: ${error.message}` : error);
   }, [error, reloading]);
 

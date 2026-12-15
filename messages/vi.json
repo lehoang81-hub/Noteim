@@ -699,6 +699,7 @@
     "debugRole": "Vai trò trong nhóm",
     "inviteExpired": "Lời mời hết hạn",
     "seatsFull": "Nhóm hết chỗ",
+    "renderError": "Ép lỗi render (mở màn lỗi)",
     "audioMock": "Âm thanh giả",
     "audioFail": "Lỗi tải âm thanh",
     "gapCheckError": "Ép rà thiếu bị lỗi",

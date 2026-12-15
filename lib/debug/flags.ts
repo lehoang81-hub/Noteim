@@ -62,6 +62,8 @@ export type DebugFlags = {
   inviteExpired: boolean;
   /** Ép nhóm hết chỗ (khóa nút Mời kèm lý do, M7-01) */
   seatsFull: boolean;
+  /** Ép lỗi render để kiểm màn lỗi và đường gửi lỗi về máy chủ (việc 3, 14/12) */
+  renderError: boolean;
   profession: Profession | null;
   plan: "free" | "pro" | null;
 };
@@ -95,6 +97,7 @@ const DEFAULTS: DebugFlags = {
   debugRole: null,
   inviteExpired: false,
   seatsFull: false,
+  renderError: false,
   profession: null,
   plan: null,
 };
