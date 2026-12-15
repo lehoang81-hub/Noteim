@@ -14,6 +14,7 @@ export const OUTPUT_KINDS = [
   "client_letter",
   "deadline_ledger",
   "needs_profile",
+  "study_pack",
 ] as const;
 export const OutputKindSchema = z.enum(OUTPUT_KINDS);
 export type OutputKind = z.infer<typeof OutputKindSchema>;
@@ -418,7 +419,8 @@ export type SessionOutputData =
   | LegalMinutesOutputData
   | ClientLetterOutputData
   | DeadlineLedgerOutputData
-  | NeedsProfileOutputData;
+  | NeedsProfileOutputData
+  | StudyPackOutputData;
 
 export type SessionOutputRecord = {
   id: string;
@@ -505,6 +507,76 @@ export function isNeedsProfileData(
 ): data is NeedsProfileOutputData {
   return kind === "needs_profile" && data !== null && "priorities" in data && "spaces" in data;
 }
+
+export function isStudyPackData(
+  kind: OutputKind,
+  data: SessionOutputData | null,
+): data is StudyPackOutputData {
+  return kind === "study_pack" && data !== null && "study_notes" in data && "lecturer_cues" in data;
+}
+
+/* ---------- P2-01: Gói sinh viên — ghi chú học tập + điểm thầy nhấn/bài tập (study_pack) ---------- */
+
+/** Một ý học tập: trích NGUYÊN VĂN ≤200 ký tự từ bản chữ (validator kiểm, sai thì loại). */
+export const StudyBulletSchema = z.object({
+  text: z.string().max(600),
+  source_quote: z.string().max(200),
+  source_segment_ids: z.array(z.string().min(1)).default([]),
+  edited: z.boolean().optional(),
+});
+export type StudyBullet = z.infer<typeof StudyBulletSchema>;
+
+export const StudyCueKindSchema = z.enum(["emphasis", "assignment"]);
+export type StudyCueKind = z.infer<typeof StudyCueKindSchema>;
+
+/**
+ * Một điểm thầy nhấn hoặc bài tập/hạn nộp. Hạn tương đối CHỈ quy ra ngày khi
+ * mốc bắt đầu được nói rõ trong cùng bản chữ; không rõ → "cần xác nhận" và
+ * người dùng nhập ngày — khuôn `deadline_ledger` của Gói luật sư.
+ */
+export const StudyCueSchema = z.object({
+  kind: StudyCueKindSchema,
+  text: z.string().max(600),
+  source_quote: z.string().max(200),
+  source_segment_ids: z.array(z.string().min(1)).default([]),
+  /** Nguyên văn cụm hạn trong bản chữ ("thứ Hai tuần sau"). */
+  due_text: z.string().max(120).nullable(),
+  /** Nguyên văn mốc bắt đầu được nói rõ ("hôm nay thứ Sáu..."); không có → null. */
+  start_anchor_text: z.string().max(200).nullable(),
+  /** Ngày đã quy (chỉ khi mốc bắt đầu rõ + quy được); không thì null. */
+  due_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+  /** Người dùng đã nhập/xác nhận hạn — mở khóa nút xuất .ics (khuôn deadline_ledger). */
+  confirmed: z.boolean().default(false),
+  edited: z.boolean().optional(),
+});
+export type StudyCue = z.infer<typeof StudyCueSchema>;
+
+/**
+ * Gói học tập từ MỘT lượt AI (P2-01 chỉ sinh HAI phần: study_notes +
+ * lecturer_cues). Flashcards/quiz bổ sung sau (P2-02/P2-03) mà không đổi cấu
+ * trúc cũ — trường `version` trong data đánh dấu hình dạng JSON.
+ */
+export const StudyPackOutputDataSchema = z.object({
+  disclaimer: z.string().min(1).max(300),
+  study_notes: z.object({
+    main_ideas: z.array(StudyBulletSchema).max(10),
+    concepts: z.array(StudyBulletSchema).max(12),
+    examples: z.array(StudyBulletSchema).max(10),
+    exam_watch: z.array(StudyBulletSchema).max(8),
+  }),
+  lecturer_cues: z.object({
+    emphases: z.array(StudyCueSchema).max(10),
+    assignments: z.array(StudyCueSchema).max(10),
+  }),
+  /** Các ý/điểm bị validator loại (không có nguồn thật/không có dấu hiệu) — không đoán. */
+  removed_items: z.array(z.string().max(200)).max(20),
+  needs_confirmation: z.array(ConfirmationFieldSchema).default([]),
+  version: z.number().int().min(1),
+});
+export type StudyPackOutputData = z.infer<typeof StudyPackOutputDataSchema>;
 
 /** Nhóm đầu ra do MỘT lượt AI duy nhất sinh (cặp bác sĩ / nhóm ba luật sư). */
 export function outputBundleGroupFor(kind: OutputKind): OutputKind[] | null {
