@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 
 import { isChunkLoadError, reloadOnceForChunkError } from "@/lib/app/chunk-reload";
+import { reportAppError } from "@/lib/app/report-error";
 
 const TEXT = {
   vi: { title: "Chưa mở được trang", body: "Tải lại để thử lần nữa. Bản ghi âm của bạn vẫn an toàn.", reload: "Tải lại" },
@@ -23,7 +24,14 @@ function pick(): (typeof TEXT)[keyof typeof TEXT] {
 
 export default function GlobalError({ error }: { error: unknown; retry: () => void }) {
   useEffect(() => {
-    if (isChunkLoadError(error)) reloadOnceForChunkError();
+    // Việc 3 (14/12): báo lỗi về /api/errors — gửi TRƯỚC khi tải lại (beacon
+    // cần gửi kịp trong lần unload này); code "chunk_load" để /admin nhóm riêng
+    if (isChunkLoadError(error)) {
+      reportAppError({ code: "chunk_load", error });
+      reloadOnceForChunkError();
+      return;
+    }
+    reportAppError({ code: "render", error });
   }, [error]);
   const tx = pick();
   return (

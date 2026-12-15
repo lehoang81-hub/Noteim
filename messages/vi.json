@@ -699,6 +699,7 @@
     "debugRole": "Vai trò trong nhóm",
     "inviteExpired": "Lời mời hết hạn",
     "seatsFull": "Nhóm hết chỗ",
+    "renderError": "Ép lỗi render (mở màn lỗi)",
     "audioMock": "Âm thanh giả",
     "audioFail": "Lỗi tải âm thanh",
     "gapCheckError": "Ép rà thiếu bị lỗi",
@@ -1050,6 +1051,7 @@
   },
   "summary": {
     "versionLabel": "Tóm tắt bằng",
+    "tooShortBanner": "Bản ghi quá ít lời để tóm tắt (nghe lại hoặc ghi lại ở nơi yên tĩnh hơn)",
     "createVersion": "Tạo bản {lang}",
     "originalBadge": "Bản gốc",
     "translatedFrom": "Dịch từ {lang}",

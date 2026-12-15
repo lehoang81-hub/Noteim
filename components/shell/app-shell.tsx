@@ -16,7 +16,9 @@ import { FirstRunGuide } from "./first-run-guide";
 import { countPendingUploads, PENDING_UPLOAD_EVENT } from "@/lib/audio/upload-manager";
 import { useAudioUpload } from "@/lib/audio/upload-store";
 import { cn } from "@/lib/cn";
-import { useDebugFlags } from "@/lib/debug/flags";
+import { isChunkLoadError } from "@/lib/app/chunk-reload";
+import { reportAppError } from "@/lib/app/report-error";
+import { debugFlagsAllowed, useDebugFlags } from "@/lib/debug/flags";
 import dynamic from "next/dynamic";
 
 // Bảng thử nghiệm chỉ dùng khi duyệt: nạp chậm (M5-04)
@@ -91,6 +93,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const offline = useOffline();
   const unsentCount = usePendingUploadsCount();
+  const debugFlags = useDebugFlags();
+
+  // Việc 3 (14/12): gắn MỘT LẦN cho cả phiên — mọi lỗi JS chưa bắt và promise
+  // từ chối không người nghe đều báo về /api/errors (sendBeacon), để /admin
+  // thấy được lỗi trên máy người dùng. Lỗi tài nguyên (img/script) không có
+  // thông tin thì bỏ qua. Code "chunk_load" nhóm riêng lỗi tải mảnh mã.
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      const err = event.error instanceof Error ? event.error : null;
+      const msg = typeof event.message === "string" ? event.message : "";
+      if (!err && !msg) return;
+      const code = (err && isChunkLoadError(err)) || (!err && isChunkLoadError({ name: "", message: msg })) ? "chunk_load" : "window_error";
+      reportAppError({ code, error: err, message: err ? undefined : msg });
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      reportAppError({ code: "unhandled_rejection", error: event.reason });
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
+
+  // Việc 3: cờ thử nghiệm ép lỗi render — kiểm màn "Chưa mở được trang" và
+  // đường gửi lỗi về máy chủ. CHỈ bản duyệt/e2e (NEXT_PUBLIC_ALLOW_DEBUG_FLAGS=1
+  // hoặc dev) — bản production thật không bao giờ nổ trang theo cờ.
+  if (debugFlags.renderError && debugFlagsAllowed()) {
+    throw new Error("[debug] ép lỗi render (bảng thử nghiệm, việc 3)");
+  }
 
   // Màn hình ghi âm và màn hình xử lý không có khung ứng dụng
   // (docs/03-screens.md mục 3, 4): tự lo nền, trạng thái và dải báo của riêng

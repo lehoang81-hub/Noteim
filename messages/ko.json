@@ -699,6 +699,7 @@
     "debugRole": "팀 역할",
     "inviteExpired": "초대 만료됨",
     "seatsFull": "좌석 꽉 참",
+    "renderError": "렌더링 오류 강제 (오류 화면 표시)",
     "gapCheckError": "빠진 항목 확인 강제 오류",
     "gapCheckRateLimited": "무료 확인 한도 초과 강제",
     "gapCheckSlow": "빠진 항목 확인 강제 지연 (4초)",
@@ -1050,6 +1051,7 @@
   },
   "summary": {
     "versionLabel": "요약 언어",
+    "tooShortBanner": "요약하기에는 말이 너무 적습니다 (다시 들거나 조용한 곳에서 녹음하세요)",
     "createVersion": "{lang} 버전 만들기",
     "originalBadge": "원본",
     "translatedFrom": "{lang}에서 번역",

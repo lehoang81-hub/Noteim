@@ -587,6 +587,7 @@
     "debugRole": "Team role",
     "inviteExpired": "Invite expired",
     "seatsFull": "Seats full",
+    "renderError": "Force a render error (shows the error screen)",
     "audioMock": "Mock audio",
     "audioFail": "Audio load failure",
     "gapCheckError": "Force gap check error",
@@ -938,6 +939,7 @@
   },
   "summary": {
     "versionLabel": "Summary in",
+    "tooShortBanner": "Too little speech to summarize (listen back, or record in a quieter place)",
     "createVersion": "Create {lang} version",
     "originalBadge": "Original",
     "translatedFrom": "Translated from {lang}",

@@ -61,6 +61,7 @@ import {
   type SummaryPlan,
 } from "./summarize";
 import { notifySessionPush } from "./push";
+import { isTranscriptTooShort, transcriptStats } from "@/lib/transcript/too-short";
 import { resolveTemplateForUser } from "./user-templates";
 import type { SemanticTag, Speaker, Topic } from "../types";
 
@@ -496,6 +497,48 @@ async function stepSummarizing(row: SessionRec): Promise<void> {
     end_sec: s.endSec,
     text: s.text,
   }));
+
+  // Việc 6 (14/12): lời chép quá ít thì KHÔNG gọi Gemini — nội dung gần như
+  // trống nhưng Gemini vẫn bịa tóm tắt nghe như thật (bản ghi 19:01, 76 giây
+  // chỉ chép được 31 ký tự vẫn ra tóm tắt "ghi nhận nội dung"). Buổi về ready
+  // với tóm tắt rỗng và topics rỗng; tab Tóm tắt hiện thông báo "quá ít lời",
+  // vẫn nghe lại và sửa lời tay được (sửa đủ dài rồi tóm tắt lại vẫn chạy).
+  // KHÔNG tính phí AI, KHÔNG đặt chỗ thêm (nhả chỗ như luồng done).
+  if (isTranscriptTooShort(segments.map((s) => s.text))) {
+    const stats = transcriptStats(segments.map((s) => s.text));
+    const existingTasks = await db.select().from(actionItems).where(eq(actionItems.sessionId, row.id));
+    const openTaskCount = existingTasks.filter((t) => !t.done).length;
+    await db
+      .update(sessionDetails)
+      .set({ executiveSummary: "", topics: [], draft: null })
+      .where(eq(sessionDetails.sessionId, row.id));
+    await db
+      .update(sessions)
+      .set({
+        status: "ready",
+        processingStep: null,
+        failureReason: null,
+        headlineTag:
+          openTaskCount > 0
+            ? ({ tag: "pending", count: openTaskCount } as { tag: SemanticTag; count: number })
+            : null,
+        openTaskCount,
+        asrStage: "done",
+        asrError: null,
+        asrUpdatedAt: ASR_RELEASED_AT,
+        resummarizePending: false,
+        transcriptStale: false,
+      })
+      .where(ownWrite(row));
+    logEvent(row.id, "summary-skipped-short", { chars: stats.chars, words: stats.words });
+    try {
+      await notifySessionPush(row.userId, row.id, "done");
+    } catch {
+      // Lỗi gửi push tuyệt đối không được làm hỏng xử lý buổi
+    }
+    return;
+  }
+
   const durationSec = Math.max(1, row.durationSec);
   const template = await resolveTemplateForUser(row.userId, row.templateId);
   const reportLang = row.originalReportLanguage ?? "vi";
