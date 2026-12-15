@@ -23,6 +23,7 @@ import {
   ActionItemsOutputDataSchema,
   ClientLetterOutputDataSchema,
   DeadlineLedgerOutputDataSchema,
+  NeedsProfileOutputDataSchema,
   LegalMinutesOutputDataSchema,
   MeetingMinutesMetaSchema,
   MeetingMinutesOutputDataSchema,
@@ -163,6 +164,10 @@ function parseOutputData(kind: OutputKind, raw: unknown): SessionOutputData | nu
   }
   if (kind === "deadline_ledger") {
     const parsed = DeadlineLedgerOutputDataSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+  if (kind === "needs_profile") {
+    const parsed = NeedsProfileOutputDataSchema.safeParse(raw);
     return parsed.success ? parsed.data : null;
   }
   const parsed = ActionItemsOutputDataSchema.safeParse(raw);

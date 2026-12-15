@@ -2244,6 +2244,8 @@ async function loadSampleFixtureByProfession(profession: Profession) {
     // luật sư thông thường là id "s-sample-lawyer" không có gạch nối, không bị bỏ qua)
     if (id.startsWith("s-sample-doctor-")) continue;
     if (id.startsWith("s-sample-lawyer-")) continue;
+    // 3 buổi khách của Gói KTS chỉ nạp qua importKtsDemo, không thành buổi mẫu nghề thường
+    if (id.startsWith("s-sample-kts-")) continue;
     const fx = await loadSampleFixture(id);
     if (fx && (!template || fx.detail.template_id === template.id)) return fx;
   }
