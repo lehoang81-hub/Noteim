@@ -587,6 +587,7 @@
     "debugRole": "Team role",
     "inviteExpired": "Invite expired",
     "seatsFull": "Seats full",
+    "renderError": "Force a render error (shows the error screen)",
     "audioMock": "Mock audio",
     "audioFail": "Audio load failure",
     "gapCheckError": "Force gap check error",
