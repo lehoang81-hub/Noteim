@@ -8,6 +8,7 @@ import { effectiveFlags, setFlags } from "@/lib/debug/flags";
 import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/versions";
 import type {
   Contact,
+  DashboardData,
   Folder,
   FolderChatMessage,
   GlossaryTerm,
@@ -670,12 +671,16 @@ export const remoteSource: DataSource = {
   },
 
   dashboard: {
-    get: () => {
-      return Promise.reject(notAvailableYet("Tổng quan (PR sau)"));
-    },
-    team: () => {
-      return Promise.reject(notAvailableYet("Tổng quan nhóm (PR sau)"));
-    },
+    // Việc 5 (sau #132): Tổng quan tính trên máy chủ bằng truy vấn gộp
+    // (lib/data/server/dashboard.ts) — bỏ not_implemented (PR #133 từng chặn
+    // sập trang khi feature này ném lỗi đồng bộ). Buổi nhạy cảm ẩn khỏi MCP
+    // không có nội dung quyết định trong kết quả.
+    get: (range) => apiGet<{ dashboard: DashboardData }>(`/api/data/dashboard?range=${range}`).then((r) => r.dashboard),
+    team: (range) =>
+      apiGet<{
+        usage: Array<{ user_id: string; month: string; sessions: number; minutes: number; open_tasks: number }>;
+        open_tasks_by_assignee: Array<{ user_id: string; open: number; overdue: number }>;
+      }>(`/api/data/dashboard/team?range=${range}`),
   },
 
   folders: {
