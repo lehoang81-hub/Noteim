@@ -17,7 +17,7 @@ globalThis.fetch = async (url, opts = {}) => {
   return new Response("{}", { status: 200 });
 };
 
-const { briefStack, reportAppError } = await import("../../lib/app/report-error.ts");
+const { briefStack, reportAppError, safeRoute } = await import("../../lib/app/report-error.ts");
 
 test("1. briefStack giữ tệp:dòng:cột, bỏ origin và query string", () => {
   const err = new Error("x");
@@ -80,4 +80,11 @@ test("7. Chạm trần rồi: lỗi mới kể cả code khác cũng không gử
   reportAppError({ code: "unhandled_rejection", message: "không được gửi nữa" });
   reportAppError({ code: "render", error: new Error("không được gửi nữa") });
   assert.equal(calls.length, before);
+});
+
+test("8. safeRoute che mã mời /join và mã chia sẻ /p, giữ các màn khác", () => {
+  assert.equal(safeRoute("/join/abc123SECRET"), "/join/:token");
+  assert.equal(safeRoute("/p/shareXYZ/extra"), "/p/:id/extra");
+  assert.equal(safeRoute("/s/s-123"), "/s/s-123");
+  assert.equal(safeRoute("/"), "/");
 });

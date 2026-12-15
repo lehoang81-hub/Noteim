@@ -11,7 +11,8 @@
  * - Mỗi phiên (mỗi lần tải app) tối đa 10 lỗi; lỗi trùng code+message chỉ gửi
  *   một lần. Máy chủ còn chặn riêng 30 lỗi/giờ mỗi người/IP.
  * - KHÔNG gửi nội dung buổi ghi, lời chép, tên người, email hay URL có chữ ký:
- *   route chỉ là pathname (không query string, không token); message cắt còn
+ *   route chỉ là pathname (không query string; mã mời /join và mã chia sẻ /p
+ *   được che bằng safeRoute); message cắt còn
  *   300 ký tự; stack chỉ giữ tên tệp:dòng:cột của máy chủ gốc (bỏ origin và
  *   query string của tệp).
  */
@@ -25,6 +26,19 @@ const ENDPOINT = "/api/errors";
 
 const sentKeys = new Set<string>();
 let sentCount = 0;
+
+/**
+ * Đường dẫn gửi về máy chủ: che phần BÍ MẬT nằm ngay trong đường dẫn — mã mời
+ * `/join/<mã>` và mã chia sẻ công khai `/p/<mã>` là chìa khóa mở quyền, không
+ * được lưu vào bảng lỗi (admin/nhật ký đọc được). Phần còn lại giữ nguyên để
+ * nhóm lỗi theo màn hình.
+ */
+export function safeRoute(pathname: string): string {
+  return pathname
+    .replace(/^\/join\/[^/]+/, "/join/:token")
+    .replace(/^\/p\/[^/]+/, "/p/:id")
+    .slice(0, MAX_ROUTE_CHARS);
+}
 
 /** Rút gọn thông báo lỗi: lấy message nếu có, cắt còn 300 ký tự. */
 function briefMessage(error: unknown): string {
@@ -85,7 +99,7 @@ export function reportAppError(input: ReportAppErrorInput): void {
     const payload = JSON.stringify({
       code: input.code.slice(0, 80),
       message,
-      route: window.location.pathname.slice(0, MAX_ROUTE_CHARS),
+      route: safeRoute(window.location.pathname),
       meta,
     });
 
