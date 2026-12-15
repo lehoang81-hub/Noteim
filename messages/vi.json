@@ -1051,6 +1051,7 @@
   },
   "summary": {
     "versionLabel": "Tóm tắt bằng",
+    "tooShortBanner": "Bản ghi quá ít lời để tóm tắt (nghe lại hoặc ghi lại ở nơi yên tĩnh hơn)",
     "createVersion": "Tạo bản {lang}",
     "originalBadge": "Bản gốc",
     "translatedFrom": "Dịch từ {lang}",

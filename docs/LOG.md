@@ -905,6 +905,15 @@ Chỉ sửa tài liệu: thêm 4 mục vào "Backlog mở rộng" của `docs/06
 - **Chưa kiểm (báo thẳng)**: file thật của chủ dự án `14 thg 12 lúc 11-13 SA.m4a` (862,5 s, 5,4 MB) sẽ đo trên production sau khi merge; Soniox thật với mp4/mov; giới hạn dung lượng ≥ 100 MB trên R2 thật.
 - **Không migration DB, không đổi DATABASE_URL/env prod, không log nội dung buổi, không tự merge** — dừng chờ duyệt PR nháp.
 
+## 2026-12-14, Claude Code, Việc 6 (sau #132): Không tóm tắt khi lời chép quá ít (nhánh fix/tom-tat-loi-chep-qua-it, commit 042f253, bundle)
+
+- Nguyên nhân: bản ghi 19:01 (76 giây) chỉ chép được 31 ký tự ("Trong dung nhập" hai lần) nhưng Gemini vẫn bịa ra tóm tắt "ghi nhận nội dung từ những người tham gia" + mục "Nhu cầu" — nội dung gần như trống không được phép tạo tóm tắt nghe như thật.
+- Ngưỡng tập trung một chỗ `lib/transcript/too-short.ts` (khuôn `speaker-confidence.ts`): `SUMMARY_MIN_CHARS = 60`, `SUMMARY_MIN_WORDS = 8`, chuẩn hóa gom khoảng trắng trước khi đếm; dưới MỘT trong hai ngưỡng (đếm cả nhiều đoạn gộp lại) coi là quá ít. Unit 8 bài gồm ranh giới đúng 60/8 và bản ghi thực tế 31 ký tự.
+- `stepSummarizing` kiểm ngưỡng NGAY SAU khi đọc bản chữ, TRƯỚC nhánh Gemini/fake: quá ít thì KHÔNG gọi Gemini (cả GEMINI_FAKE cũng bỏ), KHÔNG ghi `recordAiUsageEvent`, KHÔNG đặt chỗ thêm — nhả chỗ như luồng done (`asr_updated_at` = ASR_RELEASED_AT); buổi về `ready`, `executive_summary` rỗng, `topics: []`, `draft: null`, giữ nguyên việc cần làm hiện có (openTaskCount/headlineTag tính lại), gỡ `resummarizePending`/`transcriptStale`; log `summary-skipped-short` chỉ ghi số chữ/từ, không ghi nội dung lời chép (đúng quy tắc nhật ký).
+- UI tab Tóm tắt: khi tóm tắt của bản đang xem rỗng (buổi ready + máy chủ đã bỏ qua) hiện thông báo "Bản ghi quá ít lời để tóm tắt (nghe lại hoặc ghi lại ở nơi yên tĩnh hơn)" (vi/en/ko), `role="status"`, KHÔNG có nút "Thử lại" vô ích; vẫn nghe lại và sửa lời tay — người dùng sửa lời đủ dài rồi bấm tóm tắt lại thì luồng chạy bình thường (ngưỡng kiểm lại đúng lúc đó).
+- Kịch bản "lời chép ngắn → không gọi Gemini" cho `scripts/asr-race-test.mts` sẽ thêm cùng Việc 2 (file race-test chưa có trong repo, làm ở việc đó).
+- Kết quả cổng: typecheck 0 lỗi, i18n:check vi/en/ko cùng **2501 khóa**, check-rules sạch, eslint 0 lỗi, unit **195/195** (8 bài mới: transcript-too-short), `db:test` đạt toàn bộ. (Lần chạy đầu hai bài backup-restore-guard/db-retry sai vì node_modules trống trong sandbox — đã `pnpm install --frozen-lockfile` đúng packageManager pnpm@12.18.0 rồi chạy lại, không sửa gì code.)
+- **Không migration DB, không biến môi trường mới, không log nội dung buổi, không tự merge.** Sandbox không đẩy được GitHub → gửi `v6-tom-tat-qua-it.bundle` (nhánh `fix/tom-tat-loi-chep-qua-it`, cần `main` >= 82b50ed #134) trong thư mục download cùng README nạp/mở PR nháp.
 ## 2026-12-14, Claude Code, Việc 3 (sau #132): Gửi lỗi phía trình duyệt về máy chủ (nhánh fix/bao-loi-trinh-duyet, bundle)
 
 - Vấn đề: lỗi trên máy người dùng (vd. tab Tổng quan "couldn't load" ngày 14/12) không ai thấy được — route `POST /api/errors` có từ P0.4 nhưng không có code client nào gọi tới.

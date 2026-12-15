@@ -939,6 +939,7 @@
   },
   "summary": {
     "versionLabel": "Summary in",
+    "tooShortBanner": "Too little speech to summarize (listen back, or record in a quieter place)",
     "createVersion": "Create {lang} version",
     "originalBadge": "Original",
     "translatedFrom": "Translated from {lang}",

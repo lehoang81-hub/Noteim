@@ -1051,6 +1051,7 @@
   },
   "summary": {
     "versionLabel": "요약 언어",
+    "tooShortBanner": "요약하기에는 말이 너무 적습니다 (다시 들거나 조용한 곳에서 녹음하세요)",
     "createVersion": "{lang} 버전 만들기",
     "originalBadge": "원본",
     "translatedFrom": "{lang}에서 번역",
