@@ -79,7 +79,10 @@ export function OutputsTab({
   const isStudySession = detail.template_id === "student_lecture";
   // P2-01: buổi học mô phỏng (is_sample) vẫn tạo được gói học tập — đặc tả P2 mục 13
   // "nút thử bằng buổi mẫu" trên /study-intro; bác sĩ/luật sư giữ nguyên luật cũ.
-  const outputsBlockedBySample = isSample && !isClinicalSession && !isLegalSession && !isStudySession;
+  // P-DEMO: buổi khách hàng mô phỏng (Gói KTS) cũng tạo được hồ sơ nhu cầu — nút
+  // "thử bằng buổi mẫu" của /kts-intro và nút nạp mẫu trong Cài đặt (khuôn P2-01).
+  const outputsBlockedBySample =
+    isSample && !isClinicalSession && !isLegalSession && !isStudySession && !isClientSession;
   const list = useData(
     () =>
       outputsBlockedBySample

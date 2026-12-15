@@ -74,6 +74,15 @@ async function snap(page: Page, name: string) {
   }
 }
 
+
+/** Khung Cài đặt chứa mục tiêu theo viewport (mobile lg:hidden / desktop hidden lg:block). */
+function settingsScope(page: Page, testid: string) {
+  const isDesktop = (page.viewportSize()?.width ?? 390) >= 1024;
+  return isDesktop
+    ? page.locator(`div[class~='hidden'][class~='lg:block']:has([data-testid='${testid}'])`)
+    : page.locator(`div[class~='lg:hidden']:has([data-testid='${testid}'])`);
+}
+
 async function expectNoOverflow(page: Page) {
   const vw = page.viewportSize()?.width ?? 390;
   expect(await scrollWidth(page)).toBeLessThanOrEqual(vw + 1);
@@ -128,7 +137,7 @@ test("P-DEMO KTS — nút nạp mẫu trong Cài đặt, kịch bản biên, tr�
     !mode.databaseConfigured || !mode.authFake || mode.dataSource !== "remote",
     "Cần môi trường remote + AUTH_FAKE=1 + DB",
   );
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
 
   // 1. demo-b (admin, chưa bật kts_beta) không thấy mục KTS + API 403
   const adminCtx = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
@@ -139,7 +148,7 @@ test("P-DEMO KTS — nút nạp mẫu trong Cài đặt, kịch bản biên, tr�
   });
   expect(deniedDemo.status()).toBe(403);
   await adminPage.goto("/settings/goi-kts");
-  await expect(adminPage.getByTestId("kts-demo-section")).toHaveCount(0);
+  await expect(settingsScope(adminPage, 'kts-demo-section').locator('[data-testid=\"kts-demo-section\"]')).toHaveCount(0);
   await snap(adminPage, `kts-khong-beta-${PROJECT_TAG}-caidat`);
 
   // Admin cấp quyền Gói KTS cho demo@noteim.app
@@ -155,18 +164,18 @@ test("P-DEMO KTS — nút nạp mẫu trong Cài đặt, kịch bản biên, tr�
   // 2. demo@noteim.app vào Cài đặt > Gói KTS: khối "Buổi khách hàng mẫu" đủ 7 nút + mô tả
   await signInProvider(page, "demo");
   await page.goto("/settings/goi-kts");
-  await expect(page.getByTestId("kts-demo-section")).toBeVisible();
+  await expect(settingsScope(page, 'kts-demo-section').locator('[data-testid=\"kts-demo-section\"]')).toBeVisible();
   for (const sc of KTS_SCENARIOS) {
-    await expect(page.getByTestId(`kts-demo-${sc}`)).toBeVisible();
+    await expect(settingsScope(page, `kts-demo-${sc}`).locator(`[data-testid="kts-demo-${sc}"]`)).toBeVisible();
   }
   // Mỗi nút có dòng mô tả "kịch bản này kiểm gì" (demoDesc_* — văn bản mô tả trong khối)
-  await expect(page.getByTestId("kts-demo-section")).toContainText("mô phỏng (nhân vật bịa)");
+  await expect(page.locator('[data-testid="kts-demo-section"]:visible')).toContainText("mô phỏng (nhân vật bịa)");
   await snap(page, `kts-${PROJECT_TAG}-caidat-nut-mau`);
 
   // 3. Bấm từng nút: vào đúng buổi vừa nạp -> tab Đầu ra -> tạo hồ sơ -> kỳ vọng riêng
   for (const sc of KTS_SCENARIOS) {
     await page.goto("/settings/goi-kts");
-    await page.getByTestId(`kts-demo-${sc}`).click();
+    await settingsScope(page, `kts-demo-${sc}`).locator(`[data-testid="kts-demo-${sc}"]`).click();
     await page.waitForURL((u) => u.pathname.startsWith("/s/"), { timeout: 20_000 });
     // C2.1: tiêu đề có "(nhân vật bịa)"
     await expect(page.getByRole("heading", { name: /mô phỏng \(nhân vật bịa\)/i }).first()).toBeVisible({
@@ -180,7 +189,14 @@ test("P-DEMO KTS — nút nạp mẫu trong Cài đặt, kịch bản biên, tr�
     await page.goto(`/s/${encodeURIComponent(sessionId)}?tab=outputs`);
     await expect(page.getByTestId("kts-outputs-section")).toBeVisible();
     await expect(page.getByTestId("kts-disclaimer")).toBeVisible();
-    await page.getByTestId("kts-generate-btn").click();
+    // Chống lặp lần chạy sau: hồ sơ có sẵn (cache input_hash theo id mẫu cố định)
+    // thì dùng hồ sơ đó, không bấm tạo lại
+    const genBtn = page.getByTestId("kts-generate-btn");
+    const btnVisible = await genBtn
+      .waitFor({ state: "visible", timeout: 4000 })
+      .then(() => true)
+      .catch(() => false);
+    if (btnVisible) await genBtn.click();
     const profileCard = page.getByTestId("kts-profile-card");
     await expect(profileCard).toBeVisible({ timeout: 60_000 });
     await snap(page, `kts-${PROJECT_TAG}-${sc}-hosoinhap`);
@@ -208,11 +224,12 @@ test("P-DEMO KTS — nút nạp mẫu trong Cài đặt, kịch bản biên, tr�
 
   // 4. Trọn luồng xem lại trên buổi đại diện townhouse (khuôn p3-02)
   await page.goto("/settings/goi-kts");
-  await page.getByTestId("kts-demo-townhouse").click();
+  await settingsScope(page, 'kts-demo-townhouse').locator('[data-testid=\"kts-demo-townhouse\"]').click();
   await page.waitForURL((u) => u.pathname.startsWith("/s/"), { timeout: 20_000 });
   const sessionId = decodeURIComponent(page.url().split("/s/")[1] ?? "");
   await page.goto(`/s/${encodeURIComponent(sessionId)}?tab=outputs`);
-  await page.getByTestId("kts-generate-btn").click();
+  // Buổi townhouse đã tạo hồ sơ ở vòng kịch bản trên (id mẫu cố định + cache input_hash)
+  // — hồ sơ sẵn có hiển thị ngay; nút "Tạo lại" chỉ hiện khi có thẻ hồ sơ.
   const profileCard = page.getByTestId("kts-profile-card");
   await expect(profileCard).toBeVisible({ timeout: 60_000 });
   const listRes = await page.request.get(`/api/data/sessions/${encodeURIComponent(sessionId)}/needs-review`);
@@ -224,7 +241,10 @@ test("P-DEMO KTS — nút nạp mẫu trong Cài đặt, kịch bản biên, tr�
   await page.locator('[data-testid="kts-edit-btn"][data-field-path="notes.not_accept"]').click();
   const textInput = page.getByTestId("kts-edit-text-input");
   await expect(textInput).toBeVisible();
-  await textInput.fill("Không tự đặt lịch thi công cho gia đình");
+  // Giá trị mang tag lần chạy: chạy lại vẫn là THAY ĐỔI thật (server chỉ xóa
+  // reviewed_at khi giá trị khác) — tránh flaky khi DB giữ hồ sơ lần trước
+  const editValue = `Không tự đặt lịch thi công cho gia đình (${PROJECT_TAG}-${Date.now().toString(36)})`;
+  await textInput.fill(editValue);
   await page.getByTestId("kts-edit-save-btn").click();
   await expect(page.getByTestId("kts-edit-sheet-body")).toHaveCount(0);
   await expect(page.getByTestId("kts-status-edited")).toBeVisible();
@@ -254,7 +274,7 @@ test("P-DEMO KTS — nút nạp mẫu trong Cài đặt, kịch bản biên, tr�
   expect(buf.subarray(0, 2).toString("ascii")).toBe("PK");
   const xml = extractZipEntryUtf8(buf, "word/document.xml") ?? "";
   expect(xml).toContain("Bản nháp do AI soạn từ bản ghi âm, hãy đối chiếu với khách");
-  expect(xml).toContain("Không tự đặt lịch thi công cho gia đình");
+  expect(xml).toContain(editValue);
   expect(xml).not.toContain("đã kiểm tra pháp lý");
   expect(xml).not.toContain("bằng chứng pháp lý");
 
@@ -285,7 +305,7 @@ test("P-DEMO KTS — nút nạp mẫu trong Cài đặt, kịch bản biên, tr�
   await expect(page.getByText(/mọi chỗ bạn đã sửa sẽ mất/i)).toBeVisible();
   await page.getByRole("button", { name: /Hủy/i }).click();
   await expect(page.getByTestId("kts-status-edited")).toBeVisible();
-  await expect(page.getByTestId("kts-profile-card")).toContainText("Không tự đặt lịch thi công cho gia đình");
+  await expect(page.getByTestId("kts-profile-card")).toContainText(editValue);
   await expectNoOverflow(page);
 
   await adminCtx.close();

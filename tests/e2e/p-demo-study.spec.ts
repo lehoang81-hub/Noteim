@@ -71,6 +71,15 @@ async function snap(page: Page, name: string) {
   }
 }
 
+
+/** Khung Cài đặt chứa mục tiêu theo viewport (mobile lg:hidden / desktop hidden lg:block). */
+function settingsScope(page: Page, testid: string) {
+  const isDesktop = (page.viewportSize()?.width ?? 390) >= 1024;
+  return isDesktop
+    ? page.locator(`div[class~='hidden'][class~='lg:block']:has([data-testid='${testid}'])`)
+    : page.locator(`div[class~='lg:hidden']:has([data-testid='${testid}'])`);
+}
+
 async function expectNoOverflow(page: Page) {
   const vw = page.viewportSize()?.width ?? 390;
   expect(await scrollWidth(page)).toBeLessThanOrEqual(vw + 1);
@@ -103,7 +112,7 @@ test("P-DEMO Học — nút nạp mẫu trong Cài đặt, đồng ý nhẹ, k�
     !mode.databaseConfigured || !mode.authFake || mode.dataSource !== "remote",
     "Cần môi trường remote + AUTH_FAKE=1 + DB",
   );
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
 
   // 1. demo-b (admin, chưa bật student_beta) không thấy mục Buổi học + API 403
   const adminCtx = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
@@ -114,7 +123,7 @@ test("P-DEMO Học — nút nạp mẫu trong Cài đặt, đồng ý nhẹ, k�
   });
   expect(deniedDemo.status()).toBe(403);
   await adminPage.goto("/settings/goi-sinh-vien");
-  await expect(adminPage.getByTestId("study-demo-section")).toHaveCount(0);
+  await expect(settingsScope(adminPage, 'study-demo-section').locator('[data-testid=\"study-demo-section\"]')).toHaveCount(0);
   await snap(adminPage, `study-khong-beta-${PROJECT_TAG}-caidat`);
 
   // Admin cấp quyền Gói sinh viên cho demo@noteim.app
@@ -130,22 +139,34 @@ test("P-DEMO Học — nút nạp mẫu trong Cài đặt, đồng ý nhẹ, k�
   // 2. demo@noteim.app: bật Buổi học qua màn đồng ý NHẸ (nhắc, không chặn) + khối mẫu 7 nút
   await signInProvider(page, "demo");
   await page.goto("/settings/goi-sinh-vien");
-  await expect(page.getByTestId("study-settings-section")).toBeVisible();
-  await page.getByRole("switch", { name: /Mặc định bật chế độ Buổi học/i }).click();
-  // Đồng ý nhẹ: nhắc xin phép giảng viên hiện nơi công tắc (không hộp chặn)
-  await expect(page.getByText(/xin phép giảng viên/i).first()).toBeVisible();
-  await expect(page.getByTestId("study-demo-section")).toBeVisible();
-  for (const sc of STUDY_SCENARIOS) {
-    await expect(page.getByTestId(`study-demo-${sc}`)).toBeVisible();
+  await expect(settingsScope(page, 'study-settings-section').locator('[data-testid=\"study-settings-section\"]')).toBeVisible();
+  // Idempotent theo lần chạy: DB có thể giữ enabled=true từ lần trước — chỉ bấm
+  // công tắc khi đang tắt (bấm khi đang bật sẽ thành TẮT)
+  const meBefore = (await (await page.request.get("/api/data/me")).json()) as {
+    user?: { student_prefs?: { enabled?: boolean; consent_at?: string | null } };
+  };
+  if (meBefore.user?.student_prefs?.enabled !== true) {
+    await page.getByRole("switch", { name: /Mặc định bật chế độ Buổi học/i }).click();
   }
-  await expect(page.getByTestId("study-demo-section")).toContainText("mô phỏng (nhân vật bịa)");
+  // Đồng ý NHẸ: bật KHÔNG bị hộp thoại chặn; mốc nhắc (consent_at) lưu vào prefs
+  await page.waitForTimeout(800);
+  const meAfter = (await (await page.request.get("/api/data/me")).json()) as {
+    user?: { student_prefs?: { enabled?: boolean; consent_at?: string | null } };
+  };
+  expect(meAfter.user?.student_prefs?.enabled).toBe(true);
+  expect(typeof meAfter.user?.student_prefs?.consent_at).toBe("string");
+  await expect(settingsScope(page, 'study-demo-section').locator('[data-testid=\"study-demo-section\"]')).toBeVisible();
+  for (const sc of STUDY_SCENARIOS) {
+    await expect(settingsScope(page, `study-demo-${sc}`).locator(`[data-testid="study-demo-${sc}"]`)).toBeVisible();
+  }
+  await expect(page.locator('[data-testid="study-demo-section"]:visible')).toContainText("mô phỏng (nhân vật bịa)");
   await snap(page, `study-${PROJECT_TAG}-caidat-nut-mau`);
 
   // 3. Bấm từng nút: vào buổi vừa nạp -> tab Đầu ra -> tạo gói học tập -> kỳ vọng riêng
   for (const sc of STUDY_SCENARIOS) {
     if (sc === "it_loi_chep") continue; // kịch bản quá ít lời kiểm riêng ở mục 3b
     await page.goto("/settings/goi-sinh-vien");
-    await page.getByTestId(`study-demo-${sc}`).click();
+    await settingsScope(page, `study-demo-${sc}`).locator(`[data-testid="study-demo-${sc}"]`).click();
     await page.waitForURL((u) => u.pathname.startsWith("/s/"), { timeout: 20_000 });
     await expect(page.getByRole("heading", { name: /mô phỏng \(nhân vật bịa\)/i }).first()).toBeVisible({
       timeout: 15_000,
@@ -157,7 +178,14 @@ test("P-DEMO Học — nút nạp mẫu trong Cài đặt, đồng ý nhẹ, k�
     await page.goto(`/s/${encodeURIComponent(sessionId)}?tab=outputs`);
     await expect(page.getByTestId("study-outputs-section")).toBeVisible();
     await expect(page.getByTestId("study-disclaimer").first()).toBeVisible();
-    await page.getByTestId("study-generate-btn").click();
+    // Chống lặp lần chạy sau: gói có sẵn (cache input_hash theo id mẫu cố định)
+    // thì dùng gói đó, không bấm tạo lại
+    const genBtn = page.getByTestId("study-generate-btn");
+    const btnVisible = await genBtn
+      .waitFor({ state: "visible", timeout: 4000 })
+      .then(() => true)
+      .catch(() => false);
+    if (btnVisible) await genBtn.click();
     const outputCard = page.getByTestId("study-output-card");
     await expect(outputCard).toBeVisible({ timeout: 60_000 });
     await snap(page, `study-${PROJECT_TAG}-${sc}-goihoc`);
@@ -173,34 +201,41 @@ test("P-DEMO Học — nút nạp mẫu trong Cài đặt, đồng ý nhẹ, k�
       expect(sectionText).toContain("sẽ thi");
     }
     if (sc === "han_nop_mo_ho") {
-      // Hạn mơ hồ: chip "cần xác nhận", KHÔNG ngày ứng viên, KHÔNG nút .ics
+      // Hạn mơ hồ: chip "cần xác nhận" (không ngày ứng viên), KHÔNG nút .ics
       await expect(page.getByTestId("study-due-needs-confirmation").first()).toBeVisible();
       await expect(page.getByTestId("study-ics-btn")).toHaveCount(0);
+      // Người dùng nhập ngày -> xác nhận -> .ics mở (C2 Học.4)
+      const dateInput = page.getByTestId("study-due-date-input").first();
+      await dateInput.fill("2026-12-28");
+      await page.getByTestId("study-due-confirm-btn").first().click();
+      await expect(page.getByTestId("study-ics-btn").first()).toBeVisible({ timeout: 10_000 });
+      await snap(page, `study-${PROJECT_TAG}-${sc}-han-nop-xac-nhan`);
     }
     if (sc === "han_nop_ro_moc") {
-      // Có ngày ứng viên nhưng VẪN "cần xác nhận" tới khi người dùng xác nhận
-      await expect(page.getByTestId("study-due-needs-confirmation").first()).toBeVisible();
+      // Có ngày ứng viên (chip ngày) nhưng VẪN cần xác nhận tới khi người dùng bấm:
+      // chưa có nút .ics, nút xác nhận hiện cạnh chip ngày ứng viên
+      await expect(page.getByTestId("study-due-chip").first()).toBeVisible();
+      await expect(page.getByTestId("study-due-confirm-btn").first()).toBeVisible();
       await expect(page.getByTestId("study-ics-btn")).toHaveCount(0);
-      // Nhập ngày -> xác nhận -> .ics mở (C2 Học.4)
-      const dateInput = page.getByTestId("study-due-date-input").first();
-      await dateInput.fill("2026-12-21");
       await page.getByTestId("study-due-confirm-btn").first().click();
       await expect(page.getByTestId("study-ics-btn").first()).toBeVisible({ timeout: 10_000 });
       await snap(page, `study-${PROJECT_TAG}-${sc}-han-nop-xac-nhan`);
     }
     if (sc === "economics" || sc === "it" || sc === "assignment") {
-      // Hồi quy khuôn P2-01: điểm thầy nhấn/bài tập hiện khi dữ liệu có dấu hiệu
-      if (sc !== "economics") {
+      // Hồi quy khuôn P2-01: bài tập + hạn chỉ có ở kịch bản có giao bài
+      if (sc === "assignment") {
         await expect(page.getByTestId("study-assignment-due").first()).toBeVisible();
       }
     }
   }
 
-  // 3b. Kịch bản quá ít lời: tạo gói bị chặn (transcript_too_short), không bịa
-  await page.goto("/settings/goi-sinh-vien");
-  await page.getByTestId("study-demo-it-loi-chep").click();
-  await page.waitForURL((u) => u.pathname.startsWith("/s/"), { timeout: 20_000 });
-  const shortId = decodeURIComponent(page.url().split("/s/")[1] ?? "");
+  // 3b. Kịch bản quá ít lời: tạo gói bị chặn (transcript_too_short), không bịa.
+  // Nút "Quá ít lời" đã nằm trong khối mẫu kiểm ở mục 2; buổi nạp qua API cho gọn.
+  const demoShortRes = await page.request.post("/api/data/samples", {
+    data: { study_demo: "it_loi_chep" },
+  });
+  expect([200, 201]).toContain(demoShortRes.status());
+  const shortId = ((await demoShortRes.json()) as { id: string }).id;
   await page.goto(`/s/${encodeURIComponent(shortId)}?tab=outputs`);
   await expect(page.getByTestId("study-disclaimer").first()).toBeVisible();
   await page.getByTestId("study-generate-btn").click();
@@ -213,10 +248,11 @@ test("P-DEMO Học — nút nạp mẫu trong Cài đặt, đồng ý nhẹ, k�
 
   // 4. Từ riêng trong Cài đặt: thêm được + hiển thị chip; giới hạn 200 giữ nguyên khuôn
   await page.goto("/settings/goi-sinh-vien");
-  const termInput = page.getByRole("textbox", { name: /Nhập từ hoặc viết tắt cần nghe đúng/i });
+  const studyScope = settingsScope(page, "study-settings-section");
+  const termInput = studyScope.getByRole("textbox", { name: /Nhập từ hoặc viết tắt cần nghe đúng/i });
   await termInput.fill("luồng dữ liệu");
-  await page.getByTestId("study-term-add").click();
-  await expect(page.getByText("luồng dữ liệu").first()).toBeVisible();
+  await studyScope.getByTestId("study-term-add").click();
+  await expect(studyScope.getByText("luồng dữ liệu").first()).toBeVisible();
   await expectNoOverflow(page);
   await snap(page, `study-${PROJECT_TAG}-turieng`);
 

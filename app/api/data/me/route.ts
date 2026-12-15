@@ -11,6 +11,7 @@ import { isAdminEmail } from "@/lib/data/server/beta";
 
 import { DoctorPrefsSchema } from "@/lib/doctor/types";
 import { LawyerPrefsSchema } from "@/lib/lawyer/types";
+import { KtsPrefsSchema } from "@/lib/kts/types";
 import { StudentPrefsSchema } from "@/lib/study/types";
 
 export const runtime = "nodejs";
@@ -37,6 +38,9 @@ const patchSchema = z
     lawyer_prefs: LawyerPrefsSchema.partial().nullable().optional(),
     // P2-01 Gói sinh viên: cài đặt chế độ Buổi học (khuôn doctor_prefs/lawyer_prefs).
     student_prefs: StudentPrefsSchema.partial().nullable().optional(),
+    // P-DEMO: kts_prefs bị thiếu trong schema strict (hở có sẵn từ P3-01 — PATCH
+    // kts_prefs trả 400 thay vì 403 kts_beta_required, làm e2e p3-01 không chạy được).
+    kts_prefs: KtsPrefsSchema.partial().nullable().optional(),
     onboarded_at: z.string().optional(),
   })
   .strict();
@@ -62,6 +66,8 @@ const FIELD_MAP: Record<string, string> = {
   lawyer_prefs: "lawyerPrefs",
   // P2-01 Gói sinh viên
   student_prefs: "studentPrefs",
+  // P-DEMO: Gói KTS (bổ sung hở schema PATCH me)
+  kts_prefs: "ktsPrefs",
   onboarded_at: "onboardedAt",
 };
 
