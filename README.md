@@ -21,6 +21,30 @@ pnpm build
 
 Lưu ý: nếu `pnpm build` báo lỗi tải phông Google, kiểm tra mạng hoặc proxy. Không tắt phông để build cho qua.
 
+## Kiểm thử
+
+```bash
+pnpm typecheck    # kiểu TypeScript
+pnpm lint         # eslint + Bốn điều cấm (check-rules)
+pnpm i18n:check   # vi/en/ko cùng bộ khóa
+
+node --test --experimental-strip-types tests/unit/*.test.mjs   # unit test
+pnpm db:test      # migration, quyền role noteim_app, luồng dữ liệu, ASR (tự dựng DB cục bộ)
+
+pnpm test:asr-race   # bộ kiểm chạy trùng ASR (việc 2, 14/12): tự dựng Postgres thật
+                     # bằng embedded-postgres, chạy scripts/db-migrate.mjs, rồi 10 kịch bản
+                     # với Soniox giả ở tầng fetch: hai driveProcess đồng thời, lời gọi
+                     # chậm lỗi muộn, poll processing, retryPipeline, cron vớt buổi kẹt
+                     # >11 phút, 5 lời gọi đồng thời, giữ chỗ còn hiệu lực, tóm tắt lại,
+                     # lời chép quá ít (ghép PR việc 6 mới có — trên nhánh tự bỏ qua),
+                     # và proxy TCP nuốt gói (lỗi ≤ 25 giây, truy vấn kế chạy được).
+                     # Sai một kịch bản thì exit code != 0.
+```
+
+`test:asr-race` cần gói `embedded-postgres` (devDependencies) — lần chạy đầu tải
+binary Postgres; kịch bản lời chép quá ít chỉ đạt sau khi PR việc 6
+(`lib/transcript/too-short.ts`) đã vào nhánh.
+
 ## Đọc theo thứ tự này
 
 | Tài liệu | Nội dung |

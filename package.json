@@ -15,7 +15,8 @@
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:check": "node scripts/db-check.mjs",
     "db:seed": "node scripts/db-seed.mjs",
-    "db:test": "node scripts/db-test.mjs"
+    "db:test": "node scripts/db-test.mjs",
+    "test:asr-race": "tsx scripts/asr-race-test.mts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",
@@ -54,10 +55,12 @@
     "@types/web-push": "^3.6.4",
     "chrome-launcher": "^1.2.3",
     "drizzle-kit": "^0.31.11",
+    "embedded-postgres": "19.0.0-beta.20",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "lighthouse": "^12.8.2",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   },
   "packageManager": "pnpm@12.18.0"
