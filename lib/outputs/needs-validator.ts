@@ -45,13 +45,17 @@ const FORBIDDEN_PATTERNS: RegExp[] = [
   /da xac nhan quy hoach/,
 ];
 
-function hasForbiddenPhrase(text: string): boolean {
+export function hasForbiddenNeedsPhrase(text: string): boolean {
   try {
     const norm = normalizeForMatch(text);
     return FORBIDDEN_PATTERNS.some((re) => re.test(norm));
   } catch {
     return false;
   }
+}
+
+function hasForbiddenPhrase(text: string): boolean {
+  return hasForbiddenNeedsPhrase(text);
 }
 
 function stripForbidden(text: string): string | null {
