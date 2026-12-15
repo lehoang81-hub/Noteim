@@ -44,7 +44,11 @@ export type AuditAction =
   | "legal_minutes_reviewed"
   | "legal_deadline_confirmed"
   | "legal_mcp_allowed_changed"
-  | "mcp_session_read";
+  | "mcp_session_read"
+  | "needs_profile_field_edited"
+  | "needs_profile_reviewed"
+  | "needs_profile_regenerated"
+  | "needs_profile_shared";
 
 export type AuditEntry = {
   workspaceId?: string | null;

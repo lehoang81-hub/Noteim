@@ -19,6 +19,20 @@ export const MAX_CUSTOM_KTS_TERM_LENGTH = 60;
 export const KTS_DRAFT_DISCLAIMER_VI =
   "Bản nháp do AI soạn từ bản ghi âm. Hãy đối chiếu với khách trước khi dùng.";
 
+/** Dòng bản nháp bắt buộc cho Word và thư Zalo (đặc tả P3 mục 11, P3-02). */
+export const KTS_EXPORT_DISCLAIMER_VI =
+  "Bản nháp do AI soạn từ bản ghi âm, hãy đối chiếu với khách trước khi dùng.";
+
+/**
+ * Siêu dữ liệu xác nhận xem lại nội bộ studio (P3-02).
+ * CHÚ Ý HỢP ĐỒNG v0.1.1: hai trường này chỉ dùng nội bộ Noteim (lưu trong JSONB
+ * `session_outputs.data`), KHÔNG được đưa vào bất kỳ payload gửi ra ngoài nào.
+ */
+export type NeedsProfileReviewMeta = {
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
+};
+
 export const KtsPrefsSchema = z.object({
   enabled: z.boolean().default(false),
   default_retention_days: z

@@ -10,7 +10,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { recordAuditLog } from "@/lib/data/server/audit";
-import { isDoctorBetaEligible, isLawyerBetaEligible } from "@/lib/data/server/beta";
+import { isDoctorBetaEligible, isKtsBetaEligible, isLawyerBetaEligible } from "@/lib/data/server/beta";
 import { ApiError, requireContext, routeHandler } from "@/lib/data/server/context";
 import { hitRateLimit } from "@/lib/data/server/rate-limit";
 import type { Speaker, Topic } from "@/lib/data/types";
@@ -29,11 +29,14 @@ import { buildPatientInstructionsDocx, buildSoapNoteDocx } from "@/lib/export/do
 import { buildClientLetterDocx, buildLegalMinutesDocx } from "@/lib/export/docx/legal";
 import { buildContentDisposition } from "@/lib/export/docx/filename";
 import { buildMeetingMinutesDocx } from "@/lib/export/docx/minutes";
+import { buildNeedsProfileDocx } from "@/lib/export/docx/needs";
 import { buildSummaryDocx, buildTranscriptDocx } from "@/lib/export/docx/session-docs";
+import { readReviewMeta } from "@/lib/kts/review-types";
 import {
   ClientLetterOutputDataSchema,
   LegalMinutesOutputDataSchema,
   MeetingMinutesOutputDataSchema,
+  NeedsProfileOutputDataSchema,
   PatientInstructionsOutputDataSchema,
   SoapNoteOutputDataSchema,
 } from "@/lib/outputs/types";
@@ -89,7 +92,8 @@ export const GET = routeHandler(async (request: Request, { params }: Params) => 
     kind !== "soap_note" &&
     kind !== "patient_instructions" &&
     kind !== "legal_minutes" &&
-    kind !== "client_letter"
+    kind !== "client_letter" &&
+    kind !== "needs_profile"
   ) {
     throw new ApiError(400, "bad_request", "Loại tài liệu xuất không hợp lệ.");
   }
@@ -124,7 +128,54 @@ export const GET = routeHandler(async (request: Request, { params }: Params) => 
   let baseFilename: string;
 
   try {
-    if (kind === "legal_minutes" || kind === "client_letter") {
+    if (kind === "needs_profile") {
+      // P3-02: xuất Word cho hồ sơ nhu cầu khách hàng (Gói KTS)
+      if (!(await isKtsBetaEligible(ctx.email))) {
+        throw new ApiError(403, "kts_beta_required", "Tính năng Gói KTS chưa được mở cho tài khoản này.");
+      }
+      if (outputId && !UUID_RE.test(outputId)) {
+        throw new ApiError(404, "not_found", "Không tìm thấy hồ sơ nhu cầu.");
+      }
+      const outRow = (
+        await db
+          .select()
+          .from(sessionOutputs)
+          .where(
+            outputId
+              ? and(
+                  eq(sessionOutputs.id, outputId),
+                  eq(sessionOutputs.sessionId, sessionId),
+                  eq(sessionOutputs.userId, ctx.userId),
+                  eq(sessionOutputs.kind, "needs_profile"),
+                  eq(sessionOutputs.status, "ready"),
+                )
+              : and(
+                  eq(sessionOutputs.sessionId, sessionId),
+                  eq(sessionOutputs.userId, ctx.userId),
+                  eq(sessionOutputs.kind, "needs_profile"),
+                  eq(sessionOutputs.status, "ready"),
+                ),
+          )
+          .orderBy(desc(sessionOutputs.createdAt))
+          .limit(1)
+      )[0];
+      if (!outRow) {
+        throw new ApiError(404, "not_found", "Chưa có hồ sơ nhu cầu sẵn sàng để tải.");
+      }
+      const parsed = NeedsProfileOutputDataSchema.safeParse(outRow.data);
+      if (!parsed.success) {
+        throw new ApiError(500, "export_failed", "Dữ liệu hồ sơ nhu cầu không hợp lệ.");
+      }
+      const reviewMeta = readReviewMeta(outRow.data);
+      buf = await buildNeedsProfileDocx({
+        dateLabel,
+        data: reviewMeta.reviewed_at && reviewMeta.reviewed_by
+          ? { ...parsed.data, reviewed_at: reviewMeta.reviewed_at, reviewed_by: reviewMeta.reviewed_by }
+          : parsed.data,
+      });
+      // Tên file trung tính, chỉ chữ/số/dấu gạch ngang (không tên khách)
+      baseFilename = `Ho-so-nhu-cau-${dateIsoVn}`;
+    } else if (kind === "legal_minutes" || kind === "client_letter") {
       // P1.7b: xuất Word cho biên bản tư vấn và thư gửi khách (Gói luật sư)
       if (!(await isLawyerBetaEligible(ctx.email))) {
         throw new ApiError(403, "lawyer_beta_required", "Tính năng Gói luật sư chưa được mở cho tài khoản này.");
@@ -399,7 +450,10 @@ export const GET = routeHandler(async (request: Request, { params }: Params) => 
     meta: {
       kind,
       output_id:
-        (kind === "minutes" || kind === "soap_note" || kind === "patient_instructions") &&
+        (kind === "minutes" ||
+          kind === "soap_note" ||
+          kind === "patient_instructions" ||
+          kind === "needs_profile") &&
         outputId &&
         UUID_RE.test(outputId)
           ? outputId
