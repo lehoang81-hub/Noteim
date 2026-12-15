@@ -79,6 +79,8 @@ export const remoteSource: DataSource = {
       if (patch.listening_prefs !== undefined) snake.listening_prefs = patch.listening_prefs ?? null;
       if (patch.doctor_prefs !== undefined) snake.doctor_prefs = patch.doctor_prefs ?? null;
       if (patch.lawyer_prefs !== undefined) snake.lawyer_prefs = patch.lawyer_prefs ?? null;
+      // P2-01 Gói sinh viên: cấu hình chế độ Buổi học (khuôn doctor_prefs)
+      if (patch.student_prefs !== undefined) snake.student_prefs = patch.student_prefs ?? null;
       if (patch.onboarded_at !== undefined) snake.onboarded_at = patch.onboarded_at;
       await apiSend("/api/data/me", "PATCH", snake);
       notifyDataChanged();

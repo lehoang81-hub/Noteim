@@ -12,6 +12,9 @@ import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from "@/lib/legal/vers
 
 export function LegalDoc({ kind }: { kind: "terms" | "privacy" }) {
   const t = useTranslations("legal");
+  // P2-01: đoạn Gói sinh viên thêm ở CUỐI tài liệu — nội dung lấy từ khối "study"
+  // (không đụng khối "legal" dùng chung).
+  const tStudy = useTranslations("study");
   const ts = useTranslations("shell");
   const version = kind === "terms" ? CURRENT_TERMS_VERSION : CURRENT_PRIVACY_VERSION;
   const sections =
@@ -55,6 +58,15 @@ export function LegalDoc({ kind }: { kind: "terms" | "privacy" }) {
             <p className="mt-2 leading-relaxed">{t(`${key}Body`)}</p>
           </section>
         ))}
+        {/* P2-01: mục riêng Gói sinh viên — [CẦN LUẬT SƯ DUYỆT], không tuyên bố tuân thủ */}
+        <section data-testid={`study-${kind}-section`}>
+          <h2 className="text-h2 font-semibold text-ink">
+            {kind === "terms" ? tStudy("termsExtraTitle") : tStudy("privacyExtraTitle")}
+          </h2>
+          <p className="mt-2 leading-relaxed">
+            {kind === "terms" ? tStudy("termsExtraBody") : tStudy("privacyExtraBody")}
+          </p>
+        </section>
       </div>
 
       <footer className="mt-10 border-t border-line pt-4 text-small text-ink-3">

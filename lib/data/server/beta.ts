@@ -69,8 +69,8 @@ export async function checkBetaAccess(email: string): Promise<BetaAccessCheck> {
 
 /* ---------- Bộ đệm allowlist theo email (fix/db-treo) ---------- */
 
-/** Một lượt đọc 3 cờ `beta_allowlist` cho một email. */
-export type BetaStatus = { doctor: boolean; lawyer: boolean; lawyerMcp: boolean; kts: boolean };
+/** Một lượt đọc 4 cờ `beta_allowlist` cho một email. */
+export type BetaStatus = { doctor: boolean; lawyer: boolean; lawyerMcp: boolean; kts: boolean; student: boolean };
 
 const BETA_CACHE_TTL_MS = 45_000;
 
@@ -78,7 +78,7 @@ const globalForBeta = globalThis as typeof globalThis & {
   __noteimBetaCache?: Map<string, { at: number; value: BetaStatus }>;
 };
 
-const BETA_STATUS_NONE: BetaStatus = { doctor: false, lawyer: false, lawyerMcp: false, kts: false };
+const BETA_STATUS_NONE: BetaStatus = { doctor: false, lawyer: false, lawyerMcp: false, kts: false, student: false };
 
 async function fetchBetaStatus(normalized: string): Promise<BetaStatus> {
   const [row] = await withReadRetry(
@@ -89,6 +89,7 @@ async function fetchBetaStatus(normalized: string): Promise<BetaStatus> {
           lawyerBetaEnabled: betaAllowlist.lawyerBetaEnabled,
           lawyerMcpEnabled: betaAllowlist.lawyerMcpEnabled,
           ktsBetaEnabled: betaAllowlist.ktsBetaEnabled,
+          studentBetaEnabled: betaAllowlist.studentBetaEnabled,
         })
         .from(betaAllowlist)
         .where(eq(betaAllowlist.email, normalized))
@@ -100,6 +101,7 @@ async function fetchBetaStatus(normalized: string): Promise<BetaStatus> {
     lawyer: row?.lawyerBetaEnabled === true,
     lawyerMcp: row?.lawyerMcpEnabled === true,
     kts: row?.ktsBetaEnabled === true,
+    student: row?.studentBetaEnabled === true,
   };
 }
 
@@ -159,6 +161,13 @@ export async function isKtsBetaEligible(email?: string | null): Promise<boolean>
   return (await getCachedBetaStatus(email)).kts;
 }
 
+/** P2-01 Gói sinh viên: chỉ email được /admin bật `student_beta_enabled` mới thấy và dùng chế độ "Buổi học". */
+export async function isStudentBetaEligible(email?: string | null): Promise<boolean> {
+  // Qua bộ đệm 45 giây như cờ KTS — cờ chỉ quyết định có thấy chế độ Buổi học hay không;
+  // buổi học là buổi thường về nhạy cảm ('normal'), không phải cổng lộ dữ liệu đặc biệt.
+  return (await getCachedBetaStatus(email)).student;
+}
+
 export async function listBetaAllowlist() {
   const db = getDb();
   const rows = await db
@@ -173,6 +182,7 @@ export async function listBetaAllowlist() {
     lawyer_beta_enabled: r.lawyerBetaEnabled,
     lawyer_mcp_enabled: r.lawyerMcpEnabled,
     kts_beta_enabled: r.ktsBetaEnabled,
+    student_beta_enabled: r.studentBetaEnabled,
     created_at: r.createdAt.toISOString(),
   }));
 }
@@ -185,6 +195,7 @@ export async function addBetaAllowlistEmail(
   lawyerBetaEnabled = false,
   lawyerMcpEnabled = false,
   ktsBetaEnabled = false,
+  studentBetaEnabled = false,
 ) {
   const normalized = email.trim().toLowerCase();
   const db = getDb();
@@ -198,6 +209,7 @@ export async function addBetaAllowlistEmail(
       lawyerBetaEnabled: Boolean(lawyerBetaEnabled),
       lawyerMcpEnabled: Boolean(lawyerMcpEnabled),
       ktsBetaEnabled: Boolean(ktsBetaEnabled),
+      studentBetaEnabled: Boolean(studentBetaEnabled),
     })
     .onConflictDoUpdate({
       target: betaAllowlist.email,
@@ -208,6 +220,7 @@ export async function addBetaAllowlistEmail(
         lawyerBetaEnabled: Boolean(lawyerBetaEnabled),
         lawyerMcpEnabled: Boolean(lawyerMcpEnabled),
         ktsBetaEnabled: Boolean(ktsBetaEnabled),
+        studentBetaEnabled: Boolean(studentBetaEnabled),
       },
     })
     .returning();
@@ -220,6 +233,7 @@ export async function addBetaAllowlistEmail(
     lawyer_beta_enabled: row.lawyerBetaEnabled,
     lawyer_mcp_enabled: row.lawyerMcpEnabled,
     kts_beta_enabled: row.ktsBetaEnabled,
+    student_beta_enabled: row.studentBetaEnabled,
     created_at: row.createdAt.toISOString(),
   };
 }
@@ -308,6 +322,30 @@ export async function setBetaKtsEnabled(email: string, enabled: boolean) {
     lawyer_beta_enabled: row.lawyerBetaEnabled,
     lawyer_mcp_enabled: row.lawyerMcpEnabled,
     kts_beta_enabled: row.ktsBetaEnabled,
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+/** P2-01 Gói sinh viên: bật/tắt chế độ "Buổi học" cho một email trong /admin. */
+export async function setBetaStudentEnabled(email: string, enabled: boolean) {
+  const normalized = email.trim().toLowerCase();
+  const db = getDb();
+  const [row] = await db
+    .update(betaAllowlist)
+    .set({ studentBetaEnabled: Boolean(enabled) })
+    .where(eq(betaAllowlist.email, normalized))
+    .returning();
+  invalidateBetaCache(normalized);
+  if (!row) return null;
+  return {
+    email: row.email,
+    note: row.note,
+    added_by: row.addedBy,
+    doctor_beta_enabled: row.doctorBetaEnabled,
+    lawyer_beta_enabled: row.lawyerBetaEnabled,
+    lawyer_mcp_enabled: row.lawyerMcpEnabled,
+    kts_beta_enabled: row.ktsBetaEnabled,
+    student_beta_enabled: row.studentBetaEnabled,
     created_at: row.createdAt.toISOString(),
   };
 }

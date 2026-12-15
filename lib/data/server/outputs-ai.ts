@@ -16,7 +16,9 @@ import {
   ClientLetterOutputDataSchema,
   DeadlineLedgerOutputDataSchema,
   NeedsProfileOutputDataSchema,
+  StudyPackOutputDataSchema,
   type NeedsProfileOutputData,
+  type StudyPackOutputData,
   LegalMinutesOutputDataSchema,
   MeetingMinutesMetaSchema,
   MeetingMinutesOutputDataSchema,
@@ -66,6 +68,19 @@ import {
 import {
   validateNeedsProfile,
 } from "@/lib/outputs/needs-validator";
+// P2-01: Gói sinh viên — study_pack (khuôn needs_profile)
+import {
+  STUDY_PACK_RESPONSE_SCHEMA,
+  STUDY_PACK_SYSTEM_PROMPT,
+  STUDY_PACK_VERSION,
+  buildStudyMergePrompt,
+  buildStudyUserPrompt,
+  chunkStudySegments,
+  type StudyTranscriptSegment,
+} from "@/lib/outputs/study-prompt";
+import {
+  validateStudyPack,
+} from "@/lib/outputs/study-validator";
 import { extractMentionedAmountsVnd } from "@/lib/vi/money";
 import {
   validateLegalBundle,
@@ -1196,6 +1211,135 @@ export async function generateNeedsProfile(
   );
 }
 
+/* ---------- P2-01: gói học tập study_pack (Gói sinh viên) ---------- */
+
+/** Gọi MỘT lượt AI trả về `study_pack`; thử tối đa 2 lần (lỗi mạng/JSON hỏng) — khuôn callNeedsOnce. */
+async function callStudyOnce(userPrompt: string): Promise<unknown> {
+  let lastErrorCode = "ai_failed";
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const rawText = await geminiJsonCall({
+        system: STUDY_PACK_SYSTEM_PROMPT,
+        user: userPrompt,
+        responseSchema: STUDY_PACK_RESPONSE_SCHEMA,
+        maxOutputTokens: 4096,
+        logTag: "output:study_pack",
+      });
+      return JSON.parse(rawText);
+    } catch (error) {
+      lastErrorCode = error instanceof Error && error.message === "ai_json_invalid" ? "ai_json_invalid" : "ai_failed";
+    }
+  }
+  throw new Error(lastErrorCode);
+}
+
+/**
+ * Bản giả study_pack cho GEMINI_FAKE (khuôn buildFakeNeedsProfile): ý chính,
+ * khái niệm, ví dụ, điểm thi, bài tập + hạn — ưu tiên từ đoạn chứa từ khóa.
+ * ĐẦU RA THÔ — vẫn chạy qua validateStudyPack (quote là NGUYÊN VĂN bản chữ).
+ */
+function buildFakeStudyPack(segments: StudyTranscriptSegment[]): Record<string, unknown> {
+  const safe = Array.isArray(segments) ? segments.filter((s) => s && typeof s.text === "string") : [];
+  const bulletOf = (seg: { id: string; text: string } | undefined, text?: string) =>
+    seg
+      ? {
+          text: (text ?? seg.text).trim().slice(0, 600),
+          source_quote: seg.text.trim().slice(0, 200),
+          source_segment_ids: [seg.id],
+        }
+      : null;
+  const pick = (re: RegExp) => safe.find((s) => re.test(s.text));
+
+  const ideaSeg = pick(/định nghĩa|khái niệm|nghĩa là|quan niệm/i);
+  const conceptSeg = pick(/công thức|chuẩn hóa|primary key|cân bằng|equilibrium/i);
+  const exampleSeg = pick(/ví dụ|giả sử|tình huống/i);
+  const examSeg = pick(/sẽ thi|trọng tâm|chú ý|ghi nhớ|nhấn mạnh/i);
+  const assignSeg = pick(/bài tập|về nhà|nộp/i);
+  const anchorSeg = pick(/hôm nay thứ|ngày mười|thứ sáu|thứ hai/i);
+
+  const dueText = (() => {
+    const t = assignSeg?.text ?? "";
+    if (/thứ\s*[Hh]ai\s*tuần\s*sau|thu hai tuan sau/i.test(t)) return "thứ Hai tuần sau";
+    if (/tuần\s*sau/i.test(t)) return "tuần sau";
+    return null;
+  })();
+
+  return {
+    study_pack: {
+      study_notes: {
+        main_ideas: [bulletOf(ideaSeg)].filter(Boolean),
+        concepts: [bulletOf(conceptSeg)].filter(Boolean),
+        examples: [bulletOf(exampleSeg)].filter(Boolean),
+        exam_watch: examSeg ? [bulletOf(examSeg, "Điểm giảng viên nhắc sẽ thi")].filter(Boolean) : [],
+      },
+      lecturer_cues: {
+        emphases: examSeg
+          ? [
+              {
+                kind: "emphasis",
+                text: examSeg.text.trim().slice(0, 600),
+                source_quote: examSeg.text.trim().slice(0, 200),
+                source_segment_ids: [examSeg.id],
+                due_text: null,
+                start_anchor_text: null,
+              },
+            ]
+          : [],
+        assignments:
+          assignSeg
+            ? [
+                {
+                  kind: "assignment",
+                  text: assignSeg.text.trim().slice(0, 600),
+                  source_quote: assignSeg.text.trim().slice(0, 200),
+                  source_segment_ids: [assignSeg.id],
+                  due_text: dueText,
+                  start_anchor_text: anchorSeg ? anchorSeg.text.trim().slice(0, 200) : null,
+                },
+              ]
+            : [],
+      },
+    },
+  };
+}
+
+/**
+ * P2-01: sinh gói học tập `study_pack` — bản chữ ≤ 48k ký tự MỘT lượt AI;
+ * vượt trần thì map-reduce (trích thô từng đoạn ~12k ký tự rồi MỘT lượt gộp
+ * cuối, đặc tả P2 mục 2.4). Đầu ra AI LUÔN chạy qua validator xác định trước
+ * khi trả về.
+ */
+export async function generateStudyPack(
+  segments: StudyTranscriptSegment[],
+  options?: { referenceDateVN?: Date | string },
+): Promise<StudyPackOutputData> {
+  const studySegments: StudyTranscriptSegment[] = (Array.isArray(segments) ? segments : []).map((s) => ({
+    id: String(s?.id ?? ""),
+    speaker_id: String(s?.speaker_id ?? "SPK"),
+    speaker_name: typeof s?.speaker_name === "string" && s.speaker_name.trim() ? s.speaker_name : null,
+    start_sec: Number.isFinite(Number(s?.start_sec)) ? Math.max(0, Math.round(Number(s.start_sec))) : 0,
+    text: String(s?.text ?? ""),
+  }));
+
+  if (geminiFakeActive()) {
+    const rawFake = buildFakeStudyPack(studySegments);
+    return StudyPackOutputDataSchema.parse(validateStudyPack(rawFake, studySegments, options));
+  }
+
+  const totalChars = studySegments.reduce((sum, s) => sum + s.text.length, 0);
+  let raw: unknown;
+  if (totalChars <= 48_000) {
+    raw = await callStudyOnce(buildStudyUserPrompt(studySegments));
+  } else {
+    const partials: unknown[] = [];
+    for (const chunk of chunkStudySegments(studySegments, 12_000)) {
+      partials.push(await callStudyOnce(buildStudyUserPrompt(chunk)));
+    }
+    raw = await callStudyOnce(buildStudyMergePrompt(partials));
+  }
+  return StudyPackOutputDataSchema.parse(validateStudyPack(raw, studySegments, options));
+}
+
 export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
   action_items: {
     kind: "action_items",
@@ -1269,6 +1413,25 @@ export const OUTPUT_REGISTRY: Record<OutputKind, OutputKindSpec> = {
     systemPrompt: LEGAL_BUNDLE_SYSTEM_PROMPT,
     responseSchema: LEGAL_BUNDLE_RESPONSE_SCHEMA,
     generate: generateDeadlineLedgerOnly,
+  },
+  // P2-01: registry path chỉ dùng khi gọi qua spec.generate — createSessionOutput
+  // gọi nhánh riêng kèm TÊN người nói + mốc giây (giống needs_profile).
+  study_pack: {
+    kind: "study_pack",
+    version: STUDY_PACK_VERSION,
+    schema: StudyPackOutputDataSchema,
+    systemPrompt: STUDY_PACK_SYSTEM_PROMPT,
+    responseSchema: STUDY_PACK_RESPONSE_SCHEMA,
+    generate: (segments) =>
+      generateStudyPack(
+        segments.map((s) => ({
+          id: s.id,
+          speaker_id: s.speaker_id,
+          speaker_name: null,
+          start_sec: 0,
+          text: s.text,
+        })),
+      ),
   },
 };
 

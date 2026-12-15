@@ -8,7 +8,7 @@
 import { z } from "zod";
 
 import { routeHandler, requireContext } from "@/lib/data/server/context";
-import { importClinicalDemo, importKtsDemo, importLawyerDemo, importSample } from "@/lib/data/server/sessions";
+import { importClinicalDemo, importKtsDemo, importLawyerDemo, importSample, importStudyDemo } from "@/lib/data/server/sessions";
 import { Profession } from "@/lib/data/types";
 
 export const runtime = "nodejs";
@@ -19,6 +19,8 @@ const postSchema = z.union([
   z.object({ clinical_demo: z.enum(["general", "chronic", "pediatric"]) }).strict(),
   z.object({ lawyer_demo: z.enum(["lease", "company", "inheritance"]) }).strict(),
   z.object({ kts_demo: z.enum(["townhouse", "kitchen", "change"]) }).strict(),
+  // P2-01: 3 buổi học mô phỏng của Gói sinh viên
+  z.object({ study_demo: z.enum(["economics", "it", "assignment"]) }).strict(),
 ]);
 
 export const POST = routeHandler(async (request: Request) => {
@@ -35,7 +37,9 @@ export const POST = routeHandler(async (request: Request) => {
       : "lawyer_demo" in body
         ? await importLawyerDemo(ctx, body.lawyer_demo)
         : "kts_demo" in body
-          ? await importKtsDemo(ctx, body.kts_demo)
+        ? await importKtsDemo(ctx, body.kts_demo)
+        : "study_demo" in body
+          ? await importStudyDemo(ctx, body.study_demo)
         : await importSample(ctx, body.profession);
   return Response.json(result);
 });

@@ -26,6 +26,7 @@ type AllowlistItem = {
   lawyer_beta_enabled?: boolean;
   lawyer_mcp_enabled?: boolean;
   kts_beta_enabled?: boolean;
+  student_beta_enabled?: boolean;
   created_at: string;
 };
 
@@ -89,6 +90,8 @@ type MetricsPayload = {
 
 export function AdminScreen() {
   const t = useTranslations("admin");
+  // P2-01: khóa riêng Gói sinh viên lấy từ khối "study" (không thêm khóa vào khối "admin" dùng chung)
+  const tStudy = useTranslations("study");
   const locale = useLocale();
   const toast = useToast();
   const [status, setStatus] = useState<"loading" | "forbidden" | "error" | "ready">("loading");
@@ -102,6 +105,7 @@ export function AdminScreen() {
   const [addDoctorBeta, setAddDoctorBeta] = useState(false);
   const [addLawyerBeta, setAddLawyerBeta] = useState(false);
   const [addKtsBeta, setAddKtsBeta] = useState(false);
+  const [addStudentBeta, setAddStudentBeta] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
@@ -169,6 +173,7 @@ export function AdminScreen() {
           doctor_beta_enabled: addDoctorBeta,
           lawyer_beta_enabled: addLawyerBeta,
           kts_beta_enabled: addKtsBeta,
+          student_beta_enabled: addStudentBeta,
         }),
       });
       if (!res.ok) throw new Error("add_failed");
@@ -177,6 +182,7 @@ export function AdminScreen() {
       setAddDoctorBeta(false);
       setAddLawyerBeta(false);
       setAddKtsBeta(false);
+      setAddStudentBeta(false);
       toast.show({ tone: "success", message: t("added") });
       await loadAll();
     } catch {
@@ -250,6 +256,25 @@ export function AdminScreen() {
       });
       if (!res.ok) throw new Error("patch_failed");
       toast.show({ tone: "success", message: t("ktsBetaUpdated") });
+      await loadAll();
+    } catch {
+      toast.show({ tone: "error", message: t("actionError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** P2-01 Gói sinh viên: bật/tắt cờ thử nghiệm Buổi học cho một email. */
+  async function toggleStudentBeta(target: string, next: boolean) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/allowlist", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target, student_beta_enabled: next }),
+      });
+      if (!res.ok) throw new Error("patch_failed");
+      toast.show({ tone: "success", message: tStudy("adminStudentBetaUpdated") });
       await loadAll();
     } catch {
       toast.show({ tone: "error", message: t("actionError") });
@@ -508,6 +533,16 @@ export function AdminScreen() {
               />
               <span>{t("ktsBetaEnableOnAdd")}</span>
             </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-small text-ink-2">
+              <input
+                type="checkbox"
+                data-testid="admin-add-student-beta"
+                checked={addStudentBeta}
+                onChange={(e) => setAddStudentBeta(e.target.checked)}
+                className="size-4 accent-[var(--sen)]"
+              />
+              <span>{tStudy("adminStudentBetaEnableOnAdd")}</span>
+            </label>
           </form>
 
           {items.length === 0 ? (
@@ -561,6 +596,15 @@ export function AdminScreen() {
                       onClick={() => void toggleKtsBeta(item.email, !item.kts_beta_enabled)}
                     >
                       {item.kts_beta_enabled ? t("ktsBetaOn") : t("ktsBetaOff")}
+                    </Button>
+                    <Button
+                      variant={item.student_beta_enabled ? "primary" : "secondary"}
+                      disabled={busy}
+                      data-testid="admin-student-beta-toggle"
+                      data-email={item.email}
+                      onClick={() => void toggleStudentBeta(item.email, !item.student_beta_enabled)}
+                    >
+                      {item.student_beta_enabled ? tStudy("adminStudentBetaOn") : tStudy("adminStudentBetaOff")}
                     </Button>
                     <Button
                       variant="ghost"

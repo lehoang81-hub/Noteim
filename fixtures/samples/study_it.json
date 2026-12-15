@@ -1,0 +1,421 @@
+{
+ "detail": {
+  "id": "s-sample-study-it",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi học mô phỏng (nhân vật bịa): Cơ sở dữ liệu - khóa chính, khóa ngoại và chuẩn hóa",
+  "template_id": "student_lecture",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 247,
+  "size_bytes": 2240000,
+  "created_at": "2026-12-14T02:00:00.000Z",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.22,
+   0.59,
+   0.79,
+   0.72,
+   0.38,
+   0.41,
+   0.72,
+   0.79,
+   0.6,
+   0.21,
+   0.59,
+   0.79,
+   0.71,
+   0.39,
+   0.42,
+   0.73,
+   0.79,
+   0.57,
+   0.22,
+   0.62,
+   0.79,
+   0.71,
+   0.38,
+   0.43,
+   0.73,
+   0.79,
+   0.54,
+   0.23,
+   0.61,
+   0.8,
+   0.7,
+   0.37,
+   0.44,
+   0.74,
+   0.78,
+   0.55,
+   0.24,
+   0.62,
+   0.78,
+   0.7
+  ],
+  "speaker_colors_thumb": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Cơ sở dữ liệu: primary key định danh dòng, foreign key nối bảng bằng join; chuẩn hóa để giảm redundancy; ghi nhớ third normal form là trọng tâm, phần này sẽ thi.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "Giảng viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 0,
+    "talk_ratio_percent": 76,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Sinh viên (mô phỏng)",
+    "is_me": true,
+    "color_index": 1,
+    "talk_ratio_percent": 24,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [
+   {
+    "id": "s-sample-study-it-t1",
+    "section_id": "tpl-student-s1",
+    "title": "Khóa chính và khóa ngoại",
+    "start_sec": 15,
+    "end_sec": 82,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-it-b0",
+      "text": "Primary key định danh duy nhất từng dòng, không trùng và không bỏ trống",
+      "timestamp_sec": 15,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-it-b1",
+      "text": "Foreign key là cột ở bảng này trỏ sang primary key của bảng kia",
+      "timestamp_sec": 33,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-it-b2",
+      "text": "Ví dụ tự soạn: bảng đơn hàng có mã khách hàng làm foreign key trỏ về bảng khách hàng",
+      "timestamp_sec": 64,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   },
+   {
+    "id": "s-sample-study-it-t2",
+    "section_id": "tpl-student-s2",
+    "title": "Join và redundancy",
+    "start_sec": 84,
+    "end_sec": 116,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-it-b0",
+      "text": "Join là phép nối bảng theo khóa để gom dữ liệu từ nhiều bảng",
+      "timestamp_sec": 84,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-it-b1",
+      "text": "Redundancy là dư thừa dữ liệu, dễ gây bất đồng bộ khi sửa ở nhiều chỗ",
+      "timestamp_sec": 101,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   },
+   {
+    "id": "s-sample-study-it-t3",
+    "section_id": "tpl-student-s3",
+    "title": "Chuẩn hóa và index",
+    "start_sec": 118,
+    "end_sec": 218,
+    "tag": "pending",
+    "bullets": [
+     {
+      "id": "s-sample-study-it-b0",
+      "text": "Ghi nhớ: third normal form là trọng tâm của phần chuẩn hóa",
+      "timestamp_sec": 118,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-it-b1",
+      "text": "Ba mức: dữ liệu nguyên tử, không phụ thuộc một phần khóa, các cột thường không phụ thuộc lẫn nhau",
+      "timestamp_sec": 136,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-it-b2",
+      "text": "Index tăng tốc tra tìm, đánh đổi là ghi dữ liệu chậm hơn",
+      "timestamp_sec": 166,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     },
+     {
+      "id": "s-sample-study-it-b3",
+      "text": "Phần này sẽ thi ở giữa kỳ",
+      "timestamp_sec": 186,
+      "speaker_id": "SPK_01",
+      "is_quote": false,
+      "edited": false,
+      "note_ids": []
+     }
+    ]
+   }
+  ],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 0,
+    "end_sec": 48
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 50,
+    "end_sec": 62
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 64,
+    "end_sec": 152
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 154,
+    "end_sec": 164
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 166,
+    "end_sec": 247
+   }
+  ],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": [
+   "vi"
+  ],
+  "report_languages": [
+   "vi"
+  ],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 13,
+   "text": "Buổi hôm nay mình vẫn ghi âm thành bản ghi chú nháp, chủ đề của chúng ta là khóa chính, khóa ngoại và chuẩn hóa trong cơ sở dữ liệu quan hệ.",
+   "text_clean": "Buổi hôm nay mình vẫn ghi âm thành bản ghi chú nháp, chủ đề của chúng ta là khóa chính, khóa ngoại và chuẩn hóa trong cơ sở dữ liệu quan hệ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_01",
+   "start_sec": 15,
+   "end_sec": 31,
+   "text": "Trước hết, primary key là khóa chính: một cột hoặc một nhóm cột định danh duy nhất từng dòng trong bảng, không trùng và không bỏ trống.",
+   "text_clean": "Trước hết, primary key là khóa chính: một cột hoặc một nhóm cột định danh duy nhất từng dòng trong bảng, không trùng và không bỏ trống.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_01",
+   "start_sec": 33,
+   "end_sec": 48,
+   "text": "Còn foreign key là khóa ngoại: cột ở bảng này trỏ sang primary key của bảng kia, nhờ đó hai bảng có quan hệ với nhau.",
+   "text_clean": "Còn foreign key là khóa ngoại: cột ở bảng này trỏ sang primary key của bảng kia, nhờ đó hai bảng có quan hệ với nhau.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_02",
+   "start_sec": 50,
+   "end_sec": 62,
+   "text": "Thưa thầy, em hiểu là khóa ngoại chỉ dùng để nối bảng, còn việc định danh từng dòng vẫn do khóa chính đảm nhiệm, đúng không ạ?",
+   "text_clean": "Thưa thầy, em hiểu là khóa ngoại chỉ dùng để nối bảng, còn việc định danh từng dòng vẫn do khóa chính đảm nhiệm, đúng không ạ?",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_01",
+   "start_sec": 64,
+   "end_sec": 82,
+   "text": "Đúng rồi, mình lấy ví dụ tự soạn cho gọn: bảng đơn hàng có cột mã khách hàng làm foreign key trỏ về bảng khách hàng, còn mỗi đơn hàng vẫn có mã riêng của nó làm primary key.",
+   "text_clean": "Đúng rồi, mình lấy ví dụ tự soạn cho gọn: bảng đơn hàng có cột mã khách hàng làm foreign key trỏ về bảng khách hàng, còn mỗi đơn hàng vẫn có mã riêng của nó làm primary key.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_01",
+   "start_sec": 84,
+   "end_sec": 99,
+   "text": "Khi cần gom dữ liệu từ nhiều bảng, ta dùng join: phép nối bảng theo khóa, ví dụ nối đơn hàng với khách hàng để lấy tên người mua.",
+   "text_clean": "Khi cần gom dữ liệu từ nhiều bảng, ta dùng join: phép nối bảng theo khóa, ví dụ nối đơn hàng với khách hàng để lấy tên người mua.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-07",
+   "speaker_id": "SPK_01",
+   "start_sec": 101,
+   "end_sec": 116,
+   "text": "Vấn đề kế tiếp là redundancy, tức dư thừa dữ liệu: cùng một thông tin lặp lại ở nhiều bảng thì sửa một chỗ quên chỗ kia, dữ liệu liền bất đồng bộ.",
+   "text_clean": "Vấn đề kế tiếp là redundancy, tức dư thừa dữ liệu: cùng một thông tin lặp lại ở nhiều bảng thì sửa một chỗ quên chỗ kia, dữ liệu liền bất đồng bộ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-08",
+   "speaker_id": "SPK_01",
+   "start_sec": 118,
+   "end_sec": 134,
+   "text": "Chuẩn hóa sinh ra để cắt gọn dư thừa đó, và các bạn ghi nhớ: third normal form là trọng tâm của phần này nhé, phần lớn câu hỏi xoay quanh nó.",
+   "text_clean": "Chuẩn hóa sinh ra để cắt gọn dư thừa đó, và các bạn ghi nhớ: third normal form là trọng tâm của phần này nhé, phần lớn câu hỏi xoay quanh nó.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-09",
+   "speaker_id": "SPK_01",
+   "start_sec": 136,
+   "end_sec": 152,
+   "text": "Nói nhanh cho dễ hình dung: mức một là dữ liệu nguyên tử, mức hai là không phụ thuộc vào một phần của khóa, mức ba là các cột thường không phụ thuộc lẫn nhau.",
+   "text_clean": "Nói nhanh cho dễ hình dung: mức một là dữ liệu nguyên tử, mức hai là không phụ thuộc vào một phần của khóa, mức ba là các cột thường không phụ thuộc lẫn nhau.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-10",
+   "speaker_id": "SPK_02",
+   "start_sec": 154,
+   "end_sec": 164,
+   "text": "Vậy nếu một bảng đã đạt mức ba mà vẫn muốn gộp bớt bảng cho tiện tra cứu thì có nên không thầy?",
+   "text_clean": "Vậy nếu một bảng đã đạt mức ba mà vẫn muốn gộp bớt bảng cho tiện tra cứu thì có nên không thầy?",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-11",
+   "speaker_id": "SPK_01",
+   "start_sec": 166,
+   "end_sec": 184,
+   "text": "Có trường hợp người ta giữ dư thừa có chủ đích để tối ưu phần đọc, lúc đó index giúp tăng tốc tra tìm, cái đánh đổi là ghi dữ liệu chậm hơn một chút.",
+   "text_clean": "Có trường hợp người ta giữ dư thừa có chủ đích để tối ưu phần đọc, lúc đó index giúp tăng tốc tra tìm, cái đánh đổi là ghi dữ liệu chậm hơn một chút.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-12",
+   "speaker_id": "SPK_01",
+   "start_sec": 186,
+   "end_sec": 202,
+   "text": "Mình nhấn lại lần nữa cho chắc: từ primary key, foreign key đến chuẩn hóa, phần này sẽ thi ở giữa kỳ, các bạn ôn kỹ nhé.",
+   "text_clean": "Mình nhấn lại lần nữa cho chắc: từ primary key, foreign key đến chuẩn hóa, phần này sẽ thi ở giữa kỳ, các bạn ôn kỹ nhé.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-13",
+   "speaker_id": "SPK_01",
+   "start_sec": 204,
+   "end_sec": 218,
+   "text": "Mẹo ôn của mình là vẽ sơ đồ quan hệ trên giấy: mỗi bảng một ô, khóa chính gạch chân, khóa ngoại vẽ mũi tên nối sang bảng gốc.",
+   "text_clean": "Mẹo ôn của mình là vẽ sơ đồ quan hệ trên giấy: mỗi bảng một ô, khóa chính gạch chân, khóa ngoại vẽ mũi tên nối sang bảng gốc.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-14",
+   "speaker_id": "SPK_01",
+   "start_sec": 220,
+   "end_sec": 234,
+   "text": "Tổng kết: primary key định danh dòng, foreign key nối bảng, join gom dữ liệu, chuẩn hóa cắt redundancy, index tăng tốc tra tìm.",
+   "text_clean": "Tổng kết: primary key định danh dòng, foreign key nối bảng, join gom dữ liệu, chuẩn hóa cắt redundancy, index tăng tốc tra tìm.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-15",
+   "speaker_id": "SPK_01",
+   "start_sec": 236,
+   "end_sec": 247,
+   "text": "Buổi sau mình mang bộ dữ liệu mẫu tự soạn để thực hành join ngay trên lớp, hôm nay tạm dừng ở đây nhé.",
+   "text_clean": "Buổi sau mình mang bộ dữ liệu mẫu tự soạn để thực hành join ngay trên lớp, hôm nay tạm dừng ở đây nhé.",
+   "lang": "vi"
+  }
+ ],
+ "chat": []
+}

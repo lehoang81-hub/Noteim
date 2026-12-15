@@ -28,6 +28,10 @@ const SAMPLES: Record<string, SampleLoader> = {
   "s-sample-kts-townhouse": () => import("@/fixtures/samples/kts_townhouse.json"),
   "s-sample-kts-kitchen": () => import("@/fixtures/samples/kts_kitchen.json"),
   "s-sample-kts-change": () => import("@/fixtures/samples/kts_change.json"),
+  // P2-01: 3 buổi học mô phỏng của Gói sinh viên (chỉ nạp qua importStudyDemo)
+  "s-sample-study-economics": () => import("@/fixtures/samples/study_economics.json"),
+  "s-sample-study-it": () => import("@/fixtures/samples/study_it.json"),
+  "s-sample-study-assignment": () => import("@/fixtures/samples/study_assignment.json"),
 };
 
 export function listSampleIds(): string[] {

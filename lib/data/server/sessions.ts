@@ -2130,6 +2130,15 @@ export async function importLawyerDemo(
 
 export type KtsDemoScenario = "townhouse" | "kitchen" | "change";
 
+// P2-01: 3 buổi học mô phỏng của Gói sinh viên
+export type StudyDemoScenario = "economics" | "it" | "assignment";
+
+const STUDY_DEMO_FIXTURE_IDS: Record<StudyDemoScenario, string> = {
+  economics: "s-sample-study-economics",
+  it: "s-sample-study-it",
+  assignment: "s-sample-study-assignment",
+};
+
 const KTS_DEMO_FIXTURE_IDS: Record<KtsDemoScenario, string> = {
   townhouse: "s-sample-kts-townhouse",
   kitchen: "s-sample-kts-kitchen",
@@ -2235,6 +2244,104 @@ export async function importKtsDemo(
   return { id };
 }
 
+/**
+ * P2-01: nhập 3 buổi học mô phỏng của Gói sinh viên — buổi học là buổi THƯỜNG
+ * về nhạy cảm ('normal'), dùng mẫu hệ thống `student_lecture`, KHÔNG ẩn khỏi
+ * MCP. Chỉ email được /admin bật `student_beta_enabled` mới nạp được.
+ */
+export async function importStudyDemo(
+  ctx: ServerContext,
+  scenario: StudyDemoScenario,
+): Promise<{ id: string }> {
+  const { isStudentBetaEligible } = await import("./beta");
+  if (!(await isStudentBetaEligible(ctx.email))) {
+    throw new ApiError(
+      403,
+      "student_beta_required",
+      "Tính năng Gói sinh viên chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+    );
+  }
+  const fixtureId = STUDY_DEMO_FIXTURE_IDS[scenario];
+  const fixture = await loadSampleFixture(fixtureId);
+  if (!fixture) throw new DataError("not_found");
+  const db = getDb();
+  const id = `s-sample-study-${scenario}-${ctx.userId.slice(0, 8)}`;
+  const existing = (await db.select().from(sessions).where(eq(sessions.id, id)).limit(1))[0];
+  if (existing) return { id: existing.id };
+
+  const d = fixture.detail;
+  const now = new Date();
+  await db.insert(sessions).values({
+    id,
+    userId: ctx.userId,
+    workspaceId: null,
+    visibility: "private",
+    ownerUserId: ctx.userId,
+    title: d.title,
+    templateId: "student_lecture",
+    intakeTemplateId: "student_lecture",
+    primaryLanguage: d.primary_language,
+    detectedLanguages: d.detected_languages ?? ["vi"],
+    reportLanguages: d.report_languages ?? ["vi"],
+    originalReportLanguage: d.original_report_language,
+    status: "ready",
+    storageStatus: "essence_only",
+    durationSec: Math.round(d.duration_sec),
+    sizeBytes: 0,
+    audioPath: null,
+    trialRecording: false,
+    isSample: true,
+    isHealthData: false,
+    isPrivileged: false,
+    sensitivity: "normal",
+    consent: { confirmed: true, announced: true },
+    participantContactIds: [],
+    peaksThumb: d.peaks_thumb,
+    speakerColorsThumb: d.speaker_colors_thumb,
+    headlineTag: null,
+    openTaskCount: 0,
+    createdAt: now,
+  });
+
+  await db.insert(sessionDetails).values({
+    sessionId: id,
+    executiveSummary: d.executive_summary,
+    speakers: d.speakers,
+    topics: d.topics,
+    notes: [],
+    bookmarks: [],
+    photos: [],
+    peaks: d.peaks,
+    speakerSpans: d.speaker_spans,
+    sendHistory: [],
+    listeningMap: null,
+    flowMermaid: null,
+    gapCheck: null,
+    gapCheckDone: [],
+    pendingAiQuestions: [],
+  });
+
+  if (fixture.transcript.length) {
+    await db.insert(transcriptSegments).values(
+      fixture.transcript.map((s) => ({
+        sessionId: id,
+        id: s.id,
+        speakerId: s.speaker_id,
+        startSec: s.start_sec,
+        endSec: s.end_sec,
+        text: s.text,
+        textClean: s.text_clean ?? s.text,
+        edited: false,
+        lang: s.lang,
+        translations: {},
+        words: null,
+      })),
+    );
+  }
+
+  return { id };
+}
+
 async function loadSampleFixtureByProfession(profession: Profession) {
   const template = templatesOfProfession(profession);
   const { listSampleIds } = await import("./sample-fixtures");
@@ -2246,6 +2353,9 @@ async function loadSampleFixtureByProfession(profession: Profession) {
     if (id.startsWith("s-sample-lawyer-")) continue;
     // 3 buổi khách của Gói KTS chỉ nạp qua importKtsDemo, không thành buổi mẫu nghề thường
     if (id.startsWith("s-sample-kts-")) continue;
+    if (id.startsWith("s-sample-study-")) continue;
+    // P2-01: 3 buổi học của Gói sinh viên chỉ nạp qua importStudyDemo
+    if (id.startsWith("s-sample-study-")) continue;
     const fx = await loadSampleFixture(id);
     if (fx && (!template || fx.detail.template_id === template.id)) return fx;
   }

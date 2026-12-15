@@ -24,6 +24,7 @@ import {
   ClientLetterOutputDataSchema,
   DeadlineLedgerOutputDataSchema,
   NeedsProfileOutputDataSchema,
+  StudyPackOutputDataSchema,
   LegalMinutesOutputDataSchema,
   MeetingMinutesMetaSchema,
   MeetingMinutesOutputDataSchema,
@@ -43,7 +44,7 @@ import {
 } from "@/lib/outputs/types";
 
 import { recordAuditLog } from "./audit";
-import { isDoctorBetaEligible, isLawyerBetaEligible, isKtsBetaEligible } from "./beta";
+import { isDoctorBetaEligible, isLawyerBetaEligible, isKtsBetaEligible, isStudentBetaEligible } from "./beta";
 import { ApiError, type ServerContext } from "./context";
 import { planLimitsFor } from "./monthly-quota";
 import { hitRateLimit } from "./rate-limit";
@@ -59,6 +60,9 @@ import { analyzeTranscriptStability } from "@/lib/transcript/stability";
 import { sessionDetails } from "@/lib/db/schema";
 import { outputBundleGroupFor } from "@/lib/outputs/types";
 import { generateNeedsProfile } from "@/lib/data/server/outputs-ai";
+// P2-01: Gói sinh viên — study_pack (khuôn needs_profile)
+import { generateStudyPack } from "@/lib/data/server/outputs-ai";
+import { STUDY_TEMPLATE_ID } from "@/lib/study/types";
 import type { NeedsTranscriptSegment } from "@/lib/outputs/needs-prompt";
 
 export function isClinicalOutputKind(kind: OutputKind): boolean {
@@ -168,6 +172,11 @@ function parseOutputData(kind: OutputKind, raw: unknown): SessionOutputData | nu
   }
   if (kind === "needs_profile") {
     const parsed = NeedsProfileOutputDataSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+  // P2-01: gói học tập của Gói sinh viên
+  if (kind === "study_pack") {
+    const parsed = StudyPackOutputDataSchema.safeParse(raw);
     return parsed.success ? parsed.data : null;
   }
   const parsed = ActionItemsOutputDataSchema.safeParse(raw);
@@ -306,6 +315,34 @@ export async function createSessionOutput(
         400,
         "kts_mode_required",
         "Hồ sơ nhu cầu chỉ tạo trên Buổi khách hàng của studio (Gói KTS).",
+      );
+    }
+  }
+
+  // P2-01 Gói sinh viên: study_pack chỉ tạo trên Buổi học (mẫu hệ thống
+  // `student_lecture`) — buổi học là buổi THƯỜNG về nhạy cảm ('normal'),
+  // KHÔNG thêm cột nhạy cảm, KHÔNG ẩn khỏi MCP (đặc tả P2 mục 2.1/7).
+  if (kind === "study_pack") {
+    const eligible = await isStudentBetaEligible(ctx.email);
+    if (!eligible) {
+      throw new ApiError(
+        403,
+        "student_beta_required",
+        "Tính năng Gói sinh viên chỉ mở cho tài khoản được cấp quyền thử nghiệm.",
+      );
+    }
+    if (sessionRow.templateId !== STUDY_TEMPLATE_ID) {
+      throw new ApiError(
+        400,
+        "study_mode_required",
+        "Gói học tập chỉ tạo trên Buổi học (mẫu hệ thống Buổi học).",
+      );
+    }
+    if (sensitivityOf(sessionRow) !== "normal") {
+      throw new ApiError(
+        400,
+        "study_mode_required",
+        "Gói học tập chỉ tạo trên buổi thường (mức nhạy cảm 'normal').",
       );
     }
   }
@@ -640,6 +677,7 @@ export async function createSessionOutput(
 
   try {
     // P3-01: needs_profile cần evidence kèm TÊN người nói + mốc giây + cờ bất ổn P1.13
+    // P2-01: study_pack cần evidence kèm TÊN người nói + mốc giây cho "Nghe lại đoạn này"
     const generated =
       kind === "needs_profile"
         ? await generateNeedsProfile(await buildNeedsSegments(sessionId, segments), {
@@ -647,10 +685,14 @@ export async function createSessionOutput(
               segments.map((s) => ({ speaker_id: s.speaker_id, text: s.text })),
             ).reliability,
           })
-        : await spec.generate(segments, {
-            ...options,
-            referenceDateVN: sessionRow.createdAt,
-          });
+        : kind === "study_pack"
+          ? await generateStudyPack(await buildNeedsSegments(sessionId, segments), {
+              referenceDateVN: sessionRow.createdAt,
+            })
+          : await spec.generate(segments, {
+              ...options,
+              referenceDateVN: sessionRow.createdAt,
+            });
     const validated = spec.schema.parse(generated);
     const [updated] = await db
       .update(sessionOutputs)

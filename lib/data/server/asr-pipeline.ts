@@ -32,6 +32,9 @@ import { normalizeDoctorPrefs } from "@/lib/doctor/types";
 import { normalizeLawyerPrefs } from "@/lib/lawyer/types";
 import { normalizeKtsPrefs } from "@/lib/kts/types";
 import { buildSonioxKtsContext } from "@/lib/vi/kts-terms";
+// P2-01: Gói sinh viên — từ điển Buổi học (khuôn KTS)
+import { normalizeStudentPrefs, STUDY_TEMPLATE_ID } from "@/lib/study/types";
+import { buildSonioxStudyContext } from "@/lib/vi/study-terms";
 import { sensitivityOf } from "@/lib/data/sensitivity";
 import { buildSonioxMedicalContext } from "@/lib/vi/medical-terms";
 import { buildSonioxLegalContext } from "@/lib/vi/legal-terms";
@@ -216,7 +219,7 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
   // Trần phút theo buổi — vượt thì báo rõ, KHÔNG gọi nhà cung cấp
   const planRow = (
     await db
-      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs, ktsPrefs: users.ktsPrefs })
+      .select({ plan: users.plan, doctorPrefs: users.doctorPrefs, lawyerPrefs: users.lawyerPrefs, ktsPrefs: users.ktsPrefs, studentPrefs: users.studentPrefs })
       .from(users)
       .where(eq(users.id, row.userId))
       .limit(1)
@@ -275,6 +278,7 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
   const started = Date.now();
   try {
     // P3-01: chọn từ điển theo MỘT mức nhạy cảm (client dùng từ điển ngành KTS — bước 3 gắn)
+    // P2-01: buổi HỌC là buổi thường ('normal') dùng mẫu student_lecture → từ điển Buổi học
     const level = sensitivityOf(row);
     const context =
       level === "medical"
@@ -283,7 +287,9 @@ async function stepQueued(row: SessionRec, detail: DetailRec, rethrowQuota = fal
           ? buildSonioxLegalContext(normalizeLawyerPrefs(planRow?.lawyerPrefs).custom_terms)
           : level === "client"
             ? buildSonioxKtsContext(normalizeKtsPrefs(planRow?.ktsPrefs).custom_terms)
-            : undefined;
+            : level === "normal" && row.templateId === STUDY_TEMPLATE_ID
+              ? buildSonioxStudyContext(normalizeStudentPrefs(planRow?.studentPrefs).custom_terms)
+              : undefined;
     const { id } = await sonioxStart(url, context ? { context } : undefined);
     await setStage(row, "transcribing", { asrTranscriptionId: id });
     logEvent(row.id, "queued", { ms: Date.now() - started, clinical: row.isHealthData, privileged: row.isPrivileged });
