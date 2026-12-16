@@ -1,0 +1,137 @@
+{
+ "detail": {
+  "id": "s-sample-kts-ngat-quang-ben-ngoai",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi khách hàng mô phỏng (nhân vật bịa): Ngắt quãng bên ngoài",
+  "template_id": "tpl-realestate",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 60,
+  "size_bytes": 0,
+  "created_at": "2026-12-15T09:30:00+07:00",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.3, 0.62, 0.81, 0.72, 0.44, 0.46, 0.72, 0.81, 0.6, 0.26,
+   0.62, 0.81, 0.71, 0.43, 0.47, 0.73, 0.8, 0.59, 0.27, 0.63,
+   0.82, 0.71, 0.42, 0.48, 0.74, 0.8, 0.58, 0.28, 0.64, 0.82,
+   0.7, 0.41, 0.49, 0.75, 0.79, 0.57, 0.29, 0.65, 0.82, 0.69
+  ],
+  "speaker_colors_thumb": [
+   0, 1, 2, 1, 0, 2, 1, 0, 2, 1,
+   0, 1, 2, 1, 0, 2, 1, 0, 2, 1,
+   0, 1, 2, 1, 0, 2, 1, 0, 2, 1,
+   0, 1, 2, 1, 0, 2, 1, 0, 2, 1
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Buổi bàn sửa cửa sổ, tiếng ồn từ công trường bên ngoài chen vào, có lúc hai người nói chồng nhau; một người trong nhà chưa đặt tên.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "KTS mô phỏng",
+    "is_me": true,
+    "color_index": 0,
+    "talk_ratio_percent": 20,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Chị Hương (nhân vật bịa)",
+    "is_me": false,
+    "color_index": 1,
+    "talk_ratio_percent": 20,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_03",
+    "contact_id": null,
+    "display_name": null,
+    "is_me": false,
+    "color_index": 2,
+    "talk_ratio_percent": 20,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": ["vi"],
+  "report_languages": ["vi"],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 8,
+   "text": "Mình ghi âm nhanh buổi bàn nhà của gia đình nhé, mọi người đã đồng ý rồi."
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_02",
+   "start_sec": 10,
+   "end_sec": 16,
+   "text": "Chúng tôi cần sửa lại phần cửa sổ nhà."
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_03",
+   "start_sec": 12,
+   "end_sec": 18,
+   "text": "khoan đã, bên ngoài đang đổ cát lấm bụi quá"
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_02",
+   "start_sec": 20,
+   "end_sec": 26,
+   "text": "Phòng khách muốn thêm cửa đi ra sân cho thoáng."
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_03",
+   "start_sec": 22,
+   "end_sec": 27,
+   "text": "bạn nói lại lớn tiếng một chút được không, máy ồn quá nghe không rõ"
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_01",
+   "start_sec": 30,
+   "end_sec": 40,
+   "text": "Buổi hôm nay hơi ồn vì công trường bên ngoài, có lúc hai bạn nói cùng lúc, mình sẽ hỏi lại từng ý một."
+  },
+  {
+   "id": "seg-07",
+   "speaker_id": "SPK_02",
+   "start_sec": 42,
+   "end_sec": 52,
+   "text": "Dạ, ý của chúng tôi là làm cửa sổ lớn lấy sáng thôi ạ."
+  },
+  {
+   "id": "seg-08",
+   "speaker_id": "SPK_03",
+   "start_sec": 54,
+   "end_sec": 60,
+   "text": "phần bếp thì giữ nguyên, không đổi gì cả nha"
+  }
+ ],
+ "chat": []
+}

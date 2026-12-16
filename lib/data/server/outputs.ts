@@ -62,6 +62,8 @@ import { outputBundleGroupFor } from "@/lib/outputs/types";
 import { generateNeedsProfile } from "@/lib/data/server/outputs-ai";
 // P2-01: Gói sinh viên — study_pack (khuôn needs_profile)
 import { generateStudyPack } from "@/lib/data/server/outputs-ai";
+// P-DEMO: chặn study_pack khi lời chép quá ít (khuôn isTranscriptTooShort của asr-pipeline Việc 6/P-IMP)
+import { isTranscriptTooShort } from "@/lib/transcript/too-short";
 import { STUDY_TEMPLATE_ID } from "@/lib/study/types";
 import type { NeedsTranscriptSegment } from "@/lib/outputs/needs-prompt";
 
@@ -368,6 +370,17 @@ export async function createSessionOutput(
 
   if (segments.length === 0) {
     throw new ApiError(400, "empty_transcript", "Buổi ghi âm chưa có bản chữ để tạo đầu ra.");
+  }
+
+  // P-DEMO: gói học tập KHÔNG gọi AI khi lời chép quá ít (khuôn Việc 6/P-IMP:
+  // không tóm tắt, không bịa — asr-pipeline đã chặn cho tóm tắt, đây là tầng đầu ra).
+  // Chặn TRƯỚC cache check: buổi quá ít lời không bao giờ có gói học tập hợp lệ.
+  if (kind === "study_pack" && isTranscriptTooShort(segments.map((s) => s.text))) {
+    throw new ApiError(
+      400,
+      "transcript_too_short",
+      "Bản ghi quá ít lời để tạo gói học tập (nghe lại hoặc ghi lại ở nơi yên tĩnh hơn).",
+    );
   }
 
   const inputHash = computeOutputInputHash(segments, kind, spec.version, options);

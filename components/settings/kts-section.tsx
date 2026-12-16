@@ -1,7 +1,8 @@
 "use client";
 
-import { PencilRuler, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { PencilRuler, PlayCircle, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Banner, EmptyState, SkeletonParagraph } from "@/components/ui/feedback";
@@ -19,6 +20,16 @@ import {
 } from "@/lib/kts/types";
 
 const RETENTION_OPTIONS = [1, 7, 14, 30] as const;
+// P-DEMO: mọi kịch bản Buổi khách hàng mô phỏng (3 cũ + 4 tình huống biên) — nút nạp mẫu trong Cài đặt
+const DEMO_SCENARIOS = [
+  "townhouse",
+  "kitchen",
+  "change",
+  "thieu_ngan_sach",
+  "ngat_quang_ben_ngoai",
+  "mau_thuan_vai_tro",
+  "nhac_phap_ly",
+] as const;
 
 /**
  * Cài đặt > Gói KTS (P3-01 bước 2, khuôn lawyer-section): băng dòng bản nháp,
@@ -30,9 +41,11 @@ export function KtsSection() {
   const t = useTranslations("kts");
   const ts = useTranslations("settings");
   const toast = useToast();
+  const router = useRouter();
   const me = useData(() => data.account.me(), []);
 
   const [saving, setSaving] = useState(false);
+  const [openingDemo, setOpeningDemo] = useState<(typeof DEMO_SCENARIOS)[number] | null>(null);
   const [termInput, setTermInput] = useState("");
   // Bản lưu lạc quan: các thao tác liên tiếp phải dựa trên giá trị vừa lưu, không phải bản cũ chưa tải lại
   const [optimisticState, setOptimistic] = useState<{ base: string; value: KtsPrefs } | null>(null);
@@ -103,6 +116,28 @@ export function KtsSection() {
   function handleRemoveTerm(target: string) {
     const nextTerms = prefs.custom_terms.filter((item) => item !== target);
     void savePrefs({ ...prefs, custom_terms: nextTerms }, t("termRemovedToast"));
+  }
+
+  // P-DEMO: nạp buổi mẫu rồi chuyển tới buổi vừa nạp (khuôn lawyer-section handleOpenDemo)
+  async function handleOpenDemo(scenario: (typeof DEMO_SCENARIOS)[number]) {
+    if (openingDemo) return;
+    setOpeningDemo(scenario);
+    try {
+      const res = await fetch("/api/data/samples", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kts_demo: scenario }),
+      });
+      if (!res.ok) throw new Error("demo_failed");
+      const json = (await res.json()) as { id?: string };
+      if (!json.id) throw new Error("demo_failed");
+      router.push(`/s/${encodeURIComponent(json.id)}`);
+    } catch {
+      toast.show({ tone: "error", message: t("demoOpenError") });
+    } finally {
+      setOpeningDemo(null);
+    }
   }
 
   return (
@@ -186,6 +221,30 @@ export function KtsSection() {
           </ul>
         ) : null}
       </fieldset>
+
+      <section className="space-y-3 rounded-block border border-line bg-surface p-4" data-testid="kts-demo-section">
+        <div>
+          <h3 className="text-body font-semibold text-ink">{t("demoTitle")}</h3>
+          <p className="mt-0.5 text-caption text-ink-3">{t("demoDescription")}</p>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {DEMO_SCENARIOS.map((sc) => (
+            <div key={sc} className="space-y-1">
+              <Button
+                variant="secondary"
+                disabled={openingDemo !== null}
+                data-testid={`kts-demo-${sc}`}
+                onClick={() => void handleOpenDemo(sc)}
+                className="w-full justify-start"
+              >
+                <PlayCircle aria-hidden={true} className="size-4 shrink-0 text-sen" strokeWidth={1.75} />
+                <span>{t(`demo_${sc}`)}</span>
+              </Button>
+              <p className="text-caption text-ink-3">{t(`demoDesc_${sc}`)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

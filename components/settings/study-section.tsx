@@ -1,7 +1,8 @@
 "use client";
 
-import { GraduationCap, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { GraduationCap, PlayCircle, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Banner, EmptyState, SkeletonParagraph } from "@/components/ui/feedback";
@@ -18,6 +19,17 @@ import {
   type StudentPrefs,
 } from "@/lib/study/types";
 
+// P-DEMO: mọi kịch bản Buổi học mô phỏng (3 cũ + 4 tình huống biên) — nút nạp mẫu trong Cài đặt
+const DEMO_SCENARIOS = [
+  "economics",
+  "it",
+  "assignment",
+  "phu_dinh",
+  "han_nop_mo_ho",
+  "han_nop_ro_moc",
+  "it_loi_chep",
+] as const;
+
 /**
  * Cài đặt > Gói sinh viên (P2-01, khuôn kts-section): băng dòng bản nháp,
  * công tắc mặc định của chế độ "Buổi học" (lưu mốc nhắc đồng ý nhẹ lần đầu
@@ -28,9 +40,11 @@ export function StudySection() {
   const t = useTranslations("study");
   const ts = useTranslations("settings");
   const toast = useToast();
+  const router = useRouter();
   const me = useData(() => data.account.me(), []);
 
   const [saving, setSaving] = useState(false);
+  const [openingDemo, setOpeningDemo] = useState<(typeof DEMO_SCENARIOS)[number] | null>(null);
   const [termInput, setTermInput] = useState("");
   // Bản lưu lạc quan: các thao tác liên tiếp phải dựa trên giá trị vừa lưu, không phải bản cũ chưa tải lại
   const [optimisticState, setOptimistic] = useState<{ base: string; value: StudentPrefs } | null>(null);
@@ -110,6 +124,28 @@ export function StudySection() {
     void savePrefs({ ...prefs, custom_terms: nextTerms }, t("termRemovedToast"));
   }
 
+  // P-DEMO: nạp buổi mẫu rồi chuyển tới buổi vừa nạp (khuôn lawyer-section handleOpenDemo)
+  async function handleOpenDemo(scenario: (typeof DEMO_SCENARIOS)[number]) {
+    if (openingDemo) return;
+    setOpeningDemo(scenario);
+    try {
+      const res = await fetch("/api/data/samples", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ study_demo: scenario }),
+      });
+      if (!res.ok) throw new Error("demo_failed");
+      const json = (await res.json()) as { id?: string };
+      if (!json.id) throw new Error("demo_failed");
+      router.push(`/s/${encodeURIComponent(json.id)}`);
+    } catch {
+      toast.show({ tone: "error", message: t("demoOpenError") });
+    } finally {
+      setOpeningDemo(null);
+    }
+  }
+
   return (
     <div className="space-y-6" data-testid="study-settings-section">
       <div className="rounded-block border border-line bg-surface-2 p-4">
@@ -173,6 +209,30 @@ export function StudySection() {
           </ul>
         ) : null}
       </fieldset>
+
+      <section className="space-y-3 rounded-block border border-line bg-surface p-4" data-testid="study-demo-section">
+        <div>
+          <h3 className="text-body font-semibold text-ink">{t("demoTitle")}</h3>
+          <p className="mt-0.5 text-caption text-ink-3">{t("demoDescription")}</p>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {DEMO_SCENARIOS.map((sc) => (
+            <div key={sc} className="space-y-1">
+              <Button
+                variant="secondary"
+                disabled={openingDemo !== null}
+                data-testid={`study-demo-${sc}`}
+                onClick={() => void handleOpenDemo(sc)}
+                className="w-full justify-start"
+              >
+                <PlayCircle aria-hidden={true} className="size-4 shrink-0 text-sen" strokeWidth={1.75} />
+                <span>{t(`demo_${sc}`)}</span>
+              </Button>
+              <p className="text-caption text-ink-3">{t(`demoDesc_${sc}`)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

@@ -1,0 +1,228 @@
+{
+ "detail": {
+  "id": "s-sample-study-han-nop-mo-ho",
+  "user_id": "u-hoang",
+  "workspace_id": null,
+  "title": "Buổi học mô phỏng (nhân vật bịa): Giao bài hạn mơ hồ",
+  "template_id": "student_lecture",
+  "status": "ready",
+  "storage_status": "essence_only",
+  "duration_sec": 80,
+  "size_bytes": 0,
+  "created_at": "2026-12-15T14:30:00+07:00",
+  "audio_expires_at": null,
+  "consent": {
+   "confirmed": true,
+   "announced": true
+  },
+  "participant_contact_ids": [],
+  "peaks_thumb": [
+   0.24,
+   0.58,
+   0.78,
+   0.69,
+   0.39,
+   0.41,
+   0.69,
+   0.78,
+   0.57,
+   0.23,
+   0.58,
+   0.78,
+   0.68,
+   0.38,
+   0.42,
+   0.7,
+   0.77,
+   0.55,
+   0.24,
+   0.59,
+   0.78,
+   0.68,
+   0.37,
+   0.43,
+   0.71,
+   0.77,
+   0.54,
+   0.25,
+   0.6,
+   0.78,
+   0.67,
+   0.36,
+   0.44,
+   0.72,
+   0.76,
+   0.53,
+   0.26,
+   0.61,
+   0.78,
+   0.66
+  ],
+  "speaker_colors_thumb": [
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1
+  ],
+  "open_task_count": 0,
+  "executive_summary": "Buổi học mô phỏng: thầy giao bài tập chương 5 nộp 'trong tuần sau' nhưng buổi không nói rõ hôm nay là ngày nào — hạn chưa quy được ngày, cần sinh viên xác nhận.",
+  "speakers": [
+   {
+    "id": "SPK_01",
+    "contact_id": null,
+    "display_name": "Giảng viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 0,
+    "talk_ratio_percent": 83,
+    "sample_start_sec": 0
+   },
+   {
+    "id": "SPK_02",
+    "contact_id": null,
+    "display_name": "Sinh viên (mô phỏng)",
+    "is_me": false,
+    "color_index": 1,
+    "talk_ratio_percent": 17,
+    "sample_start_sec": 0
+   }
+  ],
+  "topics": [],
+  "action_items": [],
+  "notes": [],
+  "bookmarks": [],
+  "photos": [],
+  "peaks": [],
+  "speaker_spans": [
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 0,
+    "end_sec": 12
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 14,
+    "end_sec": 20
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 22,
+    "end_sec": 56
+   },
+   {
+    "speaker_id": "SPK_02",
+    "start_sec": 58,
+    "end_sec": 64
+   },
+   {
+    "speaker_id": "SPK_01",
+    "start_sec": 66,
+    "end_sec": 80
+   }
+  ],
+  "send_history": [],
+  "is_sample": true,
+  "is_privileged": false,
+  "primary_language": "vi",
+  "original_report_language": "vi",
+  "detected_languages": [
+   "vi"
+  ],
+  "report_languages": [
+   "vi"
+  ],
+  "audio_url": null
+ },
+ "transcript": [
+  {
+   "id": "seg-01",
+   "speaker_id": "SPK_01",
+   "start_sec": 0,
+   "end_sec": 12,
+   "text": "Bài này mình ghi âm lại cho các bạn nghe ôn dễ hơn nhé, lớp đã đồng ý rồi.",
+   "text_clean": "Bài này mình ghi âm lại cho các bạn nghe ôn dễ hơn nhé, lớp đã đồng ý rồi.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-02",
+   "speaker_id": "SPK_02",
+   "start_sec": 14,
+   "end_sec": 20,
+   "text": "Dạ, lớp em cảm ơn thầy ạ.",
+   "text_clean": "Dạ, lớp em cảm ơn thầy ạ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-03",
+   "speaker_id": "SPK_01",
+   "start_sec": 22,
+   "end_sec": 38,
+   "text": "Từ định nghĩa phần trước, mình sang chương sau luôn nhé các bạn.",
+   "text_clean": "Từ định nghĩa phần trước, mình sang chương sau luôn nhé các bạn.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-04",
+   "speaker_id": "SPK_01",
+   "start_sec": 40,
+   "end_sec": 56,
+   "text": "Về nhà làm bài tập chương 5, nộp cho mình trong tuần sau.",
+   "text_clean": "Về nhà làm bài tập chương 5, nộp cho mình trong tuần sau.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-05",
+   "speaker_id": "SPK_02",
+   "start_sec": 58,
+   "end_sec": 64,
+   "text": "Dạ, vậy bọn em làm xong gửi qua nhóm lớp ạ.",
+   "text_clean": "Dạ, vậy bọn em làm xong gửi qua nhóm lớp ạ.",
+   "lang": "vi"
+  },
+  {
+   "id": "seg-06",
+   "speaker_id": "SPK_01",
+   "start_sec": 66,
+   "end_sec": 80,
+   "text": "Nhớ làm theo công thức đã học ở chương 3, đừng làm theo bản cũ năm ngoái.",
+   "text_clean": "Nhớ làm theo công thức đã học ở chương 3, đừng làm theo bản cũ năm ngoái.",
+   "lang": "vi"
+  }
+ ],
+ "chat": []
+}
