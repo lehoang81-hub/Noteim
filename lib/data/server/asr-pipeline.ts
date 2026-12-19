@@ -82,6 +82,16 @@ export const STUCK_AFTER_MS = 10 * 60_000;
 export const MAX_ATTEMPTS = 20;
 
 /**
+ * Hạn chót chờ Soniox chép xong (tính từ lúc Soniox nhận việc): 30 phút
+ * + gấp đôi độ dài băng, trần 4 giờ. Lần hỏi "chưa xong" không tính lượt thử
+ * nên cần mốc này để không hỏi mãi khi hãng treo việc.
+ */
+export function transcribeDeadlineMs(durationSec: number): number {
+  const sec = Math.max(0, durationSec || 0);
+  return Math.min(4 * 3600, 30 * 60 + 2 * sec) * 1000;
+}
+
+/**
  * Giữ chỗ (lease) cho MỘT lời gọi đang đẩy một bước — fix 14/12: hai lời gọi
  * (đẩy ngầm sau /api/audio/complete và màn processing gọi /process) cùng giành
  * được buổi, cùng gửi Soniox; lời gọi chậm lỗi sau 70 giây ghi đè "đã xong"
@@ -423,10 +433,21 @@ async function stepTranscribing(row: SessionRec, detail: DetailRec): Promise<voi
   } else {
     const status = await sonioxStatus(jobId);
     if (status.status !== "completed") {
-      // chưa xong — chỉ gia hạn thời điểm cập nhật; màn processing/cron hỏi lại
-      // (nhả chỗ để lần hỏi kế giành được ngay; cron kẹt tính từ mốc này)
-      await db.update(sessions).set({ asrUpdatedAt: ASR_RELEASED_AT }).where(ownWrite(row));
-      logEvent(row.id, "poll", { status: status.status });
+      // Fix file dài (19/12): lần hỏi "chưa xong" KHÔNG được tính là một lần thử.
+      // Trước đây màn xử lý hỏi mỗi 3,5 giây và mỗi lần hỏi ăn 1/20 lượt, nên việc
+      // Soniox nào chạy quá ~70 giây (băng dài) đều chết "attempts_exhausted".
+      // Giờ hoàn lại lượt vừa giành; chặn chạy mãi bằng hạn chót tính từ lúc Soniox
+      // nhận việc, theo độ dài băng.
+      const waitedMs = status.createdAtMs == null ? 0 : Date.now() - status.createdAtMs;
+      if (waitedMs > transcribeDeadlineMs(row.durationSec)) {
+        await markFailed(row, "soniox_timeout");
+        return;
+      }
+      await db
+        .update(sessions)
+        .set({ asrUpdatedAt: ASR_RELEASED_AT, asrAttempts: sql`${sessions.asrAttempts} - 1` })
+        .where(ownWrite(row));
+      logEvent(row.id, "poll", { status: status.status, waited_s: Math.round(waitedMs / 1000) });
       return;
     }
     const tokens = await sonioxFetchTokens(jobId);
@@ -794,6 +815,9 @@ export async function retryPipeline(sessionId: string): Promise<void> {
   const db = getDb();
   await db
     .update(sessions)
-    .set({ asrStage: "queued", asrError: null, status: "processing", failureReason: null, processingStep: 1, asrUpdatedAt: ASR_RELEASED_AT })
+    // Fix 19/12: đặt lại số lượt — trước đây buổi đã hết 20 lượt bấm Xử lý lại
+    // vẫn chết ngay ("bị kẹt quá nhiều lần thử" mãi). Chỉ người dùng gọi hàm này;
+    // cron không thử lại buổi failed nên không có vòng lặp tốn phí tự động.
+    .set({ asrStage: "queued", asrError: null, status: "processing", failureReason: null, processingStep: 1, asrUpdatedAt: ASR_RELEASED_AT, asrAttempts: 0 })
     .where(and(eq(sessions.id, sessionId), eq(sessions.asrStage, "failed")));
 }

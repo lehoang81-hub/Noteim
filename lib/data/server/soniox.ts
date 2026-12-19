@@ -143,19 +143,23 @@ export async function sonioxStart(
 }
 
 /** Hỏi trạng thái việc nhận dạng (status enum theo đặc tả). */
-export async function sonioxStatus(id: string): Promise<{ status: SonioxStatus; fileId: string | null }> {
+export async function sonioxStatus(
+  id: string,
+): Promise<{ status: SonioxStatus; fileId: string | null; createdAtMs: number | null }> {
   const job = (await sonioxFetch(`/transcriptions/${encodeURIComponent(id)}`, { method: "GET" }, "status")) as {
     status?: SonioxStatus;
     file_id?: string | null;
     error_type?: string | null;
     error_message?: string | null;
+    created_at?: string | null;
   };
   const status = job.status ?? "queued";
   if (status === "error") {
     // Mã lỗi của hãng là an toàn (không mang nội dung) — giữ ngắn
     throw new SonioxError("status", undefined, `${job.error_type ?? "asr_error"}`.slice(0, 120));
   }
-  return { status, fileId: job.file_id ?? null };
+  const createdAtMs = job.created_at ? Date.parse(job.created_at) : NaN;
+  return { status, fileId: job.file_id ?? null, createdAtMs: Number.isFinite(createdAtMs) ? createdAtMs : null };
 }
 
 /** Lấy tokens (chưa ghép đoạn) từ việc đã completed. */

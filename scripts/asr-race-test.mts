@@ -139,11 +139,14 @@ const mock = {
   startFailDelayMs: 0,
   /** Hàng đợi trạng thái trả cho GET /transcriptions/{id}; hết hàng → completed. */
   statusQueue: [] as Array<SonioxStateName | "error">,
+  /** created_at của việc Soniox trả kèm trạng thái (null = không trả). */
+  jobCreatedAt: null as string | null,
   counts: { start: 0, status: 0, transcript: 0, cleanup: 0 },
   reset() {
     this.startFailOnce = false;
     this.startFailDelayMs = 0;
     this.statusQueue = [];
+    this.jobCreatedAt = null;
     this.counts = { start: 0, status: 0, transcript: 0, cleanup: 0 };
   },
 };
@@ -187,7 +190,10 @@ function installSonioxFetchMock(): void {
       if (status === "error") {
         return new Response(JSON.stringify({ status: "error", error_type: "audio_corrupt" }), { status: 200, headers: jsonHeaders });
       }
-      return new Response(JSON.stringify({ status, file_id: null }), { status: 200, headers: jsonHeaders });
+      return new Response(JSON.stringify({ status, file_id: null, created_at: mock.jobCreatedAt }), {
+        status: 200,
+        headers: jsonHeaders,
+      });
     }
     if (method === "GET" && url.endsWith("/transcript")) {
       mock.counts.transcript += 1;
@@ -205,7 +211,7 @@ function installSonioxFetchMock(): void {
 
 installSonioxFetchMock();
 
-const { initPipeline, driveProcess, retryPipeline, ASR_LEASE_SEC } = await import(
+const { initPipeline, driveProcess, retryPipeline, ASR_LEASE_SEC, MAX_ATTEMPTS } = await import(
   "../lib/data/server/asr-pipeline.ts"
 );
 const { getDb, clientOptions } = await import("../lib/db/index.ts");
@@ -499,6 +505,40 @@ await kichBan("10. kết nối chết qua proxy nuốt gói → lỗi ≤ 25 gi�
     await raceSql.end({ timeout: 5 });
     proxy.close();
   }
+});
+
+await kichBan("11. băng dài: Soniox trả processing 40 lần liền → KHÔNG hết lượt, vẫn tới done", async () => {
+  mock.reset();
+  mock.statusQueue = Array.from({ length: 40 }, () => "processing" as const);
+  mock.jobCreatedAt = new Date().toISOString();
+  const id = await taoBuoi();
+  const state = await driveToDone(id, 60);
+  const row = await rowOf(id);
+  must(state.status === "ready" && row.asrStage === "done", `buổi tới done (stage ${row.asrStage}, lỗi ${row.asrError ?? "-"})`);
+  must(row.asrAttempts < MAX_ATTEMPTS, `số lượt thử không bị lần hỏi ăn mòn (${row.asrAttempts}/${MAX_ATTEMPTS})`);
+});
+
+await kichBan("12. Soniox treo quá hạn chót (30 phút + 2× độ dài băng) → failed soniox_timeout, không hỏi mãi", async () => {
+  mock.reset();
+  mock.statusQueue = Array.from({ length: 5 }, () => "processing" as const);
+  mock.jobCreatedAt = new Date(Date.now() - 5 * 3600 * 1000).toISOString();
+  const id = await taoBuoi();
+  await driveToDone(id, 10);
+  const row = await rowOf(id);
+  must(row.asrStage === "failed" && row.asrError === "soniox_timeout", `failed soniox_timeout (stage ${row.asrStage}, lỗi ${row.asrError ?? "-"})`);
+});
+
+await kichBan("13. buổi đã hết 20 lượt → bấm Xử lý lại chạy được tới done", async () => {
+  mock.reset();
+  const id = await taoBuoi();
+  await db.update(sessions).set({ asrAttempts: MAX_ATTEMPTS }).where(eq(sessions.id, id));
+  await driveProcess(id);
+  let row = await rowOf(id);
+  must(row.asrStage === "failed" && row.asrError === "attempts_exhausted", "buổi failed attempts_exhausted");
+  await retryPipeline(id);
+  const state = await driveToDone(id);
+  row = await rowOf(id);
+  must(state.status === "ready" && row.asrStage === "done", `Xử lý lại tới done (stage ${row.asrStage}, lỗi ${row.asrError ?? "-"})`);
 });
 
 console.log(`\n=== asr-race: ${passed} đạt / ${failed} không đạt ===`);
